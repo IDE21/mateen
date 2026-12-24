@@ -29,7 +29,7 @@ def report_filename(course: Course) -> str:
     return "-".join(parts) + ".docx"
 
 
-def _percent(value: Fraction | None, missing: str) -> str:
+def percent(value: Fraction | None, missing: str) -> str:
     """One decimal, halves rounded up as Excel does, so both files show the same figure."""
     return missing if value is None else f"{int(value * 1000 + Fraction(1, 2)) / 10:.1f}%"
 
@@ -105,7 +105,7 @@ def write_report(path: Path, course: Course, results: Results) -> None:
         [
             ["Grade", *counts],
             ["Number", *(str(n) for n in counts.values())],
-            ["Percentage", *(_percent(Fraction(n, results.started), "") for n in counts.values())],
+            ["Percentage", *(percent(Fraction(n, results.started), "") for n in counts.values())],
         ],
         widths=(0.9, *[0.55] * 9, 0.65, 0.85, 0.6, 0.6, 0.95),
         size=8,
@@ -127,8 +127,8 @@ def write_report(path: Path, course: Course, results: Results) -> None:
             used = {i.assessment for i in course.items if i.clo == r.clo.code}
             methods = ", ".join(names[a.id] for a in course.assessments if a.id in used)
             rows.append(
-                [r.clo.code, r.clo.text, r.clo.plo, methods, _percent(r.clo.target, "Not provided"),
-                 _percent(r.actual, "N/A"), TODO]
+                [r.clo.code, r.clo.text, r.clo.plo, methods, percent(r.clo.target, "Not provided"),
+                 percent(r.actual, "N/A"), TODO]
             )  # fmt: skip
     table = _table(doc, rows, widths=(0.6, 3.1, 0.8, 1.6, 0.8, 0.8, 1.8))
     for n in group_rows:
@@ -139,7 +139,7 @@ def write_report(path: Path, course: Course, results: Results) -> None:
         merged.paragraphs[0].runs[0].bold = True
         _shade(merged, "EAF5F3")
     doc.add_paragraph(
-        f"Actual level = students who earned at least {_percent(course.threshold, '')} of the marks "
+        f"Actual level = students who earned at least {percent(course.threshold, '')} of the marks "
         f"available for the outcome, divided by students counted. Threshold source: {course.threshold_source}."
     )
     doc.add_heading("Recommendations", 2)
