@@ -64,17 +64,40 @@ The calculation, matrix and report are reused. These parts of the engine must ch
 A question that measures two outcomes is split into parts, each with its own marks and one outcome. If only
 the total is known, Mateen says so and asks; it does not divide the marks itself.
 
-## If the grade sheet has only totals
+## Marks from photos of exam papers
 
-Without marks per question, outcome attainment cannot be calculated from question mapping. Mateen says this
-at once and offers the entry sheet it already makes (`mateen template`), or uses a whole assessment as one
-item when that assessment measures one outcome. It never estimates marks.
+The owner's grade sheet does not hold marks per question (answered 2026-12-24). The owner will photograph each
+student's marked papers, and Mateen reads the marks from the photos. This is now the main way marks come in.
+
+1. **One page per student where possible.** Mateen offers a cover box to print on future exams: paper code, one cell
+   per question, total. For exams already marked, the instructor shows once where the marks are.
+2. **Only the marks are read.** The photo is cropped on the computer to the marks area, so the model does not see the
+   name. The paper is tied to a student by its code, or by the instructor choosing from the list.
+3. **The model reads, code checks.** Each mark must be within the question's maximum, the marks must add up to
+   the total on the paper, and that total must match the grade sheet. This catches many misreadings, not all: two
+   errors can cancel out.
+4. **The instructor confirms** in a table with the cropped picture beside each number. What fails a check comes first
+   and blocks the work. An unreadable mark stays empty and is asked for, never guessed.
+5. Missing papers, repeated papers and blurred photos are listed by code.
+6. Photos are not kept by Mateen after the marks are confirmed. The instructor's own photos are not touched.
+
+Typing the marks into the entry sheet (`mateen template`) stays available. A whole assessment can also be one item when
+it measures one outcome. Mateen never estimates marks.
+
+The first model accepts images with an extra vision file (`mmproj`, 676 MB in BF16, from the same Hugging Face
+repository, Apache-2.0). Reading handwritten marks with it has not been tried.
+
+*Trial before building this:* photos of papers with invented names and handwritten marks, in Western and Arabic-Indic
+digits, with halves, corrections and poor light. Record marks read correctly, wrong marks that pass every check, and
+the time per paper with confirmation against typing the same marks. If typing is faster or wrong marks get through,
+photos do not go in version one.
 
 ## Student data and exams
 
 - Names and numbers are replaced with codes on reading. The original grade sheet is not copied or stored.
   Mateen keeps codes, scores, cell places and the file's SHA-256. If the file is needed again and has
   changed, Mateen asks to read it again.
+- Photos of papers may show names, numbers and answers: they are treated like the original grade sheet.
 - Only exams already held, in version one.
 - Project folders are readable by the owner only. Deleting a project deletes everything made from it.
 - No encryption of its own in version one, a departure from section 11 of the founding plan: the computer's disk
@@ -154,7 +177,7 @@ then training on requests that are synthetic or used with permission.
 
 ## Scope of version one
 
-DOCX and XLSX, one course, one section. The app works without the model: the instructor then picks each
+DOCX and XLSX, photos of marked papers if the trial passes, one course, one section. The app works without the model: the instructor then picks each
 question's outcome from a list. Left out: evidence index, survey results, last term's report, several
 sections, PDF, free chat, Arabic report.
 
@@ -164,14 +187,14 @@ draft follows the form's order and says it is not official.
 
 ## Order and gates
 
-1. **Now, no real data:** a small frozen Windows program that opens the window, starts and stops the model and
+1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and
    writes one report. Show one report to a quality officer and ask whether they would accept it.
 2. **One real course,** with permission and de-identified: read it into confirmed data with a script. Record
    fields read correctly, corrections and minutes.
    *Gate:* no wrong weight or mark goes unflagged.
 3. **A bare window** for that course: import, confirm, produce the files.
 4. **Three courses,** at least two from other instructors, their mappings labelled first by a second person.
-   *Gate:* at least two have marks per question; total time under half the manual time; the wrong mappings left
+   *Gate:* marks per question can be obtained for at least two, from a sheet or photos; total time under half the manual time; the wrong mappings left
    after the instructor's review are counted. If the time gate fails, stop and reconsider the app.
 5. **The full four stages,** then installers for Mac and Windows.
 6. **Five courses from three or more instructors** before the public release.
