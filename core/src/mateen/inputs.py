@@ -26,13 +26,14 @@ from .model import (
 )
 
 SHEET = "Grades"
+HEADINGS = ("student_key", "status", "student_id", "name")  # the last two are optional
 COURSE_FIELDS = (
     "code", "title", "program", "department", "college", "institution",
     "academic_year", "semester", "instructor", "coordinator", "section",
 )  # fmt: skip
 
 
-def _number(value) -> Fraction | None:
+def number(value) -> Fraction | None:
     """Exact value of a finite number, or None for anything else."""
     if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
         return None
@@ -78,7 +79,7 @@ class _Reader:
         return ""
 
     def number(self, table: dict, field: str, where: str, low, high=None, low_ok=False) -> Fraction:
-        value = _number(table.get(field))
+        value = number(table.get(field))
         if (
             value is None
             or value < low
@@ -155,9 +156,10 @@ def load_course(path: Path) -> Course:
     r.unique([a.id for a in assessments], "assessment id")
     r.unique([c.code for c in clos], "CLO code")
     r.unique([i.id for i in items], "item id")
+    taken = {*HEADINGS, *(total_heading(a).casefold() for a in assessments)}
     for i in items:
-        if i.id in ("student_key", "status"):
-            r.add(f'item id "{i.id}" is reserved.')
+        if i.id.casefold() in taken:
+            r.add(f'item id "{i.id}" is reserved: the grade sheet uses it as a heading.')
     total = sum(a.weight for a in assessments)
     if assessments and total != 100:
         r.add(f"assessment weights add up to {float(total):g}, not 100.")
@@ -184,8 +186,38 @@ def load_course(path: Path) -> Course:
     )
 
 
-def _blank(value) -> bool:
+def blank(value) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
+
+
+def plain(value: Fraction) -> str:
+    """A mark as an instructor writes it: 40 or 7.5."""
+    return f"{float(value):.15g}"
+
+
+def total_heading(assessment: Assessment) -> str:
+    return f"{assessment.id} total"
+
+
+def _total_problem(cell, assessment: Assessment, course: Course, scores: dict) -> str | None:
+    """What is wrong with an optional total. It is only a check; results never use it."""
+    if blank(cell.value):
+        return None
+    if cell.data_type == "f":
+        return "contains a formula. Paste the value instead."
+    items = [i for i in course.items if i.assessment == assessment.id]
+    total, most = number(cell.value), sum(i.max for i in items)
+    if total is None or "%" in cell.number_format:
+        return "the total must be a plain number, or blank."
+    if not 0 <= total <= most:
+        return f"the total must be between 0 and {plain(most)}."
+    marks = [scores.get(i.id) for i in items]
+    if None in marks or EXCUSED in marks:  # already reported, or the paper has no full total
+        return None
+    added = sum((m for m in marks if m != ABSENT), Fraction(0))
+    if added != total:
+        return f"the marks add up to {plain(added)} but the total says {plain(total)}. Check the marks and the total."
+    return None
 
 
 def _header(cells, course: Course, file: str) -> dict[str, int]:
@@ -193,21 +225,22 @@ def _header(cells, course: Course, file: str) -> dict[str, int]:
 
     An unexpected heading is reported by cell only: it may be a student's name or ID.
     """
-    names = ["" if _blank(c.value) else str(c.value).strip() for c in cells]
-    expected = ["student_key", "status", *(i.id for i in course.items)]
+    names = ["" if blank(c.value) else str(c.value).strip() for c in cells]
+    expected = [*HEADINGS[:2], *(i.id for i in course.items)]
     if "student_key" not in names:
         raise InputError(
             [f'{file} {SHEET}: row 1 must hold the headings: student_key, status, then the item ids.']
         )
+    allowed = [*expected, *HEADINGS[2:], *(total_heading(a) for a in course.assessments)]
     counts = Counter(n for n in names if n)
     problems = [f'{file}: column "{n}" is missing.' for n in expected if n not in counts]
     problems += [
         f"{file} {SHEET}!{c.coordinate}: this heading is not in the course file. "
         "Remove the column, or add it as an item."
         for c, n in zip(cells, names, strict=True)
-        if n and n not in expected
+        if n and n not in allowed
     ]
-    problems += [f'{file}: column "{n}" appears more than once.' for n in expected if counts[n] > 1]
+    problems += [f'{file}: column "{n}" appears more than once.' for n in allowed if counts[n] > 1]
     if problems:
         raise InputError(problems)
     return {n: i for i, n in enumerate(names) if n}
@@ -234,11 +267,11 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
         problems.append(f"{path.name} {SHEET}!{cell.coordinate}: {message}")
 
     for cells in rows[1:]:
-        if all(_blank(c.value) for c in cells):
+        if all(blank(c.value) for c in cells):
             continue
         key_cell, status_cell = cells[columns["student_key"]], cells[columns["status"]]
 
-        key = "" if _blank(key_cell.value) else str(key_cell.value).strip()
+        key = "" if blank(key_cell.value) else str(key_cell.value).strip()
         if not key:
             problem(key_cell, "student_key is empty.")
         elif key_cell.data_type == "f":
@@ -253,7 +286,7 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     "Use a random code, because the matrix shows student_key."
                 )
 
-        status = "active" if _blank(status_cell.value) else str(status_cell.value).strip().lower()
+        status = "active" if blank(status_cell.value) else str(status_cell.value).strip().lower()
         if status not in STATUSES:
             problem(status_cell, f"status must be one of {', '.join(STATUSES)}.")
             continue
@@ -264,27 +297,32 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                 cell = cells[columns[item]]
                 value = cell.value
                 word = value.strip().lower() if isinstance(value, str) else None
-                number = _number(value)
-                if _blank(value):
+                mark = number(value)
+                if blank(value):
                     problem(cell, f'empty. Enter a score, "{ABSENT}" or "{EXCUSED}".')
                 elif cell.data_type == "f":
                     problem(cell, "contains a formula. Paste the value instead.")
-                elif number is not None and "%" in cell.number_format:
+                elif mark is not None and "%" in cell.number_format:
                     problem(cell, "is formatted as a percentage. Enter the marks as a plain number.")
                 elif word in (ABSENT, EXCUSED):
                     scores[item] = word
-                elif number is None:
+                elif mark is None:
                     problem(cell, f'must be a number, "{ABSENT}" or "{EXCUSED}".')
-                elif not 0 <= number <= top:
-                    problem(cell, f"must be between 0 and {float(top):g}.")
+                elif not 0 <= mark <= top:
+                    problem(cell, f"must be between 0 and {plain(top)}.")
                 else:
-                    scores[item] = number
+                    scores[item] = mark
+            for a in course.assessments:
+                if total_heading(a) in columns:
+                    message = _total_problem(cells[columns[total_heading(a)]], a, course, scores)
+                    if message:
+                        problem(cells[columns[total_heading(a)]], message)
         else:  # shown in the matrix as entered, never counted
             for item in maxima:
                 value = cells[columns[item]].value
-                if not _blank(value):
-                    number = _number(value)
-                    scores[item] = str(value).strip() if number is None else number
+                if not blank(value):
+                    mark = number(value)
+                    scores[item] = str(value).strip() if mark is None else mark
         students.append(Student(key, status, key_cell.row, scores))
 
     if not students and not problems:
@@ -297,4 +335,4 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
 def item_columns(path: Path) -> dict[str, str]:
     """Column letter of each heading in a grade file that already loaded cleanly."""
     ws = load_workbook(path)[SHEET]
-    return {str(c.value).strip(): c.column_letter for c in ws[1] if not _blank(c.value)}
+    return {str(c.value).strip(): c.column_letter for c in ws[1] if not blank(c.value)}

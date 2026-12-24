@@ -15,6 +15,7 @@ from .inputs import load_course, load_grades
 from .matrix import write_matrix
 from .model import Course, InputError, Student
 from .report import report_filename, write_report
+from .roster import load_roster
 from .template import write_template
 
 
@@ -34,7 +35,9 @@ def build(course_path: Path, grades_path: Path, out: Path, drafts_path: Path | N
     # Finish all three files before replacing anything from an earlier run.
     with tempfile.TemporaryDirectory(dir=out, prefix=".mateen-") as tmp:
         work = Path(tmp)
-        write_matrix(work / "matrix.xlsx", course, students, results)
+        # By code, so the matrix does not follow the order of the class list.
+        by_code = sorted(students, key=lambda s: s.key)
+        write_matrix(work / "matrix.xlsx", course, by_code, results)
         write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
         write_audit(
             work / "audit.json", course, results, [course_path, grades_path], students,
@@ -84,6 +87,16 @@ def _draft(args) -> None:
         print(f"note: no usable suggestion for: {', '.join(dropped)}", file=sys.stderr)
 
 
+def _template(args) -> None:
+    course = load_course(args.course)
+    if args.out.exists():
+        raise FileExistsError
+    students, notes = load_roster(args.students, course) if args.students else ([], [])
+    write_template(args.out, course, students)
+    for note in notes:
+        print(f"note: {note}", file=sys.stderr)
+
+
 def _new_workbook(args) -> int:
     """template and draft: each creates one workbook and never replaces a file."""
     out = args.out
@@ -93,7 +106,7 @@ def _new_workbook(args) -> int:
         if args.command == "draft":
             _draft(args)
         else:
-            write_template(out, load_course(args.course))
+            _template(args)
     except InputError as e:
         return _report_problems(e)
     except FileExistsError:
@@ -119,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--drafts", type=Path, help="reviewed drafts.xlsx; only accepted rows are used")
     cmd = commands.add_parser("template", help="write an empty grades.xlsx for a course file")
     cmd.add_argument("course", type=Path, help="course.toml")
+    cmd.add_argument("--students", type=Path, help="your own student list (.xlsx), to fill in the rows")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to create")
     cmd = commands.add_parser("draft", help="suggest report wording with a model on this computer")
     cmd.add_argument("course", type=Path, help="course.toml")

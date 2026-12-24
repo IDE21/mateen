@@ -39,6 +39,18 @@ uv run --project core mateen template course.toml --out grades.xlsx
 
 <div dir="rtl">
 
+إذا عندك كشف بطلابك (`.xlsx` فيه عمود `الاسم` أو `الرقم الجامعي`)، أعطه لمتين يجهّز لك الصفوف:
+
+</div>
+
+```bash
+uv run --project core mateen template course.toml --students class-list.xlsx --out grades.xlsx
+```
+
+<div dir="rtl">
+
+كل طالب له صف ورمز عشوائي، وخانة لكل سؤال. وإذا كان في الكشف مجموع كل اختبار (عمود باسم الاختبار في `course.toml`)، ينسخه متين جنب درجات الأسئلة. إذا ما طابق جمع الأسئلة المجموع، تحمرّ الخانة في Excel، ويوقف `mateen build` ويعطيك مكانها. المجموع للفحص فقط ولا يدخل في النتائج، وما يكشف كل خطأ: غلطتين ممكن تعوّض وحدة الثانية.
+
 الأمر ما يكتب فوق ملف موجود. عبّ ورقة `Grades`، وورقة `Guide` فيها شرح البنود:
 
 | القيمة | معناها |
@@ -80,7 +92,7 @@ uv run --project core mateen build course.toml grades.xlsx --drafts drafts.xlsx 
 
 ## بيانات الطلاب
 
-البرنامج يشتغل على جهازك ولا يتصل بالإنترنت، والنموذج يشتغل على الجهاز نفسه. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
+البرنامج يشتغل على جهازك ولا يتصل بالإنترنت، والنموذج يشتغل على الجهاز نفسه. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. إذا جهّزت الملف من كشف طلابك، تبقى الأسماء والأرقام في `grades.xlsx` عندك فقط وما تنتقل للمصفوفة ولا التقرير ولا `audit.json`، فلا تشارك هذا الملف. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
 
 </div>
 
@@ -103,7 +115,11 @@ An open-source tool that runs on your computer and helps university faculty with
 
 ## Run it
 
-With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, copy the example `course.toml` and edit it to match your approved specification. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet. A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
+With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, copy the example `course.toml` and edit it to match your approved specification. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
+
+With `--students class-list.xlsx`, the file comes with one row per student from your own list (a column headed `name` or `student id`, in English or Arabic), a random code for each, and any assessment totals found under the assessment's name. If the marks of the questions do not add up to a total, the cell turns red in Excel and `mateen build` stops and names it. Totals are only a check, and two mistakes can cancel out.
+
+A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
 
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 
@@ -119,7 +135,7 @@ An optional `standard = "..."` on a CLO shows the code of the standard you link 
 
 ## Student data
 
-Mateen contacts no other computer. `mateen draft` talks to the model over 127.0.0.1 only. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. Do not commit real grades. The example data is synthetic.
+Mateen contacts no other computer. `mateen draft` talks to the model over 127.0.0.1 only. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. A grade file made from your class list also holds names and numbers: they never reach the matrix, report or audit file, but keep that file to yourself. Do not commit real grades. The example data is synthetic.
 
 ## Development
 
