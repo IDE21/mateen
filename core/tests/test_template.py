@@ -91,3 +91,11 @@ def test_guide_lists_items_and_ids_stay_text(files, tmp_path):
     assert wb["Grades"]["C1"].value == "=m1" and wb["Grades"]["C1"].data_type == "s"
     rows = list(wb["Guide"].iter_rows(values_only=True))
     assert ("=m1", "Midterm exam", 20, "1.1") in [r[:4] for r in rows]
+
+
+def test_prints_one_page_wide(files, tmp_path):
+    out = tmp_path / "blank.xlsx"
+    template(files, out)
+    for ws in load_workbook(out):
+        assert ws.sheet_properties.pageSetUpPr.fitToPage
+        assert (ws.page_setup.orientation, ws.page_setup.fitToHeight) == ("landscape", 0)

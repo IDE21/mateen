@@ -8,7 +8,7 @@ from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .inputs import SHEET
-from .matrix import put
+from .matrix import fit_page, put
 from .model import ABSENT, EXCUSED, STATUSES, Course
 
 LAST_ROW = 1000  # typing checks reach this row; mateen build itself has no limit
@@ -63,6 +63,8 @@ def write_template(path: Path, course: Course) -> None:
     for col, width in zip("ABCDE", (18, 22, 11, 8, 70), strict=True):
         guide.column_dimensions[col].width = width
 
+    fit_page(ws)
+    fit_page(guide)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "xb") as f:  # "x" refuses an existing file: it may hold real grades
         wb.save(f)

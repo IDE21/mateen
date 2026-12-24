@@ -31,6 +31,13 @@ def put(ws, row: int, col: int, value, *, formula=False, head=False, fmt=None):
     return cell
 
 
+def fit_page(ws) -> None:
+    """Print landscape, one page wide, as many pages long as needed."""
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+
 def write_matrix(path: Path, course: Course, students: list[Student], results: Results) -> None:
     wb = Workbook()
     mapping = wb.active
@@ -43,9 +50,7 @@ def write_matrix(path: Path, course: Course, students: list[Student], results: R
     _achievement(achievement, course, results, active)
     for ws, freeze in ((mapping, "A5"), (scores, "C2"), (points, "C4"), (achievement, "B4")):
         ws.freeze_panes = freeze
-        ws.page_setup.orientation = "landscape"
-        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        fit_page(ws)
     wb.save(path)
 
 
