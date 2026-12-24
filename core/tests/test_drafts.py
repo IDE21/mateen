@@ -20,7 +20,7 @@ def case(files):
     return _case
 
 
-def answer(place, **changes):
+def answer(place, attempt=0, **changes):
     """What a well-behaved model returns for one place."""
     values = {name: f"{name} text" for name in place.schema["properties"]}
     return values | {k: v for k, v in changes.items() if k in values}
@@ -56,31 +56,71 @@ def test_mateen_writes_the_figures(case):
     clo = next(r for r in rows if r.place == "CLO 1.1")
     assert clo.text == (
         "3 of 5 students counted achieved this outcome (60.0%); the target is 75.0%, so it was not met. "
-        "comment text"
+        "next_step text"
     )
     assert clo.question == "question text"
 
 
-def test_unknown_number_is_retried_then_dropped(case):
-    calls = []
+def test_the_model_is_not_told_the_figures(case):
+    clo = next(p for p in places(*case()) if p.name == "CLO 1.1")
+    assert "Explain core structures" in clo.prompt and "target not met" in clo.prompt
+    assert "60.0" not in clo.prompt and "75.0" not in clo.prompt
 
-    def model(place):
-        calls.append(place.name)
-        return answer(place, comment="About 42% struggled.") if place.name == "CLO 1.1" else answer(place)
+
+def test_grades_comment_needs_no_model(case):
+    def model(place, attempt):
+        assert place.name != "Comment on Student Grades"
+        return answer(place)
+
+    rows, _ = suggest(places(*case()), model)
+    assert rows[0].text == "4 of 6 students completed the course: 4 passed and 0 failed."
+
+
+def test_recommendations_name_the_missed_outcomes(case):
+    rows, _ = suggest(places(*case()), answer)
+    text = next(r.text for r in rows if r.place == "Recommendations")
+    assert text == "Outcomes that missed their target: 1.1. next_step text"
+
+
+# The last three came from a real model run where they were false.
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Add practice for the 42% who need it.",
+        "The majority of students failed to select the right structure.",
+        "Many students struggled with theory.",
+        "The course failed to meet the target for all learning outcomes.",
+    ],
+)
+def test_claims_about_results_are_retried_then_dropped(case, claim):
+    attempts = []
+
+    def model(place, attempt):
+        if place.name != "CLO 1.1":
+            return answer(place)
+        attempts.append(attempt)
+        return answer(place, next_step=claim)
 
     rows, dropped = suggest(places(*case()), model)
-    assert calls.count("CLO 1.1") == 2 and dropped == ["CLO 1.1"]
+    assert attempts == [0, 1] and dropped == ["CLO 1.1"]
     assert "CLO 1.1" not in [r.place for r in rows]
 
 
-@pytest.mark.parametrize("text", ["Only 60.0% achieved it.", "Only 60% achieved it.", "3 of 5 did."])
-def test_numbers_from_the_results_are_kept(case, text):
-    rows, dropped = suggest(places(*case()), lambda p: answer(p, comment=text))
-    assert "CLO 1.1" in [r.place for r in rows]
+def test_a_good_second_answer_is_used(case):
+    def model(place, attempt):
+        return answer(place, next_step="Add a worked example." if attempt else "Reach 90%.")
+
+    rows, dropped = suggest(places(*case()), model)
+    assert dropped == [] and rows[1].text.endswith("Add a worked example.")
+
+
+def test_broken_answer_is_dropped(case):
+    _, dropped = suggest(places(*case()), lambda p, attempt: None)
+    assert dropped == ["CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan"]
 
 
 def test_empty_answer_is_dropped(case):
-    _, dropped = suggest(places(*case()), lambda p: answer(p, comment="  "))
+    _, dropped = suggest(places(*case()), lambda p, attempt: answer(p, next_step="  "))
     assert "CLO 1.1" in dropped
 
 

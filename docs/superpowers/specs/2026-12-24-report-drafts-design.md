@@ -20,10 +20,12 @@ report until it is accepted.
 
 ## Rules
 
-- The model sees combined results only: course title, grade counts, and for each CLO its text,
-  methods, target, actual level and student counts. Never a student key or a student's score.
-- The model never changes a result. Mateen writes the sentence with the figures; the model adds wording.
-- A suggestion holding a number that is not in the results it was given is dropped, after one retry.
+- The model sees the course title and, for each CLO, its text, its assessment methods and whether the
+  target was met. Never a figure, a student key or a student's score.
+- Mateen writes every sentence about results. The model only suggests the next step.
+- A suggestion that states a number or a claim about results ("most students", "failed") is dropped
+  after one retry. In the first trial the model was given the figures and wrote "the majority failed"
+  for an outcome that 62% achieved; checking numbers alone would have let that through.
 - A possible cause of weakness is a question to the instructor, in its own column. It never
   enters the report.
 - `drafts.xlsx` carries a fingerprint of the results. If the results change, `build` refuses the

@@ -21,24 +21,29 @@ GRADES, RECOMMENDATIONS, PLAN = "Comment on Student Grades", "Recommendations", 
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
 WIDTHS = (18, 26, 55, 34, 28, 34, 11)
 NOTES = (
-    "These are suggestions from a model on your computer. It saw combined results only, no student data.",
+    "These are suggestions from a model on your computer. It saw which outcomes met their target, no student data.",
     "Edit Text, Actions and Needed Support freely, then set Decision to accept or reject.",
     "Only accepted rows go into the report. A blank Decision counts as reject.",
     "Question for you is for your own thinking. It never goes into the report.",
     "If grades or the course file change the results, run mateen draft again.",
 )
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
+# Mateen states the results. A model that restates them gets them wrong, so any such wording is refused.
+CLAIM = re.compile(
+    r"\d|\b(majority|minority|(most|many|few|some|half)( of the)? students|percent(age)?"
+    r"|failed|struggled|exceeded|achieved|(under)?performed|scored)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
 class Place:
-    """One field of the report the model may word."""
+    """One written field of the report: what Mateen states, and what the model may add."""
 
     name: str
-    prompt: str
-    schema: dict
-    lead: str = ""  # written by Mateen, so the figures never come from the model
+    lead: str = ""
+    prompt: str = ""
+    schema: dict | None = None  # None: Mateen's sentence is enough
 
 
 @dataclass(frozen=True)
@@ -58,7 +63,7 @@ class Drafts:
 
 
 def facts(course: Course, results: Results) -> dict:
-    """Everything the model may know: combined results, no student and no name."""
+    """The combined results behind the drafts, with no student and no name."""
     names = {a.id: a.name for a in course.assessments}
     clos = []
     for r in results.clos:
@@ -106,72 +111,76 @@ def _prompt(task: str, data: dict) -> str:
 
 def places(course: Course, results: Results) -> list[Place]:
     data = facts(course, results)
-    clos = data.pop("clos")
     passed, failed = results.distribution["Pass"], results.distribution["Fail"]
     found = [
         Place(
             GRADES,
-            _prompt("comment: comment on how the grades are spread.", data),
-            _schema("comment"),
             f"{results.completed} of {results.started} students completed the course: "
             f"{passed} passed and {failed} failed.",
         )
     ]
-    for c in clos:
+    told = []  # what the model sees: words only, no figures
+    for c in data["clos"]:
         lead = f"{c['achieved']} of {c['counted']} students counted achieved this outcome ({c['actual']})"
         ending = {"target met": "so it was met", "target not met": "so it was not met"}.get(c["result"])
         lead += f"; the target is {c['target']}, {ending}." if ending else f"; {c['result']}."
+        told.append({k: c[k] for k in ("outcome", "assessed_by", "result")})
         task = (
-            "comment: comment on this learning outcome.\n"
+            "next_step: suggest one teaching or assessment step for this outcome next time.\n"
             "question: ask the instructor one question that would help find the reason for this result."
         )
         found.append(
-            Place(f"CLO {c['code']}", _prompt(task, {"course": data["course"], **c}),
-                  _schema("comment", "question"), lead)
+            Place(f"CLO {c['code']}", lead, _prompt(task, {"course": course.title, **told[-1]}),
+                  _schema("next_step", "question"))
         )  # fmt: skip
-    unmet = [c for c in clos if c["result"] == "target not met"]
-    summary = {"course": data["course"], "outcomes": clos}
-    found.append(
-        Place(RECOMMENDATIONS, _prompt("comment: recommend next steps for teaching this course.", summary),
-              _schema("comment"))
-    )  # fmt: skip
-    if unmet:
+    missed = [c["code"] for c in data["clos"] if c["result"] == "target not met"]
+    if missed:
+        lead = f"Outcomes that missed their target: {', '.join(missed)}."
+    else:
+        met = all(c["result"] == "target met" for c in data["clos"])
+        lead = "Every outcome met its target." if met else ""
+    task = "next_step: suggest the most useful step for teaching the whole course next time."
+    outcomes = {"course": course.title, "outcomes": told}
+    found.append(Place(RECOMMENDATIONS, lead, _prompt(task, outcomes), _schema("next_step")))
+    if missed:
         task = (
-            "Plan one improvement for the outcomes below, which missed their target.\n"
+            "Plan one improvement for the outcomes below.\n"
             "recommendation: what to improve.\nactions: what the instructor will do.\n"
             "support: what is needed from the department."
         )
+        outcomes["outcomes"] = [t for t in told if t["result"] == "target not met"]
         found.append(
-            Place(PLAN, _prompt(task, {"course": data["course"], "outcomes": unmet}),
-                  _schema("recommendation", "actions", "support"))
-        )  # fmt: skip
+            Place(PLAN, "", _prompt(task, outcomes), _schema("recommendation", "actions", "support"))
+        )
     return found
 
 
-def _usable(place: Place, answer: dict) -> bool:
-    """Every field filled, and no number the model was not given."""
-    texts = [answer.get(n) for n in place.schema["properties"]]
-    if not all(isinstance(t, str) and t.strip() and not CONTROL.search(t) for t in texts):
+def _usable(place: Place, answer) -> bool:
+    """Every field filled, and nothing meant for the report restates the results."""
+    if not isinstance(answer, dict):
         return False
-    known = {float(n) for n in NUMBER.findall(place.prompt)}
-    return all(float(n) in known for t in texts for n in NUMBER.findall(t))
+    texts = {n: answer.get(n) for n in place.schema["properties"]}
+    if not all(isinstance(t, str) and t.strip() and not CONTROL.search(t) for t in texts.values()):
+        return False
+    return not any(CLAIM.search(t) for n, t in texts.items() if n != "question")
 
 
-def suggest(found: list[Place], ask: Callable[[Place], dict]) -> tuple[list[Row], list[str]]:
+def suggest(
+    found: list[Place], ask: Callable[[Place, int], dict | None]
+) -> tuple[list[Row], list[str]]:
     """Ask for each place, twice at most. Returns the rows and the places left without one."""
     rows, dropped = [], []
     for place in found:
-        for _ in range(2):
-            answer = ask(place)
-            if _usable(place, answer):
-                break
-        else:
-            dropped.append(place.name)
-            continue
-        a = {k: " ".join(v.split()) for k, v in answer.items()}
-        text = a.get("comment") or a["recommendation"]
+        a = {}
+        if place.schema:
+            a = next((x for n in range(2) if _usable(place, x := ask(place, n))), None)
+            if a is None:
+                dropped.append(place.name)
+                continue
+            a = {k: " ".join(a[k].split()) for k in place.schema["properties"]}
+        text = f"{place.lead} {a.get('next_step') or a.get('recommendation', '')}".strip()
         rows.append(
-            Row(place.name, f"{place.lead} {text}".strip(), a.get("actions", ""), a.get("support", ""),
+            Row(place.name, text, a.get("actions", ""), a.get("support", ""),
                 a.get("question", ""), place.lead)
         )  # fmt: skip
     return rows, dropped
