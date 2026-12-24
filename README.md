@@ -60,6 +60,21 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 | `excused` | معذور، البند يطلع من حساب الطالب |
 | فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `incomplete` |
 
+## النافذة (تجريبية)
+
+</div>
+
+```bash
+uv run --project core --extra app mateen-app
+```
+
+<div dir="rtl">
+
+- تختار ملف المقرر وكشف الدرجات، ويطلع التقرير والمصفوفة في مجلد جديد جنب كشف الدرجات. كل تشغيل له مجلده، فما يستبدل ملفًا عدّلته.
+- النموذج المحلي اختياري. اقتراحاته تطلع في `drafts.xlsx`، وما تدخل التقرير إلا إذا قبلتها واخترت الملف في تشغيل ثاني.
+- نسخة Windows تنبني في GitHub Actions، من `windows` ثم `Mateen-windows`. غير موقّعة، فممكن يحذّرك Windows منها.
+- إدخال الصور للحين من الأوامر فقط، ورسائل الأغلاط بالإنجليزي.
+
 ## الدرجات من الصور (تجريبي)
 
 بدل كتابة الدرجات، تقدر تطبع مربع درجات لكل طالب، تكتب فيه بيدك، وتصوّره. يقرأ الأرقام العربية (١٢٣) والإنجليزية (123).
@@ -148,6 +163,10 @@ A blank cell for an active student is an error, `absent` counts as zero, and `ex
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 
 A student achieves an outcome with at least 80% of its marks. The threshold and its source are set in `course.toml`; confirm they match your college's rule.
+
+## The window (trial)
+
+`uv run --project core --extra app mateen-app` opens Mateen in a window: choose the course file and the grade sheet, and it writes the report and matrix to a new folder beside the grade sheet. A local model is optional. The `windows` workflow builds an unsigned Windows program and runs it.
 
 ## Marks from photos (experimental)
 

@@ -46,7 +46,7 @@ jobs:
           Get-ChildItem engine | Format-Table Name, Length
       - name: Pack
         run: >
-          uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --collect-data mateen
+          uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --icon packaging/mateen.ico --collect-data mateen
           --exclude-module mateen.photos --exclude-module cv2 --exclude-module numpy
           --add-data "engine;engine" packaging/start.py
       - name: Run the packed program

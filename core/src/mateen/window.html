@@ -15,16 +15,17 @@ button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}button:dis
 .note{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 16px;margin:0 0 16px}
 .warn{background:var(--warnbg);border-radius:10px;padding:12px 16px;margin:16px 0}.warn b{color:var(--warn)}
 ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:24px 0 4px}.end{margin-top:20px;display:flex;gap:10px;align-items:center}
+#done{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 </style></head><body>
 <header><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture></header>
 <main>
 <section id="files">
 <p>أهلاً، أنا متين. أحتاج منك ملفين عشان أجهز مسودة تقرير المقرر ومصفوفة المخرجات.</p>
 <div class="note"><b>قبل ما نبدأ:</b> أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.</div>
-<div class="row"><div><b>ملف المقرر</b><span class="mute">المخرجات والأوزان وربط الأسئلة</span><br><bdi class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div>
-<div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi class="name" id="f-grades"></bdi></div><button data-pick="grades">اختيار</button></div>
-<div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح نصوصًا للتقرير، ويشتغل على جهازك فقط</span><br><bdi class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div>
-<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
+<div class="row"><div><b>ملف المقرر</b><span class="mute">المخرجات والأوزان وربط الأسئلة</span><br><bdi dir="ltr" class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div>
+<div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi dir="ltr" class="name" id="f-grades"></bdi></div><button data-pick="grades">اختيار</button></div>
+<div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح نصوصًا للتقرير، ويشتغل على جهازك فقط</span><br><bdi dir="ltr" class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div>
+<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
 </section>
 <div class="warn" id="problems" role="alert" hidden><b>ما كتبت أي ملف. صلّح هذي الأغلاط وابدأ مرة ثانية:</b><ul dir="ltr"></ul></div>
 <div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر ملف المقرر وكشف الدرجات أول.</span></div>
@@ -51,9 +52,11 @@ function show(s){
   list('problems',s.problems);$('done').hidden=s.phase!=='done';list('notes',s.notes);
   $('outputs').replaceChildren(...s.outputs.map(n=>{
     const row=document.createElement('div'),text=document.createElement('div'),b=document.createElement('b'),f=document.createElement('bdi'),open=document.createElement('button');
-    row.className='row';b.textContent=NAMES[n]||'مسودة تقرير المقرر';f.className='mute';f.textContent=n;open.textContent='فتح';open.onclick=()=>api().open_file(n);
+    row.className='row';b.textContent=NAMES[n]||'مسودة تقرير المقرر';f.className='mute';f.dir='ltr';f.textContent=n;open.textContent='فتح';open.onclick=()=>api().open_file(n);
     text.append(b,f);row.append(text,open);return row}));
-  $('folder').textContent=s.folder;document.body.dataset.phase=s.phase;
+  $('start').textContent=s.phase==='done'?'ابدأ من جديد':'ابدأ';
+  $('folder').textContent=s.folder;const before=document.body.dataset.phase;document.body.dataset.phase=s.phase;
+  if(before==='working'&&!busy)$(s.phase==='done'?'done':'problems').scrollIntoView({block:'start'});
   if(busy)setTimeout(async()=>show(await api().status()),300);
 }
 document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=async()=>show(await api().pick(b.dataset.pick)));
