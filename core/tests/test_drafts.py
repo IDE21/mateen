@@ -1,0 +1,222 @@
+import json
+
+import pytest
+from conftest import GOLDEN_ROWS
+from openpyxl import load_workbook
+
+from mateen.assessment import evaluate
+from mateen.drafts import Row, facts, fingerprint, places, read_drafts, suggest, write_drafts
+from mateen.inputs import load_course, load_grades
+from mateen.model import InputError
+
+
+@pytest.fixture
+def case(files):
+    def _case(rows=GOLDEN_ROWS):
+        files.write_grades(rows)
+        course = load_course(files.course)
+        return course, evaluate(course, load_grades(files.grades, course)[0])
+
+    return _case
+
+
+def answer(place, attempt=0, **changes):
+    """What a well-behaved model returns for one place."""
+    values = {name: f"{name} text" for name in place.schema["properties"]}
+    return values | {k: v for k, v in changes.items() if k in values}
+
+
+def test_places_cover_the_written_fields(case):
+    names = [p.name for p in places(*case())]
+    assert names == [
+        "Comment on Student Grades", "CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan",
+    ]  # fmt: skip
+
+
+def test_no_plan_when_every_target_is_met(case):
+    course, results = case([["S1", None, 20, 20, 30, 30]])
+    assert "Improvement plan" not in [p.name for p in places(course, results)]
+
+
+def test_facts_hold_no_student_data(case):
+    course, results = case([["KEY-ALPHA", None, 17, 20, 30, 30], ["KEY-BETA", "withdrawn"]])
+    text = json.dumps(facts(course, results)) + "".join(p.prompt for p in places(course, results))
+    assert "KEY-" not in text and "17" not in text
+
+
+def test_facts_state_whether_the_target_was_met(case):
+    first, second = facts(*case())["clos"]
+    assert (first["target"], first["actual"], first["result"]) == ("75.0%", "60.0%", "target not met")
+    assert (first["achieved"], first["counted"]) == (3, 5)
+    assert second["result"] == "target met"
+
+
+def test_mateen_writes_the_figures(case):
+    rows, _ = suggest(places(*case()), answer)
+    clo = next(r for r in rows if r.place == "CLO 1.1")
+    assert clo.text == (
+        "3 of 5 students counted achieved this outcome (60.0%); the target is 75.0%, so it was not met. "
+        "next_step text"
+    )
+    assert clo.question == "question text"
+
+
+def test_the_model_is_not_told_the_results(case):
+    found = {p.name: p.prompt for p in places(*case())}
+    assert "Explain core structures" in found["CLO 1.1"]
+    assert not any(w in p for p in found.values() for w in ("60.0", "75.0", "not met", '"result"'))
+
+
+def test_course_wide_places_see_only_the_missed_outcomes(case):
+    found = {p.name: p.prompt for p in places(*case())}
+    for name in ("Recommendations", "Improvement plan"):
+        assert "Explain core structures" in found[name] and "Choose a structure" not in found[name]
+
+
+def test_outcome_with_nobody_counted(case):
+    clo = next(p for p in places(*case([["S1", "withdrawn"]])) if p.name == "CLO 1.1")
+    assert clo.lead == "No student was counted for this outcome, so it was not measured."
+
+
+def test_grades_comment_needs_no_model(case):
+    def model(place, attempt):
+        assert place.name != "Comment on Student Grades"
+        return answer(place)
+
+    rows, _ = suggest(places(*case()), model)
+    assert rows[0].text == "4 of 6 students completed the course: 4 passed and 0 failed."
+
+
+def test_recommendations_name_the_missed_outcomes(case):
+    rows, _ = suggest(places(*case()), answer)
+    text = next(r.text for r in rows if r.place == "Recommendations")
+    assert text == "Outcomes that missed their target: 1.1. next_step text"
+
+
+# All but the first came from real model runs where they were false or unsupported.
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Add practice for the 42% who need it.",
+        "The majority of students failed to select the right structure.",
+        "Many students struggled with theory.",
+        "The course failed to meet the target for all learning outcomes.",
+        "Redesign the course, as all technical outcomes were not met.",
+        "Add simulations, as assessments indicate a consistent failure across the board.",
+        "Add labs to address the unmet outcomes.",
+        "Add independent work to address the lack of student autonomy.",
+    ],
+)
+def test_claims_about_results_are_retried_then_dropped(case, claim):
+    attempts = []
+
+    def model(place, attempt):
+        if place.name != "CLO 1.1":
+            return answer(place)
+        attempts.append(attempt)
+        return answer(place, next_step=claim)
+
+    rows, dropped = suggest(places(*case()), model)
+    assert attempts == [0, 1] and dropped == ["CLO 1.1"]
+    assert "CLO 1.1" not in [r.place for r in rows]
+
+
+def test_a_good_second_answer_is_used(case):
+    def model(place, attempt):
+        return answer(place, next_step="Add a worked example." if attempt else "Reach 90%.")
+
+    rows, dropped = suggest(places(*case()), model)
+    assert dropped == [] and rows[1].text.endswith("Add a worked example.")
+
+
+def test_broken_answer_is_dropped(case):
+    _, dropped = suggest(places(*case()), lambda p, attempt: None)
+    assert dropped == ["CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan"]
+
+
+def test_empty_answer_is_dropped(case):
+    _, dropped = suggest(places(*case()), lambda p, attempt: answer(p, next_step="  "))
+    assert "CLO 1.1" in dropped
+
+
+@pytest.fixture
+def saved(case, tmp_path):
+    """A drafts file, plus a way to type into it as the instructor would."""
+    course, results = case()
+    path = tmp_path / "drafts.xlsx"
+    write_drafts(path, suggest(places(course, results), answer)[0], fingerprint(course, results), "m.gguf")
+
+    def edit(place, **cells):
+        wb = load_workbook(path)
+        ws = wb["Drafts"]
+        heads = {c.value: c.column for c in ws[1]}
+        row = next(r[0].row for r in ws.iter_rows(min_row=2) if r[0].value == place)
+        for head, value in cells.items():
+            ws.cell(row, heads[head.replace("_", " ")]).value = value
+        wb.save(path)
+
+    return path, course, results, edit
+
+
+def test_nothing_is_accepted_by_default(saved):
+    path, course, results, _ = saved
+    assert read_drafts(path, course, results).rows == ()
+
+
+def test_accepted_rows_come_back_with_edits(saved):
+    path, course, results, edit = saved
+    edit("CLO 1.1", Text="My words", Decision="Accept")
+    edit("CLO 2.1", Decision="reject")
+    edit("Improvement plan", Decision="accept")
+    drafts = read_drafts(path, course, results)
+    assert drafts.rows == (
+        Row("CLO 1.1", "My words"),
+        Row("Improvement plan", "recommendation text", "actions text", "support text"),
+    )
+    assert drafts.model == "m.gguf"
+
+
+def test_changed_results_refuse_old_drafts(saved, case):
+    path, *_ = saved
+    with pytest.raises(InputError, match="different results"):
+        read_drafts(path, *case(GOLDEN_ROWS[:4]))
+
+
+@pytest.mark.parametrize(
+    "cells, message",
+    [
+        ({"Decision": "maybe"}, "accept or reject"),
+        ({"Decision": "accept", "Text": None}, "empty"),
+        ({"Decision": "accept", "Text": "=1+1"}, "formula"),
+        ({"Place": "CLO 9.9", "Decision": "accept"}, "not a place"),
+        ({"Place": "CLO 2.1", "Decision": "accept"}, "more than once"),
+    ],
+)
+def test_bad_rows_name_the_cell(saved, cells, message):
+    path, course, results, edit = saved
+    edit("CLO 2.1", Decision="accept")
+    edit("CLO 1.1", **cells)
+    with pytest.raises(InputError, match=message) as e:
+        read_drafts(path, course, results)
+    assert "Drafts!" in str(e.value.problems)
+
+
+def test_not_a_drafts_file(files, case):
+    course, results = case()
+    with pytest.raises(InputError, match="mateen draft"):
+        read_drafts(files.grades, course, results)
+
+
+def test_existing_file_is_kept(saved):
+    path, course, results, _ = saved
+    before = path.read_bytes()
+    with pytest.raises(FileExistsError):
+        write_drafts(path, [], "x", "m.gguf")
+    assert path.read_bytes() == before
+
+
+def test_model_text_is_never_a_formula(case, tmp_path):
+    course, results = case()
+    path = tmp_path / "d.xlsx"
+    write_drafts(path, [Row("Recommendations", "=HYPERLINK(1)")], "x", "m.gguf")
+    assert load_workbook(path)["Drafts"]["C2"].data_type == "s"

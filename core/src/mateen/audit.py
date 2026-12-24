@@ -6,6 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .assessment import Results
+from .drafts import Drafts
 from .inputs import SHEET, item_columns
 from .model import Course, Student
 
@@ -16,10 +17,19 @@ RULE = (
 )
 
 
+def _source(path: Path) -> dict:
+    return {"name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
 def write_audit(
-    path: Path, course: Course, results: Results, inputs: list[Path], students: list[Student]
+    path: Path,
+    course: Course,
+    results: Results,
+    inputs: list[Path],
+    students: list[Student],
+    drafts: tuple[Path, Drafts] | None = None,
 ) -> None:
-    """inputs is [course file, grade file]."""
+    """inputs is [course file, grade file]; drafts is the reviewed file and what was accepted from it."""
     columns = item_columns(inputs[1])
     first, last = students[0].row, students[-1].row
     clos = []
@@ -28,6 +38,7 @@ def write_audit(
         clos.append(
             {
                 "code": r.clo.code,
+                "standard": r.clo.standard,
                 "achieved": r.achieved,
                 "counted": r.counted,
                 "actual": None if r.actual is None else float(r.actual),
@@ -39,9 +50,13 @@ def write_audit(
         )
     data = {
         "mateen_version": version("mateen"),
-        "inputs": [
-            {"name": p.name, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in inputs
-        ],
+        "inputs": [_source(p) for p in inputs],
+        "drafts": drafts
+        and {
+            **_source(drafts[0]),
+            "model": drafts[1].model,
+            "accepted": [r.place for r in drafts[1].rows],
+        },
         "policy": {
             "mastery_threshold": float(course.threshold),
             "source": course.threshold_source,
