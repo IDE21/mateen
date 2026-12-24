@@ -1,0 +1,164 @@
+# Synthetic course with known answers. See README.md.
+
+[course]
+code = "CS3315"
+title = "Database Systems"
+program = "Computer Science"
+department = "Example Department"
+college = "Example College"
+institution = "Example University (synthetic)"
+academic_year = "2026-2027"
+semester = "First"
+instructor = "Example Instructor"
+coordinator = "Example Coordinator"
+section = "01"
+
+[policy]
+mastery_threshold = 0.80
+source = "Synthetic course policy: 80% of the marks available for the outcome"
+
+[[assessments]]
+id = "quizzes"
+name = "Quizzes"
+weight = 10
+
+[[assessments]]
+id = "midterm"
+name = "Midterm exam"
+weight = 25
+
+[[assessments]]
+id = "project"
+name = "Group project"
+weight = 20
+
+[[assessments]]
+id = "final"
+name = "Final exam"
+weight = 45
+
+[[clos]]
+code = "1.1"
+domain = "knowledge"
+text = "Explain the main concepts of database systems: data models, keys and transactions"
+plo = "K1"
+target = 0.75
+
+[[clos]]
+code = "1.2"
+domain = "knowledge"
+text = "Describe the normal forms and the update anomalies that each one prevents"
+plo = "K2"
+target = 0.70
+
+[[clos]]
+code = "2.1"
+domain = "skills"
+text = "Design a relational database from written requirements using an entity-relationship model"
+plo = "S1"
+target = 0.75
+
+[[clos]]
+code = "2.2"
+domain = "skills"
+text = "Write SQL statements that define, query and change data"
+plo = "S2"
+target = 0.65
+
+[[clos]]
+code = "2.3"
+domain = "skills"
+text = "Improve the speed of a query using indexes and execution plans"
+plo = "S3"
+target = 0.66
+
+[[clos]]
+code = "3.1"
+domain = "values"
+text = "Work responsibly in a team to deliver a shared database project"
+plo = "V1"
+target = 0.80
+
+[[items]]
+id = "quiz_1"
+assessment = "quizzes"
+max = 10
+clo = "1.1"
+
+[[items]]
+id = "quiz_2"
+assessment = "quizzes"
+max = 10
+clo = "1.2"
+
+[[items]]
+id = "midterm_q1"
+assessment = "midterm"
+max = 10
+clo = "1.1"
+
+[[items]]
+id = "midterm_q2"
+assessment = "midterm"
+max = 10
+clo = "1.2"
+
+[[items]]
+id = "midterm_q3"
+assessment = "midterm"
+max = 20
+clo = "2.1"
+
+[[items]]
+id = "midterm_q4"
+assessment = "midterm"
+max = 10
+clo = "2.2"
+
+[[items]]
+id = "project_design"
+assessment = "project"
+max = 16
+clo = "2.1"
+
+[[items]]
+id = "project_sql"
+assessment = "project"
+max = 12
+clo = "2.2"
+
+[[items]]
+id = "project_team"
+assessment = "project"
+max = 12
+clo = "3.1"
+
+[[items]]
+id = "final_q1"
+assessment = "final"
+max = 8
+clo = "1.1"
+
+[[items]]
+id = "final_q2"
+assessment = "final"
+max = 8
+clo = "1.2"
+
+[[items]]
+id = "final_q3"
+assessment = "final"
+max = 16
+clo = "2.1"
+
+[[items]]
+id = "final_q4"
+assessment = "final"
+max = 16
+clo = "2.2"
+
+[[items]]
+id = "final_q5"
+assessment = "final"
+max = 12
+clo = "2.3"

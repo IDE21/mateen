@@ -267,6 +267,11 @@ Official TP-154 form: its current version and terms of use are checked now. If a
 supplies their own copy and Mateen fills it on their computer. No form goes in the repository. Otherwise the
 draft follows the form's order and says it is not official.
 
+Checked 2026-12-24: the current form (July 2025) has six sections. Mateen's report lacks the "In Progress" status,
+section D (improvement actions from last offering), section E (overall student evaluation), and the location, number of
+sections and report date. Its terms of use were not checked. `examples/golden-course` holds a full synthetic course
+file with answers made without Mateen, and the first measurement of the local model on reading a specification.
+
 ## Order and gates
 
 1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and
