@@ -130,9 +130,27 @@ Not measured: real specifications, real exam files, tables in Word, PDF, Windows
 - Suggestions are separate from errors.
 - New states: first run and model setup, unreadable or scanned file, wrong file, failure, cancel, resume.
 - Keyboard and screen-reader use, and English and Java text inside Arabic.
-- **Owner's decision:** keep the conversation look, with Mateen's messages and answer buttons, and in version one
-  replace the open text box with fixed actions: "where is this figure from?", "change the mapping",
-  "reword this text". The council prefers this; the owner asked for an app like Claude or Codex.
+- **Decided by the owner, 2026-12-24:** version one has a guided conversation (`docs/design/guided-chat.jpg`): a narrow
+  column with Mateen's messages and answer buttons, and most of the window for the table or report. Choosing a
+  row shows its actions: "where is this from?", "change the outcome", "measures two outcomes", "read wrongly".
+  No open text box.
+
+## Later: typed requests
+
+The owner's goal: Mateen understands a typed request correctly every time and does exactly what was asked.
+No model can promise that it always understands, so the two halves are handled differently:
+
+- **Doing it exactly** belongs to code. A request becomes one of the actions the buttons already use, with its
+  target. Mateen shows what will change, from what to what, and waits for yes. Code then makes that change and
+  nothing else, and it can be undone.
+- **Understanding it** is measured and improved. The model picks an action and target, or asks when the request is
+  unclear or fits no action. It never guesses.
+
+*Gate for adding the text box:* a test set of requests in Arabic (Saudi and formal) and English, written by several
+instructors and kept apart from anything used to improve the model, with unclear, multi-part and out-of-scope
+requests. No change is ever made without a yes. The share understood correctly is published as measured, and the
+owner sets the pass mark before the test. Improve in this order: clearer actions and instructions, a better model,
+then training on requests that are synthetic or used with permission.
 
 ## Scope of version one
 
