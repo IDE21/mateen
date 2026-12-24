@@ -1,7 +1,9 @@
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 GOLDEN_TOML = """
 [course]
@@ -111,3 +113,21 @@ class Files:
 @pytest.fixture
 def files(tmp_path):
     return Files(tmp_path)
+
+
+@pytest.fixture
+def recalc(tmp_path):
+    """Open a workbook in LibreOffice so formulas get real values."""
+
+    def _recalc(path: Path):
+        soffice = shutil.which("soffice")
+        assert soffice, "LibreOffice (soffice) is required to test the workbook formulas"
+        out = tmp_path / "recalculated"
+        subprocess.run(
+            [soffice, f"-env:UserInstallation={(tmp_path / 'lo').as_uri()}", "--headless",
+             "--convert-to", "xlsx", "--outdir", str(out), str(path)],
+            check=True, capture_output=True, timeout=120,
+        )  # fmt: skip
+        return load_workbook(out / path.name, data_only=True)
+
+    return _recalc

@@ -1,0 +1,151 @@
+"""Write the CLO matrix workbook. Every derived number is a live formula."""
+
+from fractions import Fraction
+from pathlib import Path
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter as letter
+
+from .assessment import Results
+from .model import Course, Student
+
+HEAD = PatternFill("solid", fgColor="0B7D72")
+SOFT = PatternFill("solid", fgColor="EAF5F3")
+FIRST = 4  # first student row in Points and Achievement
+MAP_HEAD = 4  # header row of the item table in Mapping
+
+
+def _put(ws, row: int, col: int, value, *, formula=False, head=False, fmt=None):
+    """Write one cell. Text stays text even when it starts with "="."""
+    if isinstance(value, Fraction):
+        value = value.numerator if value.denominator == 1 else float(value)
+    cell = ws.cell(row, col, value)
+    if isinstance(value, str) and not formula:
+        cell.data_type = "s"
+    if head:
+        cell.font, cell.fill = Font(bold=True, color="FFFFFF"), HEAD
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    if fmt:
+        cell.number_format = fmt
+    return cell
+
+
+def write_matrix(path: Path, course: Course, students: list[Student], results: Results) -> None:
+    wb = Workbook()
+    mapping = wb.active
+    mapping.title = "Mapping"
+    scores, points, achievement = (wb.create_sheet(n) for n in ("Scores", "Points", "Achievement"))
+    active = [(row, s) for row, s in enumerate(students, 2) if s.status == "active"]
+    _mapping(mapping, course)
+    _scores(scores, course, students)
+    _points(points, course, active)
+    _achievement(achievement, course, results, active)
+    for ws, freeze in ((mapping, "A5"), (scores, "C2"), (points, "C4"), (achievement, "B4")):
+        ws.freeze_panes = freeze
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    wb.save(path)
+
+
+def _mapping(ws, course: Course) -> None:
+    _put(ws, 1, 1, course.title).font = Font(bold=True, size=14)
+    _put(ws, 2, 1, f"{course.code} | Section {course.section} | {course.semester} {course.academic_year}")
+    heads = ("Item", "Assessment", "Assessment weight", "Max score", "Item weight", "CLO", "PLO", "CLO text")
+    for col, text in enumerate(heads, 1):
+        _put(ws, MAP_HEAD, col, text, head=True)
+    weights = {a.id: a.weight for a in course.assessments}
+    clos = {c.code: c for c in course.clos}
+    first, last = MAP_HEAD + 1, MAP_HEAD + len(course.items)
+    for row, item in enumerate(course.items, first):
+        same = f"--($B${first}:$B${last}=B{row}),$D${first}:$D${last}"
+        _put(ws, row, 1, item.id)
+        _put(ws, row, 2, item.assessment)
+        _put(ws, row, 3, weights[item.assessment])
+        _put(ws, row, 4, item.max)
+        _put(ws, row, 5, f"=C{row}*D{row}/SUMPRODUCT({same})", formula=True, fmt="0.00")
+        _put(ws, row, 6, item.clo)
+        _put(ws, row, 7, clos[item.clo].plo)
+        _put(ws, row, 8, clos[item.clo].text)
+    for col, width in zip("ABCDEFGH", (16, 16, 13, 11, 12, 8, 8, 70), strict=True):
+        ws.column_dimensions[col].width = width
+
+
+def _scores(ws, course: Course, students: list[Student]) -> None:
+    for col, text in enumerate(("student_key", "status", *(i.id for i in course.items)), 1):
+        _put(ws, 1, col, text, head=True)
+        ws.column_dimensions[letter(col)].width = 14
+    for row, s in enumerate(students, 2):
+        _put(ws, row, 1, s.key)
+        _put(ws, row, 2, s.status)
+        for col, item in enumerate(course.items, 3):
+            if item.id in s.scores:
+                _put(ws, row, col, s.scores[item.id])
+
+
+def _points(ws, course: Course, active: list[tuple[int, Student]]) -> None:
+    for row, text in enumerate(("Item", "CLO", "Item weight"), 1):
+        _put(ws, row, 1, text, head=True)
+        _put(ws, row, 2, "Scores row" if row == 3 else None, head=True)
+    ws.column_dimensions["A"].width = ws.column_dimensions["B"].width = 14
+    for n, item in enumerate(course.items):
+        col, source = letter(n + 3), MAP_HEAD + 1 + n
+        _put(ws, 1, n + 3, item.id, head=True)
+        _put(ws, 2, n + 3, item.clo, head=True)
+        _put(ws, 3, n + 3, f"=Mapping!$E${source}", formula=True, head=True, fmt="0.00")
+        ws.column_dimensions[col].width = 13
+        for row, (src, _) in enumerate(active, FIRST):
+            cell = f"Scores!{col}{src}"
+            _put(
+                ws, row, n + 3,
+                f'=IF({cell}="excused","",IF({cell}="absent",0,{cell}/Mapping!$D${source}*{col}$3))',
+                formula=True, fmt="0.00",
+            )  # fmt: skip
+    for row, (src, s) in enumerate(active, FIRST):
+        _put(ws, row, 1, s.key)
+        _put(ws, row, 2, src)
+
+
+def _achievement(ws, course: Course, results: Results, active: list[tuple[int, Student]]) -> None:
+    _put(ws, 1, 1, "Mastery threshold").font = Font(bold=True)
+    _put(ws, 1, 2, course.threshold, fmt="0%")
+    _put(ws, 1, 3, f"Source: {course.threshold_source}")
+    _put(ws, 2, 1, "CLO", head=True)
+    _put(ws, 3, 1, "student_key", head=True)
+    ws.column_dimensions["A"].width = 20
+    end = letter(len(course.items) + 2)
+    codes, weights = f"Points!$C$2:${end}$2", f"Points!$C$3:${end}$3"
+    last = max(FIRST, FIRST + len(active) - 1)
+    foot = last + 2
+    for row, (_, s) in enumerate(active, FIRST):
+        _put(ws, row, 1, s.key)
+    labels = ("Target", "Students achieved", "Students counted", "Actual level")
+    for row, text in enumerate(labels, foot):
+        _put(ws, row, 1, text).font = Font(bold=True)
+
+    for n, result in enumerate(results.clos):
+        c = 2 + 3 * n
+        earned, available, achieved = letter(c), letter(c + 1), letter(c + 2)
+        for offset, text in enumerate(("Earned", "Available", "Achieved")):
+            _put(ws, 2, c + offset, result.clo.code, head=True)
+            _put(ws, 3, c + offset, text, head=True)
+            ws.column_dimensions[letter(c + offset)].width = 11
+        for row in range(FIRST, FIRST + len(active)):
+            marks = f"Points!$C{row}:${end}{row}"
+            formulas = (
+                f"=SUMPRODUCT(--({codes}={earned}$2),{marks})",
+                f'=SUMPRODUCT(({codes}={available}$2)*({marks}<>""),{weights})',
+                f'=IF({available}{row}=0,"",IF({earned}{row}>=$B$1*{available}{row}-0.000000001,1,0))',
+            )
+            for offset, f in enumerate(formulas):
+                _put(ws, row, c + offset, f, formula=True, fmt="0" if offset == 2 else "0.00")
+        span = f"{achieved}{FIRST}:{achieved}{last}"
+        target = result.clo.target
+        _put(ws, foot, c + 2, "Not provided" if target is None else target, fmt="0.0%")
+        _put(ws, foot + 1, c + 2, f"=SUM({span})", formula=True)
+        _put(ws, foot + 2, c + 2, f"=COUNT({span})", formula=True)
+        _put(ws, foot + 3, c + 2, f'=IF(COUNT({span})=0,"N/A",SUM({span})/COUNT({span}))',
+             formula=True, fmt="0.0%")  # fmt: skip
+        for row in range(foot, foot + 4):
+            ws.cell(row, c + 2).fill = SOFT
