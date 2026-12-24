@@ -45,7 +45,9 @@ def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
     table = doc.add_table(rows=0, cols=len(rows[0]))
     table.style = "Table Grid"
     for n, values in enumerate(rows):
-        cells = table.add_row().cells
+        row = table.add_row()
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        cells = row.cells
         for cell, value in zip(cells, values, strict=True):
             run = cell.paragraphs[0].add_run(value)
             run.font.size = Pt(size)

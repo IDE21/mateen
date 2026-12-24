@@ -190,3 +190,13 @@ def test_percent_formatted_score_rejected(files):
     with pytest.raises(InputError) as e:
         load_grades(files.grades, load_course(files.course))
     assert "C2" in e.value.problems[0]
+
+
+def test_formula_student_key_rejected(files):
+    problems = grade_problems(files, [['="S"&ROW()', *GOOD[1:]]])
+    assert len(problems) == 1 and "A2" in problems[0] and "formula" in problems[0]
+
+
+def test_control_character_in_course_text_rejected(files):
+    files.edit_course('title = "Data Structures"', 'title = "Data\\u0001Structures"')
+    assert any("title" in p for p in course_problems(files))

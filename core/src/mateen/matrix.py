@@ -120,7 +120,7 @@ def _achievement(ws, course: Course, results: Results, active: list[tuple[int, S
     foot = last + 2
     for row, (_, s) in enumerate(active, FIRST):
         _put(ws, row, 1, s.key)
-    labels = ("Target", "Students achieved", "Students counted", "Actual level")
+    labels = ("Target", "Students achieved", "Students counted", "Actual level", "Target met")
     for row, text in enumerate(labels, foot):
         _put(ws, row, 1, text).font = Font(bold=True)
 
@@ -147,5 +147,9 @@ def _achievement(ws, course: Course, results: Results, active: list[tuple[int, S
         _put(ws, foot + 2, c + 2, f"=COUNT({span})", formula=True)
         _put(ws, foot + 3, c + 2, f'=IF(COUNT({span})=0,"N/A",SUM({span})/COUNT({span}))',
              formula=True, fmt="0.0%")  # fmt: skip
-        for row in range(foot, foot + 4):
+        goal, actual = f"{achieved}{foot}", f"{achieved}{foot + 3}"
+        _put(ws, foot + 4, c + 2,
+             f'=IF(COUNT({goal},{actual})<2,"N/A",IF({actual}>={goal}-0.000000001,"Yes","No"))',
+             formula=True).alignment = Alignment(horizontal="right")  # fmt: skip
+        for row in range(foot, foot + 5):
             ws.cell(row, c + 2).fill = SOFT

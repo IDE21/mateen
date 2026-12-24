@@ -69,6 +69,9 @@ class _Reader:
 
     def text(self, table: dict, field: str, where: str) -> str:
         value = table.get(field)
+        if isinstance(value, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", value):
+            self.add(f'{where}: "{field}" contains a hidden control character. Retype the text.')
+            return ""
         if isinstance(value, str) and value.strip():
             return value.strip()
         self.add(f'{where}: "{field}" must be text in quotes.')
@@ -236,6 +239,8 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
         key = "" if _blank(key_cell.value) else str(key_cell.value).strip()
         if not key:
             problem(key_cell, "student_key is empty.")
+        elif key_cell.data_type == "f":
+            problem(key_cell, "contains a formula. Paste the value instead.")
         elif key in seen:
             problem(key_cell, f"same student_key as {seen[key]}.")
         else:
@@ -272,6 +277,12 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     problem(cell, f"must be between 0 and {float(top):g}.")
                 else:
                     scores[item] = number
+        else:  # shown in the matrix as entered, never counted
+            for item in maxima:
+                value = cells[columns[item]].value
+                if not _blank(value):
+                    number = _number(value)
+                    scores[item] = str(value).strip() if number is None else number
         students.append(Student(key, status, key_cell.row, scores))
 
     if not students and not problems:

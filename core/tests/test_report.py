@@ -106,3 +106,8 @@ def test_report_filename(files, title, code, name):
 def test_percent_rounds_half_up_like_excel(build):
     rows = [[f"S{n}", None, *([20, 20, 30, 30] if n < 5 else [0, 0, 0, 0])] for n in range(16)]
     assert table(build(rows), "Code")[2][5] == "31.3%"
+
+
+def test_rows_do_not_split_across_pages(build):
+    rows = [r for t in build().tables for r in t.rows]
+    assert all(r._tr.xpath("./w:trPr/w:cantSplit") for r in rows)

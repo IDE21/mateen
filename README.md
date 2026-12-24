@@ -27,6 +27,8 @@ uv run --project core mateen build examples/data-structures/course.toml examples
 
 <div dir="rtl">
 
+إذا ظهرت أرقام المصفوفة فاضية في المعاينة، افتح الملف في Excel واضغط Enable Editing (تفعيل التحرير) عشان يحسب المعادلات.
+
 لمقررك: انسخ مجلد المثال، وعدّل `course.toml` حسب التوصيف المعتمد، واكتب المستهدف (`target`) اللي يحدده منسق المقرر. ثم عبّ ورقة `Grades`:
 
 | القيمة | معناها |
@@ -66,6 +68,8 @@ An open-source tool that runs on your computer and helps university faculty with
 ## Run it
 
 With [uv](https://docs.astral.sh/uv/) installed, run the command shown above from the repository folder. For your own course, copy the example folder, edit `course.toml` to match your approved specification, and fill in the `Grades` sheet. A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
+
+If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 
 A student achieves an outcome with at least 80% of its marks. The threshold and its source are set in `course.toml`; confirm they match your college's rule.
 

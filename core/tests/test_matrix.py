@@ -87,12 +87,20 @@ def test_missing_target(files, build, recalc):
     assert summary(recalc(build()[0]))["Target"] == ["Not provided", pytest.approx(0.75)]
 
 
-def test_text_starting_with_equals_stays_text(files, build):
+def test_text_starting_with_equals_stays_text(files, tmp_path):
     files.edit_course('title = "Data Structures"', 'title = "=1+1"')
     files.edit_course('text = "Explain core structures"', 'text = "=2+2"')
-    wb = load_workbook(build([["=3+3", *GOLDEN_ROWS[0][1:]]])[0])
-    found = [c for ws in wb for row in ws.iter_rows() for c in row if c.value in ("=1+1", "=2+2", "=3+3")]
-    assert {c.value for c in found} == {"=1+1", "=2+2", "=3+3"} and all(c.data_type == "s" for c in found)
+    grades = load_workbook(files.grades)
+    grades["Grades"]["A2"] = "=3+3"
+    grades["Grades"]["A2"].data_type = "s"  # typed as text in Excel, not a formula
+    grades.save(files.grades)
+    course = load_course(files.course)
+    students, _ = load_grades(files.grades, course)
+    path = tmp_path / "matrix.xlsx"
+    write_matrix(path, course, students, evaluate(course, students))
+    texts = ("=1+1", "=2+2", "=3+3")
+    found = [c for ws in load_workbook(path) for r in ws.iter_rows() for c in r if c.value in texts]
+    assert {c.value for c in found} == set(texts) and all(c.data_type == "s" for c in found)
 
 
 def test_float_residue_at_the_threshold(files, build, recalc):
@@ -107,3 +115,23 @@ def test_float_residue_at_the_threshold(files, build, recalc):
 def test_threshold_shows_its_decimals(files, build):
     files.edit_course("mastery_threshold = 0.80", "mastery_threshold = 0.825")
     assert load_workbook(build()[0])["Achievement"]["B1"].number_format == "0.0%"
+
+
+def test_target_met_row(files, build, recalc):
+    def met(rows=GOLDEN_ROWS):
+        ws = recalc(build(rows)[0])["Achievement"]
+        row = next(r for r in ws.iter_rows(values_only=True) if r[0] == "Target met")
+        return [v for v in row[1:] if v is not None]
+
+    assert met() == ["No", "Yes"]
+    files.edit_course("target = 0.75", "")
+    assert met() == ["N/A", "Yes"]
+    assert met([["S1", "withdrawn"]]) == ["N/A", "N/A"]
+
+
+def test_inactive_scores_are_shown_but_not_counted(build, recalc):
+    path, results = build([*GOLDEN_ROWS[:5], ["S6", "withdrawn", 12, "late", None, None]])
+    wb = recalc(path)
+    assert [c.value for c in wb["Scores"][7]][:5] == ["S6", "withdrawn", 12, "late", None]
+    assert [c.counted for c in results.clos] == [5, 5]
+    check_matches_engine(wb, results)

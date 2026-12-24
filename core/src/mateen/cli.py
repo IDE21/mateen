@@ -78,4 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     for path in written:
         print(path)
+    others = sorted(
+        p.name for p in args.out.glob("*.docx") if p not in written and not p.name.startswith("~$")
+    )
+    if others:
+        print(f"note: not updated by this run: {', '.join(others)}", file=sys.stderr)
     return 0
