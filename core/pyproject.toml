@@ -5,7 +5,12 @@ description = "Local course-quality assistant: CLO attainment, matrix workbook a
 requires-python = ">=3.12"
 license = "Apache-2.0"
 authors = [{ name = "Enad Alruqi" }]
-dependencies = ["openpyxl>=3.1", "python-docx>=1.1"]
+dependencies = [
+    "opencv-python-headless>=4.10",
+    "openpyxl>=3.1",
+    "pillow>=11",
+    "python-docx>=1.1",
+]
 
 [project.scripts]
 mateen = "mateen.cli:main"

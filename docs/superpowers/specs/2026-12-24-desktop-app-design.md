@@ -139,6 +139,20 @@ least 0.9; otherwise the cell stays empty and the instructor is asked.
 - An unfamiliar way of crossing out costs a lot of empty cells, so instructors' real habits must be collected.
 - The papers were drawn by the same code family that drew the training cells. Real phone photos will do worse.
 
+*Third trial, same day: the whole chain in Mateen.* `mateen boxes` and `mateen photos` now exist. The reader was trained
+again with scribbles, ruled paper and empty cells. 250 drawn page photos of 1,000 boxes were read by Mateen's own code:
+
+| Papers | Digits | Right | Left empty | Wrong |
+|---|---|---|---|---|
+| 400: clean, line through, scribble, unanswered | Arabic-Indic | 1,965 of 1,995 | 24 | 6 |
+| 400: the same | Western | 1,972 of 2,000 | 19 | 9 |
+| 100: new mark written over the old (never trained on) | Arabic-Indic | 414 of 500 | 60 | 26 |
+| 100: the same | Western | 411 of 500 | 74 | 15 |
+
+One box of 1,000 was not found. No wrong paper passed the check against the true total. Instructors should cross out and
+write beside, not over. The owner chose not to supply handwriting, so real phone photos remain untested.
+MNIST is MIT; MADBase says only "available for research", so the reader file stays out of the repository.
+
 **Proposed:** photos use this reader and the printed box only. The language model never reads marks.
 
 Still to try before it enters the app: real phone photos with invented names, one writer per paper, and the time against

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .assessment import Results
 from .drafts import Drafts
-from .inputs import SHEET, item_columns
+from .inputs import SHEET, item_columns, photo_papers
 from .model import Course, Student
 
 RULE = (
@@ -57,6 +57,7 @@ def write_audit(
             "model": drafts[1].model,
             "accepted": [r.place for r in drafts[1].rows],
         },
+        "marks_from_photos": photo_papers(inputs[1]),
         "policy": {
             "mastery_threshold": float(course.threshold),
             "source": course.threshold_source,

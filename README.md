@@ -60,6 +60,29 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 | `excused` | معذور، البند يطلع من حساب الطالب |
 | فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `incomplete` |
 
+## الدرجات من الصور (تجريبي)
+
+بدل كتابة الدرجات، تقدر تطبع مربع درجات لكل طالب، تكتب فيه بيدك، وتصوّره. يقرأ الأرقام العربية (١٢٣) والإنجليزية (123).
+
+</div>
+
+```bash
+uv run --project core mateen boxes course.toml grades.xlsx --assessment midterm --out boxes.docx
+```
+
+```bash
+uv run --project core mateen photos course.toml grades.xlsx photos/ --assessment midterm --digits arabic --reader mark-reader.onnx --out grades-read.xlsx
+```
+
+<div dir="rtl">
+
+- ورقة `Photos` في الملف الناتج فيها صورة كل مربع وجنبها الدرجات المقروءة، واللي يحتاج انتباهك أول. قارنها واكتب `yes`، لأن `mateen build` ما يشتغل قبلها.
+- الدرجة غير الواضحة تبقى فاضية، والدرجة اللي كتبتها بنفسك ما تتغير.
+- الدرجات من نصف ومضاعفاته، والاختبار إلى 40 درجة. درجة مثل 7.25 اكتبها بيدك.
+- الصورة الوحدة تكفي لأكثر من مربع، وما يقرأ درجات خارج المربع المطبوع.
+- المربع نفسه عليه رمز الطالب بدون اسمه، لكن ملف الطباعة فيه الأسماء، فخله عندك.
+- ملف القارئ `mark-reader.onnx` غير مرفق، لأن ترخيص بعض بيانات تدريبه غير واضح. وما تجرّب على صور جوال حقيقية بعد.
+
 ## مسودات التعليقات (اختيارية)
 
 نموذج صغير على جهازك يقترح خطوات تحسين وتوصيات. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف النتائج ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
@@ -124,6 +147,12 @@ A blank cell for an active student is an error, `absent` counts as zero, and `ex
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 
 A student achieves an outcome with at least 80% of its marks. The threshold and its source are set in `course.toml`; confirm they match your college's rule.
+
+## Marks from photos (experimental)
+
+`mateen boxes` prints a mark box for each student, and `mateen photos` reads the marks you wrote in them, in Arabic-Indic or Western digits (commands above). The result has a `Photos` sheet with a picture of each box beside the marks read; `mateen build` refuses the file until you type `yes` beside every one. Unclear marks stay empty, and marks you typed are kept. Marks go in halves, up to 40 per assessment. The box holds a code, not a name, but the printing file shows names.
+
+The reader file is not included, because the licence of part of its training data is unclear. It has not been tried on real phone photos.
 
 ## Drafts from a local model (optional)
 
