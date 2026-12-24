@@ -1,12 +1,15 @@
 # Mateen desktop app: design
 
-Draft for council review, 2026-12-24. The interface (`docs/design/mateen-app-mockup.html`) is approved.
+Version 2, 2026-12-24, revised after an advisory council review. Waiting for the owner's approval.
+The interface (`docs/design/mateen-app-mockup.html`) is approved in shape; the changes the council asks
+for are listed under "Changes to the approved interface" and are not drawn yet.
 
 ## Why
 
 Mateen works today, but only from a terminal and with a hand-written `course.toml`. The goal set by the
 owner: Mateen does about 90% of an instructor's course-quality work, and the instructor only checks and
-approves. The 90% is a goal, not a measurement.
+approves. The 90% is a goal, not a measurement. The test for it, from the founding plan: a whole course file
+in at most half the time it takes by hand, measured with instructors, review time included.
 
 ## Who and what
 
@@ -49,12 +52,44 @@ errors to correct.
 | Next steps, recommendations, plan | filters | proposes |
 | Student names and numbers | replaced with codes on reading | never sees them |
 
-The existing engine (exact fractions, matrix, report, audit, drafts) is reused unchanged behind the app.
+The calculation, matrix and report are reused. These parts of the engine must change:
+
+- `load_course` reads only TOML: a `Course` must also be built from confirmed data.
+- `load_grades` needs exact headings and refuses formulas: intake reads the instructor's own layout.
+- `LocalModel.ask` is tied to report drafts: it needs a general form (instructions, text, schema, length).
+- Accepted wording is read only from `drafts.xlsx`: acceptance must also come from the app, still per text.
+- Every value carries its place in the instructor's own file, so the audit never cites a copy made by Mateen.
+- The model file's SHA-256 goes in the audit, not only its name.
+
+A question that measures two outcomes is split into parts, each with its own marks and one outcome. If only
+the total is known, Mateen says so and asks; it does not divide the marks itself.
+
+## If the grade sheet has only totals
+
+Without marks per question, outcome attainment cannot be calculated from question mapping. Mateen says this
+at once and offers the entry sheet it already makes (`mateen template`), or uses a whole assessment as one
+item when that assessment measures one outcome. It never estimates marks.
+
+## Student data and exams
+
+- Names and numbers are replaced with codes on reading. The original grade sheet is not copied or stored.
+  Mateen keeps codes, scores, cell places and the file's SHA-256. If the file is needed again and has
+  changed, Mateen asks to read it again.
+- Only exams already held, in version one.
+- Project folders are readable by the owner only. Deleting a project deletes everything made from it.
+- No encryption of its own in version one, a departure from section 11 of the founding plan: the computer's disk
+  encryption is relied on, and Mateen warns when it is off or cannot be checked. If originals are ever stored,
+  own encryption comes back.
+- Text from files is shown as text, never as HTML. The window may call a short fixed list of functions.
+- Files used to build and measure Mateen are de-identified by their owner before anyone else sees them, with
+  written permission. Whether de-identifying alone is enough under PDPL and university rules needs checking.
 
 ## Evidence so far
 
 A first trial with Qwen3.5-4B (3 GB) on a Mac with an M5 Pro, 2026-12-24, with questions written for the trial:
 
+- This was a smoke test, one run, one course, no second person labelling. It shows the model can follow the
+  format, not that it reads real documents.
 - 20 of 20 clear questions mapped correctly, in English and Arabic, including two that belong to no outcome.
   About 0.4 s each. These were easier than real exam questions.
 - Of two ambiguous questions, one was mapped wrongly (heap insertion complexity given to "implement").
@@ -79,20 +114,53 @@ Not measured: real specifications, real exam files, tables in Word, PDF, Windows
 - `intake`: opens DOCX, XLSX and text PDF; returns text and tables with their place. Limits on size, no macros.
 - `needs`: required fields per output, and the check that finds missing, wrong and conflicting data.
 - `propose`: asks the model for outcomes, weights and mapping; returns proposals with their source.
-- `project`: one folder per course file: copies of inputs, confirmed data, outputs, history.
+- `project`: one folder per course file: confirmed data, places, file hashes, outputs, history. No grade sheet
+  copies. Saved with a version number, written whole or not at all. A changed input cancels what came from it.
+- `jobs`: runs work in the background with progress, cancel and resume, and always stops the model.
 - `app`: the window, and the calls between the interface and the parts above.
 
-## Order
+## Changes to the approved interface
 
-1. Read a specification, a grade sheet and question files into confirmed course data (no window yet), and
-   measure it on real files.
-2. The window with the four stages, on Mac.
-3. Windows build, installer, first run that gets the model.
-4. Later: evidence index, survey results, several sections, official TP-154 form, scanned PDF, Arabic report.
+- **Check:** every question's full text under the full text of its proposed outcome, confirmed group by group,
+  with a quick way to move a wrong one. Nothing preselected in a conflict. A few questions are mapped by the
+  instructor before the proposal is shown, to catch careless confirming. Never the model's confidence.
+- **Start** stays closed while a blocking error or missing item is open, and says why.
+- **Approve** opens after each written text was opened and accepted or edited, plus the tick.
+- Corrections made inside Mateen are listed at the end, so the instructor also corrects the original file.
+- Suggestions are separate from errors.
+- New states: first run and model setup, unreadable or scanned file, wrong file, failure, cancel, resume.
+- Keyboard and screen-reader use, and English and Java text inside Arabic.
+- **Owner's decision:** keep the conversation look, with Mateen's messages and answer buttons, and in version one
+  replace the open text box with fixed actions: "where is this figure from?", "change the mapping",
+  "reword this text". The council prefers this; the owner asked for an app like Claude or Codex.
+
+## Scope of version one
+
+DOCX and XLSX, one course, one section. The app works without the model: the instructor then picks each
+question's outcome from a list. Left out: evidence index, survey results, last term's report, several
+sections, PDF, free chat, Arabic report.
+
+Official TP-154 form: its current version and terms of use are checked now. If allowed, the instructor
+supplies their own copy and Mateen fills it on their computer. No form goes in the repository. Otherwise the
+draft follows the form's order and says it is not official.
+
+## Order and gates
+
+1. **Now, no real data:** a small frozen Windows program that opens the window, starts and stops the model and
+   writes one report. Show one report to a quality officer and ask whether they would accept it.
+2. **One real course,** with permission and de-identified: read it into confirmed data with a script. Record
+   fields read correctly, corrections and minutes.
+   *Gate:* no wrong weight or mark goes unflagged.
+3. **A bare window** for that course: import, confirm, produce the files.
+4. **Three courses,** at least two from other instructors, their mappings labelled first by a second person.
+   *Gate:* at least two have marks per question; total time under half the manual time; the wrong mappings left
+   after the instructor's review are counted. If the time gate fails, stop and reconsider the app.
+5. **The full four stages,** then installers for Mac and Windows.
+6. **Five courses from three or more instructors** before the public release.
 
 ## Not decided
 
-- How the 3 GB model reaches the instructor: inside the installer, or downloaded on first run.
-- Free-form chat: how much of it belongs in the first version.
-- Signing the app on Mac and Windows, and its cost.
+- How the 3 GB model reaches the instructor, and pinning its SHA-256 either way.
+- Signing the app on Mac and Windows, its cost, and how updates arrive.
 - Which computers are the minimum.
+- Who answers users and follows changes to the forms.
