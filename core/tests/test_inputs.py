@@ -91,7 +91,13 @@ def test_missing_item_column(files):
 
 def test_unknown_column(files):
     header = ["student_key", "status", "m1", "m2", "f1", "f2", "Name"]
-    assert any("Name" in p for p in grade_problems(files, [GOOD + ["x"]], header=header))
+    problems = grade_problems(files, [GOOD + ["x"]], header=header)
+    assert len(problems) == 1 and "G1" in problems[0] and "Name" not in problems[0]
+
+
+def test_missing_heading_row_shows_no_student_data(files):
+    problems = grade_problems(files, [GOOD], header=["KEY-SECRET", "active", 20, 20, 30, 30])
+    assert len(problems) == 1 and "row 1" in problems[0] and "KEY-SECRET" not in problems[0]
 
 
 def test_duplicate_column(files):
@@ -158,3 +164,29 @@ def test_university_id_warns(files, key):
     files.write_grades([[key, *GOOD[1:]]])
     _, warnings = load_grades(files.grades, load_course(files.course))
     assert "A2" in warnings[0] and "443001234" not in warnings[0]
+
+
+@pytest.mark.parametrize("section, field", [("course", "title"), ("policy", "mastery_threshold")])
+def test_empty_section_is_an_error(files, section, field):
+    text = files.course.read_text()
+    start = text.index(f"[{section}]") + len(section) + 2
+    files.write_course(text[:start] + "\n" + text[text.index("\n[", start) :])
+    assert any(field in p for p in course_problems(files))
+
+
+@pytest.mark.parametrize("old, new", [('"1.1"', '"k1"'), ('"mid"', '"FINAL"')])
+def test_ids_differing_only_by_case_rejected(files, old, new):
+    # Excel compares text without case, so the workbook would merge them.
+    text = files.course.read_text().replace('"2.1"', '"K1"').replace(old, new)
+    files.write_course(text)
+    assert any(new.strip('"') in p for p in course_problems(files))
+
+
+def test_percent_formatted_score_rejected(files):
+    wb = load_workbook(files.grades)
+    wb["Grades"]["C2"] = 0.9
+    wb["Grades"]["C2"].number_format = "0%"
+    wb.save(files.grades)
+    with pytest.raises(InputError) as e:
+        load_grades(files.grades, load_course(files.course))
+    assert "C2" in e.value.problems[0]

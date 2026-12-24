@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import socket
 from pathlib import Path
 
@@ -117,3 +118,21 @@ def test_example_builds(tmp_path):
     assert words == {"absent", "excused"} and any(s.status == "withdrawn" for s in students)
     args = [str(EXAMPLE / "course.toml"), str(EXAMPLE / "grades.xlsx")]
     assert main(["build", *args, "--out", str(tmp_path / "out")]) == 0
+
+
+def test_locked_file_keeps_the_previous_set(files, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "out"
+    build(files, out)
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    replace = os.replace
+
+    def locked(src, dst):
+        if Path(dst) == out / "DataStructures-2221-01.docx":
+            raise PermissionError("file is open")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", locked)
+    files.edit_course("target = 0.75", "target = 0.5")
+    assert build(files, out) == 1
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert "Close" in capsys.readouterr().err

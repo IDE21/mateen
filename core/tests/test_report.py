@@ -101,3 +101,8 @@ def test_report_filename(files, title, code, name):
     files.edit_course('title = "Data Structures"', f'title = "{title}"')
     files.edit_course('code = "DS2221"', f'code = "{code}"')
     assert report_filename(load_course(files.course)) == name
+
+
+def test_percent_rounds_half_up_like_excel(build):
+    rows = [[f"S{n}", None, *([20, 20, 30, 30] if n < 5 else [0, 0, 0, 0])] for n in range(16)]
+    assert table(build(rows), "Code")[2][5] == "31.3%"

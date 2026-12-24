@@ -93,3 +93,17 @@ def test_text_starting_with_equals_stays_text(files, build):
     wb = load_workbook(build([["=3+3", *GOLDEN_ROWS[0][1:]]])[0])
     found = [c for ws in wb for row in ws.iter_rows() for c in row if c.value in ("=1+1", "=2+2", "=3+3")]
     assert {c.value for c in found} == {"=1+1", "=2+2", "=3+3"} and all(c.data_type == "s" for c in found)
+
+
+def test_float_residue_at_the_threshold(files, build, recalc):
+    text = files.course.read_text().replace("max = 20", "max = 1").replace("max = 30", "max = 1")
+    files.write_course(text)
+    residue = 0.7 + 0.1  # stored as 0.7999999999999999, shown as 0.8
+    path, results = build([["S1", None, residue, 0.8, residue, 0.8]])
+    assert [c.achieved for c in results.clos] == [1, 1] and results.distribution["B"] == 1
+    check_matches_engine(recalc(path), results)
+
+
+def test_threshold_shows_its_decimals(files, build):
+    files.edit_course("mastery_threshold = 0.80", "mastery_threshold = 0.825")
+    assert load_workbook(build()[0])["Achievement"]["B1"].number_format == "0.0%"

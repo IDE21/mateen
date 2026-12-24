@@ -109,7 +109,7 @@ def _points(ws, course: Course, active: list[tuple[int, Student]]) -> None:
 
 def _achievement(ws, course: Course, results: Results, active: list[tuple[int, Student]]) -> None:
     _put(ws, 1, 1, "Mastery threshold").font = Font(bold=True)
-    _put(ws, 1, 2, course.threshold, fmt="0%")
+    _put(ws, 1, 2, course.threshold, fmt="0.0%")
     _put(ws, 1, 3, f"Source: {course.threshold_source}")
     _put(ws, 2, 1, "CLO", head=True)
     _put(ws, 3, 1, "student_key", head=True)

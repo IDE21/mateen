@@ -30,7 +30,8 @@ def report_filename(course: Course) -> str:
 
 
 def _percent(value: Fraction | None, missing: str) -> str:
-    return missing if value is None else f"{float(value) * 100:.1f}%"
+    """One decimal, halves rounded up as Excel does, so both files show the same figure."""
+    return missing if value is None else f"{int(value * 1000 + Fraction(1, 2)) / 10:.1f}%"
 
 
 def _shade(cell, color: str) -> None:

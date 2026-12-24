@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -28,11 +29,29 @@ def build(course_path: Path, grades_path: Path, out: Path) -> list[Path]:
         write_matrix(work / "matrix.xlsx", course, students, results)
         write_report(work / report_filename(course), course, results)
         write_audit(work / "audit.json", course, results, [course_path, grades_path], students)
-        written = []
-        for name in ("matrix.xlsx", report_filename(course), "audit.json"):
+        return _install(work, out, ["matrix.xlsx", report_filename(course), "audit.json"])
+
+
+def _install(work: Path, out: Path, names: list[str]) -> list[Path]:
+    """Move the new files into place, or put every earlier file back if one is locked."""
+    backup = work / "earlier"
+    backup.mkdir()
+    for name in names:
+        if (out / name).exists():
+            shutil.copy2(out / name, backup / name)
+    moved = []
+    try:
+        for name in names:
             os.replace(work / name, out / name)
-            written.append(out / name)
-    return written
+            moved.append(name)
+    except OSError:
+        for name in moved:
+            if (backup / name).exists():
+                os.replace(backup / name, out / name)
+            else:
+                (out / name).unlink()
+        raise
+    return [out / name for name in names]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,7 +70,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 2
     except OSError as e:
-        print(f"Could not write the output: {e}", file=sys.stderr)
+        print(
+            f"Could not write the output: {e}\n"
+            "Close any output file that is open, then run again. Earlier files were kept.",
+            file=sys.stderr,
+        )
         return 1
     for path in written:
         print(path)

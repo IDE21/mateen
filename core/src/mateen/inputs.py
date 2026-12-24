@@ -37,7 +37,8 @@ def _number(value) -> Fraction | None:
     if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
         return None
     try:
-        return Fraction(str(value))
+        # Excel keeps 15 digits, so 0.7999999999999999 left over from a sum means 0.8.
+        return Fraction(format(value, ".15g") if isinstance(value, float) else str(value))
     except ValueError:  # nan, inf
         return None
 
@@ -52,12 +53,12 @@ class _Reader:
     def add(self, message: str) -> None:
         self.problems.append(f"{self.file}: {message}")
 
-    def table(self, data: dict, name: str) -> dict:
+    def table(self, data: dict, name: str) -> dict | None:
         value = data.get(name)
         if isinstance(value, dict):
             return value
         self.add(f"section [{name}] is missing.")
-        return {}
+        return None
 
     def tables(self, data: dict, name: str) -> list[dict]:
         value = data.get(name)
@@ -89,9 +90,11 @@ class _Reader:
         return value
 
     def unique(self, values: list[str], what: str) -> None:
-        for value, count in Counter(values).items():
-            if value and count > 1:
-                self.add(f'{what} "{value}" is used {count} times.')
+        """Case is ignored because Excel formulas ignore it when comparing text."""
+        for folded, count in Counter(v.casefold() for v in values).items():
+            if folded and count > 1:
+                used = ", ".join(sorted({v for v in values if v.casefold() == folded}))
+                self.add(f'{what} "{used}" is used {count} times (capital letters do not count).')
 
 
 def load_course(path: Path) -> Course:
@@ -105,10 +108,10 @@ def load_course(path: Path) -> Course:
 
     r = _Reader(path.name)
     course = r.table(data, "course")
-    identity = {f: r.text(course, f, "[course]") for f in COURSE_FIELDS} if course else {}
+    identity = {f: r.text(course, f, "[course]") for f in COURSE_FIELDS} if course is not None else {}
     policy = r.table(data, "policy")
     threshold, source = Fraction(0), ""
-    if policy:
+    if policy is not None:
         threshold = r.number(policy, "mastery_threshold", "[policy]", 0, 1)
         source = r.text(policy, "source", "[policy]")
 
@@ -181,17 +184,25 @@ def _blank(value) -> bool:
 
 
 def _header(cells, course: Course, file: str) -> dict[str, int]:
-    """Map each expected column name to its position."""
+    """Map each expected column name to its position.
+
+    An unexpected heading is reported by cell only: it may be a student's name or ID.
+    """
     names = ["" if _blank(c.value) else str(c.value).strip() for c in cells]
     expected = ["student_key", "status", *(i.id for i in course.items)]
+    if "student_key" not in names:
+        raise InputError(
+            [f'{file} {SHEET}: row 1 must hold the headings: student_key, status, then the item ids.']
+        )
     counts = Counter(n for n in names if n)
     problems = [f'{file}: column "{n}" is missing.' for n in expected if n not in counts]
     problems += [
-        f'{file}: column "{n}" is not in the course file. Remove it, or add it as an item.'
-        for n in counts
-        if n not in expected
+        f"{file} {SHEET}!{c.coordinate}: this heading is not in the course file. "
+        "Remove the column, or add it as an item."
+        for c, n in zip(cells, names, strict=True)
+        if n and n not in expected
     ]
-    problems += [f'{file}: column "{n}" appears more than once.' for n, c in counts.items() if c > 1]
+    problems += [f'{file}: column "{n}" appears more than once.' for n in expected if counts[n] > 1]
     if problems:
         raise InputError(problems)
     return {n: i for i, n in enumerate(names) if n}
@@ -251,6 +262,8 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     problem(cell, f'empty. Enter a score, "{ABSENT}" or "{EXCUSED}".')
                 elif cell.data_type == "f":
                     problem(cell, "contains a formula. Paste the value instead.")
+                elif number is not None and "%" in cell.number_format:
+                    problem(cell, "is formatted as a percentage. Enter the marks as a plain number.")
                 elif word in (ABSENT, EXCUSED):
                     scores[item] = word
                 elif number is None:
