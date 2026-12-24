@@ -1,5 +1,6 @@
 """Write the draft course report: computed facts, plus only the wording the instructor accepted."""
 
+import datetime
 import re
 from fractions import Fraction
 from pathlib import Path
@@ -70,6 +71,7 @@ def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
 
 def write_report(path: Path, course: Course, results: Results, accepted: tuple[Row, ...] = ()) -> None:
     wording = {r.place: r.text for r in accepted}
+    facts = course.report
     doc = Document()
     section = doc.sections[0]
     section.orientation = WD_ORIENT.LANDSCAPE
@@ -93,8 +95,11 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
             ["Section", course.section],
             ["Course Instructor", course.instructor],
             ["Course Coordinator", course.coordinator],
-            ["Students (starting)", str(results.started)],
-            ["Students (completed)", str(results.completed)],
+            ["Location", facts.location or TODO],
+            ["Number of Sections", str(facts.sections or TODO)],
+            ["Number of Students (Starting the Course)", str(results.started)],
+            ["Number of Students (Completed the Course)", str(results.completed)],
+            ["Report Date", (facts.date or datetime.date.today()).isoformat()],
         ],
         header=False,
         widths=(2.5, 7),
@@ -109,7 +114,7 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
             ["Number", *(str(n) for n in counts.values())],
             ["Percentage", *(percent(Fraction(n, results.started), "") for n in counts.values())],
         ],
-        widths=(0.9, *[0.55] * 9, 0.65, 0.85, 0.6, 0.6, 0.95),
+        widths=(0.85, *[0.5] * 9, 0.65, 0.75, 0.85, 0.55, 0.5, 0.85),
         size=8,
     )
     doc.add_paragraph(f"Percentages are of the {results.started} students who started the course.")
@@ -153,7 +158,15 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
 
     doc.add_heading("C. Topics Not Covered", 1)
     _table(doc, [["Topic", "Reason", "Impact on Learning Outcomes", "Compensating Action"], [TODO] * 4])
-    doc.add_heading("D. Course Improvement Plan", 1)
+    doc.add_heading("D. Improvement Actions from Last Offering", 1)
+    if facts.first_offering:
+        earlier = [["None", "-", "First offering of this course"]]
+    else:
+        earlier = [[a.action, percent(a.achieved, ""), a.comment or TODO] for a in facts.previous_actions]
+    _table(doc, [["Action", "Percentage of Achievement", "Comments"], *(earlier or [[TODO] * 3])])
+    doc.add_heading("E. Overall Student Evaluation and Comments", 1)
+    doc.add_paragraph(facts.student_evaluation or TODO)
+    doc.add_heading("F. Course Improvement Plan", 1)
     plan = [[r.text, r.actions, r.support] for r in accepted if r.place == PLAN] or [[TODO] * 3]
     _table(doc, [["Recommendation", "Actions", "Needed Support"], *plan])
     doc.save(path)

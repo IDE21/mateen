@@ -10,6 +10,7 @@ COURSE = {
     "institution": "Example University (synthetic)", "academic_year": "2026-2027", "semester": "First",
     "instructor": "Example Instructor", "coordinator": "Example Coordinator", "section": "01",
 }  # fmt: skip
+REPORT = {"location": "Main campus", "sections": 1, "date": "2026-12-24"}
 THRESHOLD = "0.80"
 THRESHOLD_SOURCE = "Synthetic course policy: 80% of the marks available for the outcome"
 

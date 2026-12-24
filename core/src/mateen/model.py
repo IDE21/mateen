@@ -1,10 +1,11 @@
 """Plain data types shared by every part of the engine."""
 
 from dataclasses import dataclass, field
+from datetime import date
 from fractions import Fraction
 
 DOMAINS = ("knowledge", "skills", "values")
-STATUSES = ("active", "withdrawn", "denied", "incomplete")
+STATUSES = ("active", "withdrawn", "denied", "in progress", "incomplete")
 ABSENT = "absent"
 EXCUSED = "excused"
 
@@ -35,6 +36,27 @@ class Item:
 
 
 @dataclass(frozen=True)
+class PreviousAction:
+    """An improvement promised last time, and how much of it was done."""
+
+    action: str
+    achieved: Fraction
+    comment: str | None = None
+
+
+@dataclass(frozen=True)
+class ReportFacts:
+    """What only the instructor knows. Anything missing is left for them in the report."""
+
+    location: str | None = None
+    sections: int | None = None
+    date: date | None = None
+    first_offering: bool = False
+    student_evaluation: str | None = None
+    previous_actions: tuple[PreviousAction, ...] = ()
+
+
+@dataclass(frozen=True)
 class Course:
     code: str
     title: str
@@ -52,6 +74,7 @@ class Course:
     assessments: tuple[Assessment, ...]
     clos: tuple[Clo, ...]
     items: tuple[Item, ...]
+    report: ReportFacts = ReportFacts()
 
 
 @dataclass(frozen=True)

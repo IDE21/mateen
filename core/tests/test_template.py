@@ -61,7 +61,7 @@ def test_cells_check_what_is_typed(files, tmp_path):
     checks = load_workbook(out)["Grades"].data_validations.dataValidation
     rules = {str(v.sqref).split(":")[0]: v for v in checks}
     assert set(rules) == {"B2", "C2", "D2", "E2", "F2"}
-    assert rules["B2"].formula1 == '"active,withdrawn,denied,incomplete"'
+    assert rules["B2"].formula1 == '"active,withdrawn,denied,in progress,incomplete"'
     assert rules["C2"].formula1 == (
         'OR(C2="absent",C2="excused",AND(ISNUMBER(C2),C2>=0,C2<=20))'
     )

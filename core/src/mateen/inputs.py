@@ -6,6 +6,7 @@ Messages name the file and the cell or field, never a student key.
 import re
 import tomllib
 from collections import Counter
+from datetime import date, datetime
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -22,6 +23,8 @@ from .model import (
     Course,
     InputError,
     Item,
+    PreviousAction,
+    ReportFacts,
     Student,
 )
 
@@ -103,6 +106,38 @@ class _Reader:
                 self.add(f'{what} "{used}" is used {count} times (capital letters do not count).')
 
 
+def _report_facts(r: _Reader, data: dict) -> ReportFacts:
+    """The optional [report] table and [[previous_actions]] list."""
+    given = r.table(data, "report") if "report" in data else None
+    given = given or {}
+    known = ("location", "sections", "date", "first_offering", "student_evaluation")
+    for field in given:
+        if field not in known:  # a typing mistake would otherwise leave a gap in the report unnoticed
+            r.add(f'[report]: "{field}" is not known. Use: {", ".join(known)}.')
+    texts = {f: r.text(given, f, "[report]") for f in ("location", "student_evaluation") if f in given}
+    sections, day, first = given.get("sections"), given.get("date"), given.get("first_offering", False)
+    if "sections" in given and (type(sections) is not int or sections < 1):
+        r.add('[report]: "sections" must be a whole number, 1 or more.')
+    if "date" in given and (not isinstance(day, date) or isinstance(day, datetime)):
+        r.add('[report]: "date" must be written like 2026-12-24, without quotes.')
+    if not isinstance(first, bool):
+        r.add('[report]: "first_offering" must be true or false, without quotes.')
+
+    actions = []
+    for i, t in enumerate(r.tables(data, "previous_actions") if "previous_actions" in data else [], 1):
+        where = f"previous action {i}"
+        actions.append(
+            PreviousAction(
+                r.text(t, "action", where),
+                r.number(t, "achieved", where, 0, 1, low_ok=True),
+                r.text(t, "comment", where) if "comment" in t else None,
+            )
+        )
+    if first is True and actions:
+        r.add('[report]: "first_offering" is true, so there can be no [[previous_actions]]. Remove one of them.')
+    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions))
+
+
 def load_course(path: Path) -> Course:
     path = Path(path)
     try:
@@ -155,6 +190,8 @@ def load_course(path: Path) -> Course:
             )
         )
 
+    report = _report_facts(r, data)
+
     r.unique([a.id for a in assessments], "assessment id")
     r.unique([c.code for c in clos], "CLO code")
     r.unique([i.id for i in items], "item id")
@@ -185,6 +222,7 @@ def load_course(path: Path) -> Course:
         assessments=tuple(assessments),
         clos=tuple(clos),
         items=tuple(items),
+        report=report,
     )
 
 

@@ -7,7 +7,7 @@ import json
 import random
 from pathlib import Path
 
-from design import ACHIEVED, ASSESSMENTS, CLOS, COURSE, GRADES, ITEMS, SHOWN, STATUS, THRESHOLD, THRESHOLD_SOURCE, TRAPS
+from design import ACHIEVED, ASSESSMENTS, CLOS, COURSE, GRADES, ITEMS, REPORT, SHOWN, STATUS, THRESHOLD, THRESHOLD_SOURCE, TRAPS
 from openpyxl import Workbook
 
 HERE = Path(__file__).parent
@@ -110,6 +110,8 @@ def course_toml() -> str:
     lines = ["# Synthetic course with known answers. See README.md.", "", "[course]"]
     lines += [f"{k} = {quoted(v)}" for k, v in COURSE.items()]
     lines += ["", "[policy]", f"mastery_threshold = {THRESHOLD}", f"source = {quoted(THRESHOLD_SOURCE)}"]
+    lines += ["", "[report]", f"location = {quoted(REPORT['location'])}", f"sections = {REPORT['sections']}", f"date = {REPORT['date']}",
+              "first_offering = true", 'student_evaluation = "No survey: this course is synthetic."']  # fmt: skip
     for key, (name, weight, _) in ASSESSMENTS.items():
         lines += ["", "[[assessments]]", f"id = {quoted(key)}", f"name = {quoted(name)}", f"weight = {weight}"]
     for code, (domain, text, plo, target) in CLOS.items():

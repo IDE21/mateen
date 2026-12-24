@@ -6,7 +6,7 @@ Run from core/: uv run python ../examples/golden-course/documents.py
 
 from pathlib import Path
 
-from design import ASSESSMENTS, CLOS, COURSE, ITEMS, SHOWN, STARTED
+from design import ASSESSMENTS, CLOS, COURSE, ITEMS, REPORT, SHOWN, STARTED
 from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.shared import Inches, Pt, RGBColor
@@ -120,12 +120,12 @@ def report() -> None:
              "Course Instructor", "Course Coordinator")  # fmt: skip
     keys = ("title", "code", "department", "program", "college", "institution", "academic_year", "semester", "instructor", "coordinator")
     table(doc, [[n, COURSE[k]] for n, k in zip(names, keys)]
-          + [["Location", "Main campus"], ["Number of Sections", "1"], ["Number of Students (Starting the Course)", STARTED],
-             ["Number of Students (Completed the Course)", SHOWN["completed"]], ["Report Date", "2026-12-24"]], bold=False)  # fmt: skip
+          + [["Location", REPORT["location"]], ["Number of Sections", REPORT["sections"]], ["Number of Students (Starting the Course)", STARTED],
+             ["Number of Students (Completed the Course)", SHOWN["completed"]], ["Report Date", REPORT["date"]]], bold=False)  # fmt: skip
     doc.add_heading("A. Student Results", 1)
     doc.add_heading("1. Grade Distribution", 2)
     grades = SHOWN["grades"]
-    table(doc, [["", *grades], ["Number of Students", *(n for n, _ in grades.values())], ["Percentage", *(p for _, p in grades.values())]],
+    table(doc, [["Grade", *grades], ["Number of Students", *(n for n, _ in grades.values())], ["Percentage", *(p for _, p in grades.values())]],
           widths=(0.95, *[0.5] * 9, 0.7, 0.75, 0.95, 0.5, 0.5, 0.85))  # fmt: skip
     doc.add_paragraph(f"Percentages are of the {STARTED} students who started.")
     doc.add_heading("2. Comment on Student Grades", 2)
@@ -144,7 +144,7 @@ def report() -> None:
     table(doc, [["Topic", "Reason for Not Covering/Discrepancies", "Extent of their Impact on Learning Outcomes", "Compensating Action"],
                 ["None", "-", "-", "-"]])  # fmt: skip
     doc.add_heading("D. Improvement Actions from Last Offering", 1)
-    table(doc, [["Action", "Percentage of Achievement", "Comments"], ["None", "-", "First offering of this synthetic course"]])
+    table(doc, [["Action", "Percentage of Achievement", "Comments"], ["None", "-", "First offering of this course"]])
     doc.add_heading("E. Overall Student Evaluation and Comments", 1)
     doc.add_paragraph("No survey: this course is synthetic.")
     doc.add_heading("F. Course Improvement Plan", 1)

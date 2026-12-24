@@ -11,7 +11,7 @@
 ## حدودها الآن
 
 - نسخة أولى من سطر الأوامر: مقرر واحد وشعبة واحدة.
-- التقرير مسودة مستقلة، وليس نموذج TP-154 الرسمي.
+- التقرير مسودة مستقلة بأقسام نموذج TP-154 الستة وترتيبها، وليس النموذج الرسمي.
 - الخانات النصية تبقى `[To be completed by the instructor]`، إلا اللي تقبله بنفسك من مسودات النموذج المحلي (اختيارية).
 - المشروع مستقل وغير تابع لأي جامعة. راجع النتائج قبل ما تعتمدها، فالمسؤولية تبقى عليك.
 
@@ -58,7 +58,30 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 | رقم | درجة البند |
 | `absent` | غائب، تنحسب صفر |
 | `excused` | معذور، البند يطلع من حساب الطالب |
-| فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `incomplete` |
+| فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `in progress` أو `incomplete` |
+
+### معلومات التقرير (اختيارية)
+
+معلومات ما يعرفها إلا أنت. أضفها في `course.toml`، واللي ما تكتبه يبقى `[To be completed by the instructor]`، إلا التاريخ فيصير تاريخ اليوم:
+
+</div>
+
+```toml
+[report]
+location = "Main campus"
+sections = 1
+date = 2026-12-24
+student_evaluation = "Students asked for more laboratory time."
+
+[[previous_actions]]        # ما وعدت به المرة الماضية
+action = "Add a weekly quiz"
+achieved = 0.8              # 80%
+comment = "Weeks 3 to 13"
+```
+
+<div dir="rtl">
+
+إذا كانت أول مرة يُدرّس فيها المقرر، اكتب `first_offering = true` بدل `[[previous_actions]]`.
 
 ## النافذة (تجريبية)
 

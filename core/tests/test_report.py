@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 from conftest import GOLDEN_ROWS
 from docx import Document
@@ -12,7 +14,9 @@ SECTIONS = [
     "A. Student Results",
     "B. Course Learning Outcomes",
     "C. Topics Not Covered",
-    "D. Course Improvement Plan",
+    "D. Improvement Actions from Last Offering",
+    "E. Overall Student Evaluation and Comments",
+    "F. Course Improvement Plan",
 ]
 
 
@@ -51,7 +55,62 @@ def test_sections_in_order(build):
 def test_identity(build):
     rows = {k: v for r in build().tables[0].rows for k, v in [[c.text for c in r.cells]]}
     assert rows["Course Title"] == "Data Structures" and rows["Course Code"] == "DS2221"
-    assert rows["Students (starting)"] == "6" and rows["Students (completed)"] == "4"
+    assert rows["Number of Students (Starting the Course)"] == "6"
+    assert rows["Number of Students (Completed the Course)"] == "4"
+
+
+REPORT = """
+[report]
+location = "Main campus"
+sections = 2
+date = 2026-12-24
+student_evaluation = "Students asked for more laboratory time."
+
+[[previous_actions]]
+action = "Add a weekly quiz"
+achieved = 0.8
+comment = "Weeks 3 to 13"
+
+[[previous_actions]]
+action = "New laboratory guide"
+achieved = 1
+"""
+
+
+def identity(doc):
+    return dict([c.text for c in r.cells] for r in doc.tables[0].rows)
+
+
+def after(doc, heading):
+    texts = [p.text for p in doc.paragraphs]
+    return texts[texts.index(heading) + 1]
+
+
+def test_facts_the_instructor_gave(files, build):
+    files.write_course(files.course.read_text() + REPORT)
+    doc = build()
+    rows = identity(doc)
+    assert (rows["Location"], rows["Number of Sections"], rows["Report Date"]) == ("Main campus", "2", "2026-12-24")
+    assert after(doc, "E. Overall Student Evaluation and Comments") == "Students asked for more laboratory time."
+    assert table(doc, "Action") == [
+        ["Action", "Percentage of Achievement", "Comments"],
+        ["Add a weekly quiz", "80.0%", "Weeks 3 to 13"],
+        ["New laboratory guide", "100.0%", TODO],
+    ]
+
+
+def test_facts_not_given_are_left_to_the_instructor(build):
+    doc = build()
+    rows = identity(doc)
+    assert (rows["Location"], rows["Number of Sections"]) == (TODO, TODO)
+    assert rows["Report Date"] == datetime.date.today().isoformat()
+    assert after(doc, "E. Overall Student Evaluation and Comments") == TODO
+    assert table(doc, "Action")[1:] == [[TODO] * 3]
+
+
+def test_first_offering_has_no_earlier_actions(files, build):
+    files.write_course(files.course.read_text() + "\n[report]\nfirst_offering = true\n")
+    assert table(build(), "Action")[1:] == [["None", "-", "First offering of this course"]]
 
 
 def test_golden_values(build):

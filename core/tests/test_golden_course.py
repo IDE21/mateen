@@ -50,11 +50,10 @@ def test_matrix(out, recalc):
 def test_report(out):
     tables = [[[c.text for c in r.cells] for r in t.rows] for t in Document(next(out.glob("*.docx"))).tables]
     facts = dict(tables[0])
-    assert (facts["Students (starting)"], facts["Students (completed)"]) == (SHOWN["started"], SHOWN["completed"])
+    assert tuple(v for k, v in facts.items() if k.startswith("Number of Students")) == (SHOWN["started"], SHOWN["completed"])
     heads, numbers, percents = tables[1]
     grades = {g: (n, p) for g, n, p in zip(heads[1:], numbers[1:], percents[1:], strict=True)}
-    # TP-154 also has an "In Progress" column, which Mateen's report does not have yet.
-    assert grades == {g: tuple(v) for g, v in SHOWN["grades"].items() if g != "In Progress"}
+    assert grades == {g: tuple(v) for g, v in SHOWN["grades"].items()}
     clos = {r[0]: (r[4], r[5]) for r in tables[2] if r[0] in SHOWN["clos"]}
     assert clos == {c: tuple(v[:2]) for c, v in SHOWN["clos"].items()}
 
@@ -82,3 +81,29 @@ def test_one_wrong_mark_is_noticed(tmp_path, recalc):
     wrong = [(k, c) for k, s in students.items() for c, v in s.items() if v != ANSWERS["students"][k][c]]
     assert wrong == [(key, "2.1")]
     assert summary["2.1"][0] == ANSWERS["achieved"]["2.1"]["achieved"] - 1
+
+
+def outline(path) -> list[str]:
+    """Lettered section titles, as in TP-154: "A. Student Results"."""
+    return [p.text.lower() for p in Document(path).paragraphs if p.style.name == "Heading 1"]
+
+
+def test_report_has_every_section_and_fact_of_the_expected_one(out):
+    ours, expected = next(out.glob("*.docx")), GOLDEN / "expected-report.docx"
+    assert outline(ours) == outline(expected)
+    ours, expected = Document(ours), Document(expected)
+    facts, want = ({r.cells[0].text: r.cells[1].text for r in d.tables[0].rows} for d in (ours, expected))
+    assert facts.pop("Section") == "01"  # Mateen's own line, for the file name
+    assert facts == want
+    for title in ("Grade", "Action"):
+        assert values(find(ours, title)) == values(find(expected, title))
+
+
+def values(table) -> list[list[str]]:
+    """The heading row, then each row without its label."""
+    first, *rows = [[c.text for c in r.cells] for r in table.rows]
+    return [first, *(r[1:] for r in rows)]
+
+
+def find(doc, title):
+    return next(t for t in doc.tables if t.cell(0, 0).text == title)

@@ -17,6 +17,13 @@ section = "01"
 mastery_threshold = 0.80
 source = "Synthetic course policy: 80% of the marks available for the outcome"
 
+[report]
+location = "Main campus"
+sections = 1
+date = 2026-12-24
+first_offering = true
+student_evaluation = "No survey: this course is synthetic."
+
 [[assessments]]
 id = "quizzes"
 name = "Quizzes"

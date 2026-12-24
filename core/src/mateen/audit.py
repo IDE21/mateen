@@ -13,7 +13,7 @@ from .model import Course, Student
 RULE = (
     "actual = achieved / counted. A student achieves the outcome when marks earned are at least "
     "mastery_threshold x marks available. absent = 0; excused items are left out; "
-    "withdrawn, denied and incomplete students are not counted."
+    "withdrawn, denied, in progress and incomplete students are not counted."
 )
 
 

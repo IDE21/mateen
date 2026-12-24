@@ -9,7 +9,7 @@ GRADES = (
     ("A+", 95), ("A", 90), ("B+", 85), ("B", 80), ("C+", 75),
     ("C", 70), ("D+", 65), ("D", 60), ("F", 0),
 )  # fmt: skip
-DISTRIBUTION = (*(g for g, _ in GRADES), "Denied", "Incomplete", "Pass", "Fail", "Withdrawn")
+DISTRIBUTION = (*(g for g, _ in GRADES), "Denied", "In Progress", "Incomplete", "Pass", "Fail", "Withdrawn")
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ def evaluate(course: Course, students: list[Student]) -> Results:
     completed = 0
     for s in students:
         if s.status != "active":
-            distribution[s.status.capitalize()] += 1
+            distribution[s.status.title()] += 1
         elif EXCUSED in s.scores.values():
             distribution["Incomplete"] += 1
         else:
