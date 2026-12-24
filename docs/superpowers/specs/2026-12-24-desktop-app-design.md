@@ -209,7 +209,9 @@ Not yet: PDF, a course spread over several tables, and the model file's SHA-256 
 the only copy of the course: each change is written to it at once, whole or not at all, and an edit saved in Excel is noticed.
 Changing a confirmed question, its outcome or a weight takes the confirmation back. With the real model on the Mac, reading and
 linking took about 25 seconds for the golden course (14 questions) and 15 for the Arabic one (8); the golden course's outcome figures,
-made only through the page, equal its answers. The self-test now takes this route too, but it has not yet run on Windows.
+made only through the page, equal its answers. The self-test takes this route too. On a GitHub
+Windows computer it passed, and all 2,376 matrix cells and all report text equalled the Mac's for the same input. The model there was
+again the 1 MB one that writes nonsense, and the self-test chose the outcomes itself.
 
 Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
 model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in

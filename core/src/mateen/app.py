@@ -348,7 +348,10 @@ def main() -> None:
     import webview
 
     app = App()
-    window = webview.create_window("متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560))
+    window = webview.create_window(
+        "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
+        maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
+    )  # fmt: skip
 
     def ask(kind: str) -> str | list[str] | None:
         many = kind == "papers"
