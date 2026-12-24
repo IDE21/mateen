@@ -267,3 +267,8 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
         raise InputError(problems)
     return students, warnings
 
+
+def item_columns(path: Path) -> dict[str, str]:
+    """Column letter of each heading in a grade file that already loaded cleanly."""
+    ws = load_workbook(path)[SHEET]
+    return {str(c.value).strip(): c.column_letter for c in ws[1] if not _blank(c.value)}

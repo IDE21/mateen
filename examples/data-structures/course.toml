@@ -1,0 +1,165 @@
+# Synthetic example. Weights, item mapping and targets are illustrations:
+# replace them with your approved course specification and your coordinator's targets.
+
+[course]
+code = "DS2221"
+title = "Data Structures"
+program = "Data Science"
+department = "Example Department"
+college = "Example College"
+institution = "Example University"
+academic_year = "2026-2027"
+semester = "First"
+instructor = "Example Instructor"
+coordinator = "Example Coordinator"
+section = "01"
+
+[policy]
+mastery_threshold = 0.80
+source = "Row 'Achievement Grades (80% * outcome weight)' in the CLO measurement file, College of Computing, Umm Al-Qura University"
+
+[[assessments]]
+id = "midterm"
+name = "Midterm exam"
+weight = 30
+
+[[assessments]]
+id = "quizzes"
+name = "Quizzes"
+weight = 15
+
+[[assessments]]
+id = "labs"
+name = "Labs"
+weight = 15
+
+[[assessments]]
+id = "final"
+name = "Final exam"
+weight = 40
+
+[[clos]]
+code = "1.1"
+domain = "knowledge"
+text = "Describe the main data structures, how they are built and where they fit"
+plo = "K3"
+target = 0.75
+
+[[clos]]
+code = "1.2"
+domain = "knowledge"
+text = "Compare data structures by their advantages and limits"
+plo = "K1"
+target = 0.75
+
+[[clos]]
+code = "2.1"
+domain = "skills"
+text = "Select a data structure that suits a given problem"
+plo = "S4"
+target = 0.75
+
+[[clos]]
+code = "2.2"
+domain = "skills"
+text = "Implement sorting, searching, insertion and deletion algorithms in Java"
+plo = "S4"
+target = 0.75
+
+[[clos]]
+code = "3.1"
+domain = "values"
+text = "Work independently to improve programming solutions"
+plo = "V3"
+target = 0.75
+
+[[clos]]
+code = "3.2"
+domain = "values"
+text = "Cooperate with a team to solve a programming problem"
+plo = "V3"
+target = 0.75
+
+[[items]]
+id = "midterm_q1"
+assessment = "midterm"
+max = 10
+clo = "1.1"
+
+[[items]]
+id = "midterm_q2"
+assessment = "midterm"
+max = 5
+clo = "1.2"
+
+[[items]]
+id = "midterm_q3"
+assessment = "midterm"
+max = 10
+clo = "2.1"
+
+[[items]]
+id = "midterm_q4"
+assessment = "midterm"
+max = 5
+clo = "2.2"
+
+[[items]]
+id = "quiz_1"
+assessment = "quizzes"
+max = 5
+clo = "1.1"
+
+[[items]]
+id = "quiz_2"
+assessment = "quizzes"
+max = 5
+clo = "1.2"
+
+[[items]]
+id = "quiz_3"
+assessment = "quizzes"
+max = 5
+clo = "2.2"
+
+[[items]]
+id = "lab_1"
+assessment = "labs"
+max = 5
+clo = "2.2"
+
+[[items]]
+id = "lab_2"
+assessment = "labs"
+max = 5
+clo = "3.1"
+
+[[items]]
+id = "lab_3"
+assessment = "labs"
+max = 5
+clo = "3.2"
+
+[[items]]
+id = "final_q1"
+assessment = "final"
+max = 5
+clo = "1.1"
+
+[[items]]
+id = "final_q2"
+assessment = "final"
+max = 10
+clo = "1.2"
+
+[[items]]
+id = "final_q3"
+assessment = "final"
+max = 15
+clo = "2.1"
+
+[[items]]
+id = "final_q4"
+assessment = "final"
+max = 10
+clo = "2.2"

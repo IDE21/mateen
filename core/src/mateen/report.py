@@ -8,7 +8,7 @@ from docx import Document
 from docx.enum.section import WD_ORIENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Inches, Pt, RGBColor
 
 from .assessment import Results
 from .model import Course
@@ -40,14 +40,14 @@ def _shade(cell, color: str) -> None:
     cell._tc.get_or_add_tcPr().append(fill)
 
 
-def _table(doc, rows: list[list[str]], *, header=True):
+def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
     table = doc.add_table(rows=0, cols=len(rows[0]))
     table.style = "Table Grid"
     for n, values in enumerate(rows):
         cells = table.add_row().cells
         for cell, value in zip(cells, values, strict=True):
             run = cell.paragraphs[0].add_run(value)
-            run.font.size = Pt(9)
+            run.font.size = Pt(size)
             if header and n == 0:
                 run.bold = True
                 run.font.color.rgb = RGBColor(255, 255, 255)
@@ -55,6 +55,12 @@ def _table(doc, rows: list[list[str]], *, header=True):
     if header:
         repeat = OxmlElement("w:tblHeader")
         table.rows[0]._tr.get_or_add_trPr().append(repeat)
+    if widths:
+        table.autofit = False
+        for column, width in zip(table.columns, widths, strict=True):
+            column.width = Inches(width)
+            for cell in column.cells:
+                cell.width = Inches(width)
     return table
 
 
@@ -63,6 +69,7 @@ def write_report(path: Path, course: Course, results: Results) -> None:
     section = doc.sections[0]
     section.orientation = WD_ORIENT.LANDSCAPE
     section.page_width, section.page_height = section.page_height, section.page_width
+    section.left_margin = section.right_margin = Inches(0.75)  # leaves 9.5 in for tables
 
     banner = doc.add_paragraph().add_run(BANNER)
     banner.bold, banner.font.color.rgb = True, RGBColor(0xB0, 0x20, 0x20)
@@ -85,6 +92,7 @@ def write_report(path: Path, course: Course, results: Results) -> None:
             ["Students (completed)", str(results.completed)],
         ],
         header=False,
+        widths=(2.5, 7),
     )
 
     doc.add_heading("A. Student Results", 1)
@@ -96,6 +104,8 @@ def write_report(path: Path, course: Course, results: Results) -> None:
             ["Number", *(str(n) for n in counts.values())],
             ["Percentage", *(_percent(Fraction(n, results.started), "") for n in counts.values())],
         ],
+        widths=(0.9, *[0.55] * 9, 0.65, 0.85, 0.6, 0.6, 0.95),
+        size=8,
     )
     doc.add_paragraph(f"Percentages are of the {results.started} students who started the course.")
     doc.add_heading("Comment on Student Grades", 2)
@@ -117,7 +127,7 @@ def write_report(path: Path, course: Course, results: Results) -> None:
                 [r.clo.code, r.clo.text, r.clo.plo, methods, _percent(r.clo.target, "Not provided"),
                  _percent(r.actual, "N/A"), TODO]
             )  # fmt: skip
-    table = _table(doc, rows)
+    table = _table(doc, rows, widths=(0.6, 3.1, 0.8, 1.6, 0.8, 0.8, 1.8))
     for n in group_rows:
         cells = table.rows[n].cells
         merged = cells[0].merge(cells[-1])
