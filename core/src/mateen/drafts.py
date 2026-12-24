@@ -20,7 +20,7 @@ SHEET = "Drafts"
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
 WIDTHS = (18, 26, 55, 34, 28, 34, 11)
 NOTES = (
-    "These are suggestions from a model on your computer. It saw which outcomes met their target, no student data.",
+    "These are suggestions from a model on your computer. It saw the outcomes, not the results or any student data.",
     "Edit Text, Actions and Needed Support freely, then set Decision to accept or reject.",
     "Only accepted rows go into the report. A blank Decision counts as reject.",
     "Question for you is for your own thinking. It never goes into the report.",
@@ -30,7 +30,7 @@ CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 # Mateen states the results. A model that restates them gets them wrong, so any such wording is refused.
 CLAIM = re.compile(
     r"\d|\b(majority|minority|(most|many|few|some|half)( of the)? students|percent(age)?"
-    r"|failed|struggled|exceeded|achieved|(under)?performed|scored)\b",
+    r"|targets?|unmet|not met|lack(s|ed|ing)?|failures?|failed|struggled|exceeded|achieved|(under)?performed|scored)\b",
     re.IGNORECASE,
 )
 
@@ -108,18 +108,21 @@ def places(course: Course, results: Results) -> list[Place]:
             f"{passed} passed and {failed} failed.",
         )
     ]
-    told = []  # what the model sees: words only, no figures
+    told = {}  # what the model sees: no figure, and not even whether a target was met
     for c in data["clos"]:
         lead = f"{c['achieved']} of {c['counted']} students counted achieved this outcome ({c['actual']})"
         ending = {"target met": "so it was met", "target not met": "so it was not met"}.get(c["result"])
         lead += f"; the target is {c['target']}, {ending}." if ending else f"; {c['result']}."
-        told.append({k: c[k] for k in ("outcome", "assessed_by", "result")})
+        if not c["counted"]:
+            lead = "No student was counted for this outcome, so it was not measured."
+        told[c["code"]] = {k: c[k] for k in ("outcome", "assessed_by")}
+        aim = "strengthen" if c["result"] == "target not met" else "keep up"
         task = (
-            "next_step: suggest one teaching or assessment step for this outcome next time.\n"
-            "question: ask the instructor one question that would help find the reason for this result."
+            f"next_step: suggest one teaching or assessment step to {aim} this outcome next time.\n"
+            "question: ask the instructor one question about how this outcome was taught or assessed."
         )
         found.append(
-            Place(f"CLO {c['code']}", lead, _prompt(task, {"course": course.title, **told[-1]}),
+            Place(f"CLO {c['code']}", lead, _prompt(task, {"course": course.title, **told[c["code"]]}),
                   _schema("next_step", "question"))
         )  # fmt: skip
     missed = [c["code"] for c in data["clos"] if c["result"] == "target not met"]
@@ -129,7 +132,7 @@ def places(course: Course, results: Results) -> list[Place]:
         met = all(c["result"] == "target met" for c in data["clos"])
         lead = "Every outcome met its target." if met else ""
     task = "next_step: suggest the most useful step for teaching the whole course next time."
-    outcomes = {"course": course.title, "outcomes": told}
+    outcomes = {"course": course.title, "outcomes": [told[code] for code in missed or told]}
     found.append(Place(RECOMMENDATIONS, lead, _prompt(task, outcomes), _schema("next_step")))
     if missed:
         task = (
@@ -137,7 +140,6 @@ def places(course: Course, results: Results) -> list[Place]:
             "recommendation: what to improve.\nactions: what the instructor will do.\n"
             "support: what is needed from the department."
         )
-        outcomes["outcomes"] = [t for t in told if t["result"] == "target not met"]
         found.append(
             Place(PLAN, "", _prompt(task, outcomes), _schema("recommendation", "actions", "support"))
         )

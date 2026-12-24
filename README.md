@@ -50,7 +50,7 @@ uv run --project core mateen template course.toml --out grades.xlsx
 
 ## مسودات التعليقات (اختيارية)
 
-نموذج صغير على جهازك يقترح خطوات تحسين وتوصيات. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف الأرقام ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
+نموذج صغير على جهازك يقترح خطوات تحسين وتوصيات. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف النتائج ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
 
 تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac فقط، وما تجرّب على Windows بعد.
 
@@ -111,7 +111,7 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 ## Drafts from a local model (optional)
 
-`mateen draft` runs a small model on your computer to suggest next steps and an improvement plan. Mateen writes every sentence about results itself; the model sees no figures and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
+`mateen draft` runs a small model on your computer to suggest next steps and an improvement plan. Mateen writes every sentence about results itself; the model sees no results and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
 
 You supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac; not yet tried on Windows.
 

@@ -61,10 +61,21 @@ def test_mateen_writes_the_figures(case):
     assert clo.question == "question text"
 
 
-def test_the_model_is_not_told_the_figures(case):
-    clo = next(p for p in places(*case()) if p.name == "CLO 1.1")
-    assert "Explain core structures" in clo.prompt and "target not met" in clo.prompt
-    assert "60.0" not in clo.prompt and "75.0" not in clo.prompt
+def test_the_model_is_not_told_the_results(case):
+    found = {p.name: p.prompt for p in places(*case())}
+    assert "Explain core structures" in found["CLO 1.1"]
+    assert not any(w in p for p in found.values() for w in ("60.0", "75.0", "not met", '"result"'))
+
+
+def test_course_wide_places_see_only_the_missed_outcomes(case):
+    found = {p.name: p.prompt for p in places(*case())}
+    for name in ("Recommendations", "Improvement plan"):
+        assert "Explain core structures" in found[name] and "Choose a structure" not in found[name]
+
+
+def test_outcome_with_nobody_counted(case):
+    clo = next(p for p in places(*case([["S1", "withdrawn"]])) if p.name == "CLO 1.1")
+    assert clo.lead == "No student was counted for this outcome, so it was not measured."
 
 
 def test_grades_comment_needs_no_model(case):
@@ -82,7 +93,7 @@ def test_recommendations_name_the_missed_outcomes(case):
     assert text == "Outcomes that missed their target: 1.1. next_step text"
 
 
-# The last three came from a real model run where they were false.
+# All but the first came from real model runs where they were false or unsupported.
 @pytest.mark.parametrize(
     "claim",
     [
@@ -90,6 +101,10 @@ def test_recommendations_name_the_missed_outcomes(case):
         "The majority of students failed to select the right structure.",
         "Many students struggled with theory.",
         "The course failed to meet the target for all learning outcomes.",
+        "Redesign the course, as all technical outcomes were not met.",
+        "Add simulations, as assessments indicate a consistent failure across the board.",
+        "Add labs to address the unmet outcomes.",
+        "Add independent work to address the lack of student autonomy.",
     ],
 )
 def test_claims_about_results_are_retried_then_dropped(case, claim):

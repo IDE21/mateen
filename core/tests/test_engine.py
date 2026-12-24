@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from mateen.drafts import Place
-from mateen.engine import EngineError, LocalModel
+from mateen.engine import IDENTITY, SYSTEM, EngineError, LocalModel
 
 FAKE = """import json, os, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -116,3 +116,8 @@ def test_only_this_computer_is_contacted(fake, monkeypatch):
     with LocalModel(model, str(exe)) as local:
         local.ask(PLACE, 0)
     assert set(seen) == {"127.0.0.1"}
+
+
+def test_every_request_carries_the_name_and_the_limits():
+    assert SYSTEM.startswith(IDENTITY)
+    assert "متين" in IDENTITY and "do not do it" in IDENTITY
