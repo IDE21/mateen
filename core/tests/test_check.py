@@ -1,0 +1,244 @@
+import json
+from pathlib import Path
+
+import pytest
+from docx import Document
+from openpyxl import load_workbook
+
+from mateen import cli
+from mateen.check import short_name, write_check
+from mateen.engine import EngineError
+from mateen.inputs import load_course
+from mateen.intake import read_questions, read_specification
+from mateen.model import InputError
+from mateen.propose import TRIES, propose
+
+GOLDEN = Path(__file__).parents[2] / "examples" / "golden-course"
+ANSWERS = json.loads((GOLDEN / "answers.json").read_text(encoding="utf-8"))
+FILL = {
+    "academic_year": "2026-2027", "semester": "First", "instructor": "Example Instructor",
+    "coordinator": "Example Coordinator", "section": "01", "mastery_threshold": 0.8, "source": "Synthetic course policy",
+    "location": "Main campus", "sections": 1, "date": "2026-12-24", "first_offering": "yes",
+    "student_evaluation": "No survey: this course is synthetic.", "checked": "yes",
+}  # fmt: skip
+
+
+def right(item, *_):
+    return ANSWERS["item_clo"][item]
+
+
+def make(path, choose=right):
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [a.name for a in spec.assessments], [c.code for c in spec.clos])
+    by_text = {q.text: q.label for q in found}
+    if choose:
+        found = propose(found, spec.clos, lambda prompt, schema, seed: {"outcome": choose(next(l for t, l in by_text.items() if t in prompt), seed)})
+    write_check(path, spec, found, "test model" if choose else None)
+
+
+def lines(ws, **kw):
+    """Rows with something in them: the sheets also hold empty rows that are ready to be filled."""
+    return [r for r in ws.iter_rows(min_row=2, **kw) if any(c.value is not None for c in r)]
+
+
+def values(path, sheet):
+    return [tuple(c.value for c in r) for r in lines(load_workbook(path)[sheet])]
+
+
+def fill(path, course=FILL, checked="yes", edit=lambda wb: None):
+    """What the instructor does: the missing facts, the targets, and a yes beside each question."""
+    wb = load_workbook(path)
+    for row in wb["Course"].iter_rows(min_row=2):
+        if row[0].value in course:
+            row[2].value = course[row[0].value]
+    for row in lines(wb["Outcomes"]):
+        row[4].value = int(ANSWERS["shown"]["clos"][row[0].value][0].split(".")[0]) / 100
+    for row in lines(wb["Questions"]):
+        row[7].value = checked
+    edit(wb)
+    wb.save(path)
+
+
+def problems(path):
+    with pytest.raises(InputError) as e:
+        load_course(path)
+    return e.value.problems
+
+
+def test_the_golden_files_give_the_golden_course(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    fill(path)
+    got, want = load_course(path), load_course(GOLDEN / "course.toml")
+    for field in ("code", "title", "program", "department", "college", "institution", "assessments", "clos", "items", "threshold", "report"):
+        assert getattr(got, field) == getattr(want, field), field
+
+
+def test_the_report_from_the_check_file_has_the_golden_figures(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    fill(path)
+    assert cli.main(["build", str(path), str(GOLDEN / "grades.xlsx"), "--out", str(tmp_path / "out")]) == 0
+    audit = json.loads((tmp_path / "out" / "audit.json").read_text(encoding="utf-8"))
+    assert {c["code"]: {k: c[k] for k in ("achieved", "counted")} for c in audit["clos"]} == ANSWERS["achieved"]
+
+
+def test_nothing_works_before_the_instructor_checks(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    found = problems(path)
+    assert any("Questions!H2" in p and "yes" in p for p in found)
+    for field in ("section", "mastery_threshold", "checked"):
+        assert any(f'"{field}"' in p for p in found), field
+
+
+def test_tries_that_disagree_leave_the_outcome_empty(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path, lambda item, seed: "2.2" if (item, seed) == ("quiz_1", 1) else right(item))
+    row = [c.value for c in load_workbook(path)["Questions"][2]]
+    assert row[0] == "quiz_1" and row[4] is None and "1.1, 2.2" in row[6]
+    fill(path)
+    assert any("Questions!E2" in p for p in problems(path))
+
+
+def test_the_outcomes_change_place_between_tries():
+    seen = []
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+
+    def ask(prompt, schema, seed):
+        seen.append(tuple(schema["properties"]["outcome"]["enum"]))
+        return {"outcome": "1.1"}
+
+    assert propose(found, spec.clos, ask)[0].outcome == "1.1"
+    assert len(seen) == TRIES and len(set(seen)) > 1
+
+
+def test_an_unreadable_answer_is_not_agreement():
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+    assert propose(found, spec.clos, lambda p, s, seed: None if seed == 2 else {"outcome": "1.1"})[0].outcome == ""
+
+
+def test_an_outcome_from_the_paper_is_not_asked_about(tmp_path):
+    doc = Document()
+    doc.add_paragraph("Q1 Define a key (5 marks) (CLO 1.1)")
+    doc.save(tmp_path / "midterm.docx")
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(tmp_path / "midterm.docx", ["Midterm exam"], ["1.1"])
+    assert propose(found, spec.clos, lambda *a: pytest.fail("asked"))[0].outcome == "1.1"
+
+
+def test_without_a_model_the_instructor_chooses(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path, None)
+    rows = values(path, "Questions")
+    assert len(rows) == 14 and all(r[4] is None and r[6] for r in rows)
+
+
+def test_an_assessment_without_questions_gets_one_line(tmp_path):
+    path = tmp_path / "course.xlsx"
+    spec = read_specification(GOLDEN / "specification.docx")
+    write_check(path, spec, [], None)
+    rows = values(path, "Questions")
+    assert [(r[0], r[1], r[2]) for r in rows] == [
+        ("quizzes", "Quizzes", 10), ("midterm", "Midterm exam", 25), ("project", "Group project", 20), ("final", "Final exam", 45),
+    ]  # fmt: skip
+
+
+def test_mistakes_name_the_cell(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+
+    def edit(wb):
+        wb["Questions"]["E3"] = "9.9"
+        wb["Questions"]["C4"] = "ten"
+        wb["Questions"]["B5"] = "Oral exam"
+        wb["Assessments"]["B2"] = "=5+5"
+        wb["Outcomes"]["E2"] = 75
+
+    fill(path, edit=edit)
+    found = problems(path)
+    for cell in ("Questions!E3", "Questions!C4", "Questions!B5", "Assessments!B2", "Outcomes!E2"):
+        assert sum(cell in p for p in found) == 1, (cell, found)
+
+
+def test_previous_actions(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    fill(path, {**FILL, "first_offering": None}, edit=lambda wb: wb["Last offering"].cell(2, 1, "Add a quiz") and wb["Last offering"].cell(2, 2, 0.8))
+    (action,) = load_course(path).report.previous_actions
+    assert (action.action, float(action.achieved), action.comment) == ("Add a quiz", 0.8, None)
+
+
+def test_totals_help_to_compare_with_the_paper(tmp_path, recalc):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    wb = recalc(path)
+    rows = {r[0]: r for r in wb["Assessments"].iter_rows(min_row=2, values_only=True) if r[0]}
+    assert rows["Midterm exam"][2:4] == (4, 50)
+    assert wb["Questions"]["F2"].value == "Explain the main concepts of database systems: data models, keys and transactions"
+
+
+def test_command_with_the_model(tmp_path, fake, capsys):
+    exe, model, _ = fake()  # its answers are not outcomes, so every outcome stays empty
+    out = tmp_path / "course.xlsx"
+    args = ["read", str(GOLDEN / "specification.docx"), str(GOLDEN / "questions.docx"), "--out", str(out)]
+    assert cli.main([*args, "--model", str(model), "--engine", str(exe)]) == 0
+    assert "14 questions" in capsys.readouterr().err
+    before = out.read_bytes()
+    assert cli.main(args) == 1 and out.read_bytes() == before  # never replaces a file
+
+
+def test_command_names_what_was_not_found(tmp_path, capsys):
+    Document().save(tmp_path / "empty.docx")
+    assert cli.main(["read", str(tmp_path / "empty.docx"), "--out", str(tmp_path / "c.xlsx")]) == 0
+    err = capsys.readouterr().err
+    assert "outcomes" in err and "assessment" in err
+
+
+def test_template_from_a_check_file(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    fill(path)
+    assert cli.main(["template", str(path), "--out", str(tmp_path / "grades.xlsx")]) == 0
+    heads = [c.value for c in load_workbook(tmp_path / "grades.xlsx")["Grades"][1]]
+    assert heads == ["student_key", "status", *ANSWERS["item_clo"]]
+
+
+def test_similar_assessment_names_get_their_own_ids(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+
+    def rename(wb):
+        for sheet, column in (("Assessments", 0), ("Questions", 1)):
+            for row in lines(wb[sheet]):
+                row[column].value = {"Quizzes": "Lab", "Midterm exam": "Lab exam"}.get(row[column].value, row[column].value)
+
+    fill(path, edit=rename)
+    assert [a.id for a in load_course(path).assessments] == ["lab", "lab_2", "project", "final"]
+
+
+def test_item_names_keep_the_spelling():
+    assert short_name("أعمال المعمل") == "أعمال_معمل"
+
+
+def test_a_repeated_assessment_name_is_reported_by_cell(tmp_path):
+    path = tmp_path / "course.xlsx"
+    make(path)
+    fill(path, edit=lambda wb: wb["Assessments"].cell(3, 1, "Quizzes"))
+    assert any("Assessments!A3" in p for p in problems(path))
+
+
+def test_a_model_that_stops_does_not_lose_the_reading(tmp_path, fake, capsys, monkeypatch):
+    exe, model, _ = fake()
+
+    def stop(*args, **kw):
+        raise EngineError("The model stopped answering.")
+
+    monkeypatch.setattr(cli.LocalModel, "answer", stop)
+    out = tmp_path / "course.xlsx"
+    args = ["read", str(GOLDEN / "specification.docx"), str(GOLDEN / "questions.docx"), "--out", str(out)]
+    assert cli.main([*args, "--model", str(model), "--engine", str(exe)]) == 0
+    assert "stopped answering" in capsys.readouterr().err
+    assert len(values(out, "Questions")) == 14

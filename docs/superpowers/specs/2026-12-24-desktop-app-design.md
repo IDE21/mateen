@@ -192,6 +192,19 @@ A first trial with Qwen3.5-4B (3 GB) on a Mac with an M5 Pro, 2026-12-24, with q
 
 Not measured: real specifications, real exam files, tables in Word, PDF, Windows, 16 GB without a graphics card.
 
+*Reading and linking inside Mateen, 2026-12-24.* `mateen read` now does the Files stage from the command line, and its
+workbook does the Check stage. Code alone reads the tables and questions; the model only proposes each question's outcome,
+five times with the outcomes in another order. Five equal answers fill the cell; anything else leaves it empty with the candidates.
+
+| Synthetic course | Questions | Right | Left empty | Wrong |
+|---|---|---|---|---|
+| Golden course, English | 14 | 13 | 1 | 0 |
+| Data structures, Arabic, written for this trial | 8 | 4 | 4 | 0 |
+
+With the empty one filled by hand, the golden course's outcome figures equal its answers. Both sets are small and synthetic, the
+Arabic one was labelled by its author, and "no wrong link" is not a promise: every question still needs the instructor's yes.
+Not yet: PDF, a course spread over several tables, and the model file's SHA-256 in the audit.
+
 ## Building it: options
 
 1. **pywebview (proposed).** Python window around the system's web view. One language, reuses the engine

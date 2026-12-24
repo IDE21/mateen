@@ -18,7 +18,7 @@ from .model import InputError
 
 HERE = Path(__file__).parent
 KINDS = {  # what the page may ask for, and the file types offered
-    "course": ("Course file (*.toml)",),
+    "course": ("Course file (*.toml;*.xlsx)",),
     "grades": ("Excel (*.xlsx)",),
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),

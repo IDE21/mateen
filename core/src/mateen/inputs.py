@@ -13,6 +13,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from .check import read_check
 from .model import (
     ABSENT,
     DOMAINS,
@@ -139,15 +140,22 @@ def _report_facts(r: _Reader, data: dict) -> ReportFacts:
 
 
 def load_course(path: Path) -> Course:
+    """From course.toml, or from the workbook that mateen read made and the instructor checked."""
     path = Path(path)
+    return _course(read_check(path) if path.suffix.lower() == ".xlsx" else _toml(path), path.name)
+
+
+def _toml(path: Path) -> dict:
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
     except OSError:
         raise InputError([f"{path.name}: the file cannot be opened."]) from None
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         raise InputError([f"{path.name}: not a valid TOML file ({e})."]) from None
 
-    r = _Reader(path.name)
+
+def _course(data: dict, file: str) -> Course:
+    r = _Reader(file)
     course = r.table(data, "course")
     identity = {f: r.text(course, f, "[course]") for f in COURSE_FIELDS} if course is not None else {}
     policy = r.table(data, "policy")

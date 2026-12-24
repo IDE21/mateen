@@ -29,7 +29,23 @@ uv run --project core mateen build examples/data-structures/course.toml examples
 
 إذا ظهرت أرقام المصفوفة فاضية في المعاينة، افتح الملف في Excel واضغط Enable Editing (تفعيل التحرير) عشان يحسب المعادلات.
 
-لمقررك: انسخ `course.toml` من مجلد المثال وعدّله حسب التوصيف المعتمد، واكتب المستهدف (`target`) اللي يحدده منسق المقرر. ثم جهّز ملف درجات فاضي بعناوينه الصحيحة:
+لمقررك، أعطِ متين توصيف المقرر وأوراق الأسئلة (Word بصيغة `.docx`، ملف لكل اختبار أو ملف واحد للكل)، ويجهّز لك ملف مراجعة:
+
+</div>
+
+```bash
+uv run --project core mateen read specification.docx midterm.docx final.docx --out course.xlsx
+```
+
+<div dir="rtl">
+
+يقرأ متين المخرجات والأوزان والأسئلة ودرجاتها، ويكتب جنب كل قيمة مكانها في ملفك. إذا أضفت `--model model.gguf` يقترح النموذج المحلي مخرج كل سؤال: يسأله خمس مرات، وإذا اختلفت إجاباته يترك الخانة فاضية ويكتب لك الاحتمالات. بدون النموذج تختار المخرج من القائمة.
+
+افتح `course.xlsx` وعبّ الخانات الحمراء (ومنها المستهدف، لأن التوصيف ما يذكره)، وقارن كل ورقة بملفاتك، ثم اكتب `yes` جنب كل سؤال. متين يرفض الملف قبل ما تأكد كل سؤال. وبعدها استخدم `course.xlsx` مكان `course.toml` في كل الأوامر.
+
+القراءة للنص فقط: السؤال اللي فيه صورة أو معادلة ينبّهك متين عليه. ولا يقرأ PDF ولا الصور الممسوحة. ما جُرّب إلا على ملفات مصطنعة.
+
+وتقدر بدل هذا تنسخ `course.toml` من مجلد المثال وتعدّله بيدك. بعدها جهّز ملف درجات فاضي بعناوينه الصحيحة:
 
 </div>
 
@@ -177,7 +193,15 @@ An open-source tool that runs on your computer and helps university faculty with
 
 ## Run it
 
-With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, copy the example `course.toml` and edit it to match your approved specification. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
+With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, let Mateen read your specification and question papers (Word `.docx`):
+
+```bash
+uv run --project core mateen read specification.docx midterm.docx final.docx --out course.xlsx
+```
+
+It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked five times; if the answers differ, the cell stays empty and shows the candidates. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation, and it does not read PDF. It has been tried on synthetic files only.
+
+You can also copy the example `course.toml` and edit it by hand. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
 
 With `--students class-list.xlsx`, the file comes with one row per student from your own list (a column headed `name` or `student id`, in English or Arabic), a random code for each, and any assessment totals found under the assessment's name. If the marks of the questions do not add up to a total, the cell turns red in Excel and `mateen build` stops and names it. Totals are only a check, and two mistakes can cancel out.
 
