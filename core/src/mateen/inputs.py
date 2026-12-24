@@ -352,5 +352,5 @@ def photo_papers(path: Path) -> list[dict]:
     if PHOTOS not in wb.sheetnames:
         return []
     rows = wb[PHOTOS].iter_rows(min_row=2, max_col=7, values_only=True)
-    counts = Counter((r[1], r[6]) for r in rows if not blank(r[0]))
-    return [{"assessment": a, "reader": reader, "papers": n} for (a, reader), n in counts.items()]
+    counts = Counter((a, reader) for _, a, reader in {(r[0], r[1], r[6]) for r in rows if not blank(r[0])})
+    return [{"assessment": a, "reader": reader, "papers": n} for (a, reader), n in sorted(counts.items())]

@@ -178,10 +178,8 @@ def find_boxes(photo: np.ndarray, course: Course, name: str) -> tuple[list[tuple
         found, other = [], 0
         for outline in _candidates(turned, columns):
             box = _straighten(turned, outline, columns)
-            corner = cv2.resize(box[4 : HEIGHT - 4, 4 : SIDE - 4], None, fx=2, fy=2)
-            text, points, _ = cv2.QRCodeDetector().detectAndDecode(corner)
-            match = re.fullmatch(r"MATEEN:([A-Za-z0-9_-]+):([0-9a-f]{8})", text)
-            if not match or not _upright(points):
+            match = _code(box[4 : HEIGHT - 4, 4 : SIDE - 4])
+            if not match:
                 continue
             if match[2] == wanted:
                 found.append((match[1], box))
@@ -190,6 +188,23 @@ def find_boxes(photo: np.ndarray, course: Course, name: str) -> tuple[list[tuple
         if found or other:
             return found, other
     return [], 0
+
+
+def _code(corner: np.ndarray) -> re.Match | None:
+    """Several tries, because the code is small when the exam has many questions."""
+    large = cv2.resize(corner, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+    tries = (
+        lambda: large,
+        lambda: cv2.addWeighted(large, 2.5, cv2.GaussianBlur(large, (0, 0), 8), -1.5, 0),  # sharper
+        lambda: cv2.resize(corner, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC),
+        lambda: cv2.resize(corner, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC),
+    )
+    for image in tries:
+        text, points, _ = cv2.QRCodeDetector().detectAndDecode(image())
+        match = re.fullmatch(r"MATEEN:([A-Za-z0-9_-]+):([0-9a-f]{8})", text)
+        if match:
+            return match if _upright(points) else None
+    return None
 
 
 def _upright(points: np.ndarray) -> bool:
@@ -238,8 +253,12 @@ class Reader:
         try:
             data = path.read_bytes()
             self.net = cv2.dnn.readNetFromONNX(np.frombuffer(data, np.uint8))
+            self.net.setInput(np.zeros((1, 1, 64, 100), np.float32))
+            size = self.net.forward().size
         except (OSError, cv2.error):
             raise InputError([f"{path.name}: the mark reader file cannot be opened."]) from None
+        if size != 4 * 22:
+            raise InputError([f"{path.name}: this file does not read marks. Choose the mark reader file."])
         self.name, self.digest = path.name, hashlib.sha256(data).hexdigest()
 
     def read(self, cells: list[np.ndarray], digits: str, tops: list[Fraction]) -> list[Fraction | None]:
@@ -253,10 +272,13 @@ def _scan(folder: Path, course: Course, name: str, reader, digits: str) -> tuple
     _, items = _parts(course, name)
     tops = [i.max for i in items]
     tops.append(sum(tops))
-    files = sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGES) if folder.is_dir() else []
+    inside = sorted(p for p in folder.iterdir() if p.is_file() and p.name[0] != ".") if folder.is_dir() else []
+    files = [p for p in inside if p.suffix.lower() in IMAGES]
+    skipped = ", ".join(p.name for p in inside if p not in files)
+    advice = "Save photos as JPG. An iPhone saves HEIC unless its camera format is set to Most Compatible."
     if not files:
-        raise InputError([f"{folder.name}: no photos were found. Use JPG or PNG files."])
-    papers, notes = [], []
+        raise InputError([f"{folder.name}: no JPG or PNG photos were found. {advice if skipped else ''}".strip()])
+    papers, notes = [], [f"not read: {skipped}. {advice}"] if skipped else []
     for file in files:
         photo = cv2.imdecode(np.fromfile(file, np.uint8), cv2.IMREAD_COLOR) if file.stat().st_size else None
         if photo is None:

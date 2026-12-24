@@ -153,6 +153,9 @@ One box of 1,000 was not found. No wrong paper passed the check against the true
 write beside, not over. The owner chose not to supply handwriting, so real phone photos remain untested.
 MNIST is MIT; MADBase says only "available for research", so the reader file stays out of the repository.
 
+*Long exams.* The code shrinks as questions are added. On drawn A4 pages, boxes found after a fix: 60 of 60 at 4, 8, 10
+and 12 questions, 58 of 60 at 15 (36 of 60 before). Only finding the box was measured here, not reading its marks.
+
 **Proposed:** photos use this reader and the printed box only. The language model never reads marks.
 
 Still to try before it enters the app: real phone photos with invented names, one writer per paper, and the time against

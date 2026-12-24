@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 
 from mateen import photos
 from mateen.cli import main
-from mateen.inputs import load_course, load_grades
+from mateen.inputs import load_course, load_grades, photo_papers
 from mateen.model import InputError
 
 PEOPLE = [("KAAAA", "طالب أول"), ("KBBBB", "طالبة ثانية"), ("KCCCC", "طالب ثالث")]
@@ -233,3 +233,59 @@ def test_printed_pages_are_read(entry, course, tmp_path):
     pictures = [cv2.imdecode(np.frombuffer(p.blob, np.uint8), 1) for p in parts if p.content_type == "image/png"]
     found = photos.find_boxes(page(pictures), course, "mid")[0]
     assert sorted(k for k, _ in found) == [k for k, _ in PEOPLE]
+
+
+def test_files_that_are_not_read_are_named(entry, course, shoot, tmp_path):
+    """An iPhone saves HEIC unless told otherwise. Leaving those out in silence would lose papers."""
+    folder = shoot("a.png", *MARKS.items())
+    (folder / "IMG_1.HEIC").write_bytes(b"x")
+    (folder / ".DS_Store").write_bytes(b"x")
+    text = " ".join(run(entry, course, folder, tmp_path)[1])
+    assert "IMG_1.HEIC" in text and "JPG" in text and "DS_Store" not in text
+
+
+def test_folder_of_heic_only_says_what_to_do(entry, course, tmp_path):
+    folder = tmp_path / "heic"
+    folder.mkdir()
+    (folder / "IMG_1.HEIC").write_bytes(b"x")
+    with pytest.raises(InputError, match="HEIC"):
+        run(entry, course, folder, tmp_path)
+
+
+def test_another_kind_of_model_is_refused(tmp_path):
+    """A valid ONNX file that does not read marks: one Relu, so the answer has the wrong shape."""
+
+    def field(n, value):
+        if isinstance(value, int):
+            return bytes([n << 3, value])
+        value = value.encode() if isinstance(value, str) else value
+        return bytes([n << 3 | 2, len(value)]) + value
+
+    def tensor(name):
+        shape = b"".join(field(1, field(1, d)) for d in (1, 1, 64, 100))
+        return field(1, name) + field(2, field(1, field(1, 1) + field(2, shape)))
+
+    node = field(1, "x") + field(2, "y") + field(3, "r") + field(4, "Relu")
+    graph = field(1, node) + field(2, "g") + field(11, tensor("x")) + field(12, tensor("y"))
+    (tmp_path / "other.onnx").write_bytes(field(1, 8) + field(7, graph) + field(8, field(1, "") + field(2, 13)))
+    with pytest.raises(InputError, match="other.onnx.*does not read marks"):
+        photos.Reader(tmp_path / "other.onnx")
+
+
+def test_paper_read_twice_counts_once(entry, course, shoot, tmp_path):
+    first, _ = run(entry, course, shoot("a.png", *MARKS.items()), tmp_path)
+    again, _ = run(first, course, shoot("a.png", *MARKS.items()), tmp_path, "again.xlsx")
+    assert photo_papers(again) == [{"assessment": "Midterm exam", "reader": "reader.onnx", "papers": 3}]
+
+
+def test_small_code_of_a_long_exam_is_read():
+    """Fifteen questions leave little room for the code when the box is printed on A4."""
+    from types import SimpleNamespace as N
+
+    items = [N(id=f"q{i}", assessment="a", max=Fraction(2)) for i in range(15)]
+    long = N(assessments=[N(id="a", name="A")], items=items)
+    keys = [f"K{i:04}" for i in range(12)]
+    small = [cv2.resize(photos.draw_box(long, "a", k), (1500, 81), interpolation=cv2.INTER_AREA) for k in keys]
+    sheet = page(small, tilt=1.5)
+    found = photos.find_boxes(cv2.GaussianBlur(sheet, (0, 0), 0.8), long, "a")[0]
+    assert len(found) >= 11
