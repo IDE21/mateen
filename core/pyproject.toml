@@ -12,11 +12,18 @@ dependencies = [
     "python-docx>=1.1",
 ]
 
+[project.optional-dependencies]
+app = ["pywebview>=5.4"]
+
 [project.scripts]
 mateen = "mateen.cli:main"
 
+[project.gui-scripts]
+mateen-app = "mateen.app:main"
+
 [dependency-groups]
 dev = ["pytest>=8"]
+package = ["pyinstaller>=6.11"]
 
 [build-system]
 requires = ["hatchling"]

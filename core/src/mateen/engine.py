@@ -36,12 +36,39 @@ class EngineError(Exception):
     """The local model could not be started or stopped answering."""
 
 
+def _end_with_us(process: subprocess.Popen):
+    """Windows only: a job that ends the model even if Mateen is killed. Keep what it returns."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION; only flags is set
+        _fields_ = [
+            ("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("sizes", ctypes.c_size_t * 2),
+            ("active", wintypes.DWORD), ("affinity", ctypes.c_size_t), ("classes", wintypes.DWORD * 2),
+            ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4),
+        ]  # fmt: skip
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    limits = Limits(flags=0x2000)  # end everything in the job when its last handle closes
+    job = kernel.CreateJobObjectW(None, None)
+    kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+    kernel.AssignProcessToJobObject(job, int(process._handle))
+    return job  # Windows closes it when Mateen ends, however it ends
+
+
 class LocalModel:
     """Use with "with": the model is stopped on the way out, whatever happened inside."""
 
     def __init__(self, model: Path, engine: str = "llama-server"):
         self.model, self.engine = Path(model), engine
         self.key = secrets.token_hex(24)
+        self.process: subprocess.Popen | None = None
+        self.stopped = False
         # A proxy setting must not carry results off this computer.
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -66,16 +93,24 @@ class LocalModel:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=self.log,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # no black window on Windows
             )
         except OSError as e:
             self.log.close()
             raise EngineError(f"The model could not start: {e}") from None
+        self.job = _end_with_us(self.process)
         try:
             self._wait()
         except BaseException:
             self.__exit__()
             raise
         return self
+
+    def stop(self) -> None:
+        """From another thread: end the model now. Whoever is waiting for it gets an EngineError."""
+        self.stopped = True
+        if self.process:
+            self.process.terminate()
 
     def __exit__(self, *error) -> None:
         self.process.terminate()
@@ -89,6 +124,8 @@ class LocalModel:
     def _wait(self) -> None:
         end = time.monotonic() + START_LIMIT
         while time.monotonic() < end:
+            if self.stopped:  # asked before there was a process to end
+                raise EngineError("The model was stopped.")
             if self.process.poll() is not None:
                 self.log.seek(0)
                 lines = self.log.read().decode(errors="replace").strip().splitlines()

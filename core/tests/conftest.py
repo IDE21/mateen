@@ -1,5 +1,9 @@
+import json
+import os
 import shutil
+import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -118,6 +122,8 @@ def files(tmp_path):
 @pytest.fixture
 def recalc(tmp_path):
     """Open a workbook in LibreOffice so formulas get real values."""
+    if os.name == "nt":
+        pytest.skip("LibreOffice is not on the Windows test computer")
 
     def _recalc(path: Path):
         soffice = shutil.which("soffice")
@@ -131,3 +137,52 @@ def recalc(tmp_path):
         return load_workbook(out / path.name, data_only=True)
 
     return _recalc
+
+
+FAKE = """import json, os, sys, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+args = dict(zip(sys.argv[1:], sys.argv[2:]))
+open({log!r}, "w").write(json.dumps([os.getpid(), sys.argv[1:], os.environ.get("LLAMA_API_KEY")]))
+if {mode!r} == "crash":
+    print("error: bad model file", file=sys.stderr); sys.exit(1)
+class H(BaseHTTPRequestHandler):
+    def reply(self, code, data):
+        self.send_response(code); self.end_headers(); self.wfile.write(json.dumps(data).encode())
+    def do_GET(self):
+        self.reply(200, {{"status": "ok"}})
+    def do_POST(self):
+        if self.headers["Authorization"] != "Bearer " + os.environ["LLAMA_API_KEY"]:
+            return self.reply(401, {{}})
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if {mode!r} == "hang":
+            open({log!r} + ".asked", "w").close(); time.sleep(60)
+        text = "not json" if {mode!r} == "garbage" else json.dumps({{"next_step": str(body["seed"])}})
+        self.reply(200, {{"choices": [{{"message": {{"content": text}}}}]}})
+    def log_message(self, *a): pass
+HTTPServer((args["--host"], int(args["--port"])), H).serve_forever()
+"""
+
+
+@pytest.fixture
+def fake(tmp_path):
+    if os.name == "nt":
+        pytest.skip("the stand-in is a shell script; Windows uses the real engine in the self-test")
+
+    def _fake(mode="ok"):
+        log, exe, model = tmp_path / "log.json", tmp_path / "llama-server", tmp_path / "m.gguf"
+        script = tmp_path / "fake.py"
+        script.write_text(FAKE.format(log=str(log), mode=mode))
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n')
+        exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+        model.write_bytes(b"GGUF")
+        return exe, model, lambda: json.loads(log.read_text())
+
+    return _fake
+
+
+def gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
