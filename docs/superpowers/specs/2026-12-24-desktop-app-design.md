@@ -213,6 +213,16 @@ made only through the page, equal its answers. The self-test takes this route to
 Windows computer it passed, and all 2,376 matrix cells and all report text equalled the Mac's for the same input. The model there was
 again the 1 MB one that writes nonsense, and the self-test chose the outcomes itself.
 
+*First real specifications, 2026-12-24.* Four computing specifications (Word, TP-153) that one Saudi university publishes on its own site
+were read without a change to the code: all 26 outcomes and 20 assessments, checked against the text from another converter, and all
+24 identity fields. They are kept outside the repository. Two things came out of it:
+
+- A file called "Final Exam" or "Assignment 1" was not joined to "Final Theory Exam" or "Assignment I". Fixed; an unclear name still stays empty.
+- Real outcomes lie closer together than the synthetic ones. With 8 questions written for the trial on one of these courses, the model
+  filled 2 and left 6 with two candidates each. The specification also says which assessments measure each outcome, and Mateen does not use that yet.
+
+Not shown by it: other universities, Arabic specifications, real question papers, real marks, or time saved.
+
 Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
 model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in
 the original files, undo, and marks from photos.

@@ -287,3 +287,33 @@ def test_an_outcome_with_only_its_text_is_kept(spec):
 def test_a_merged_title_is_not_an_outcome(spec):
     kind = {**ENGLISH, "clos": [*ENGLISH["clos"], ["Values"] * 5, ["3.1", "Work in a team", "V1", "", ""]]}
     assert [c.text for c in spec(kind).clos] == ["Explain keys", "Write SQL", "Work in a team"]
+
+
+# Names as Saudi specifications write them; instructors name their files more shortly.
+LONG = ["Midterm Exam", "Assignment I", "Assignment II (Case Study/ Group assignment)", "Lab Exam + Lab Assignment",
+        "Final Theory Exam"]  # fmt: skip
+
+
+@pytest.mark.parametrize("name, n", [
+    ("Final Exam", 4), ("COMP112 final", 4), ("Assignment 1", 1), ("Assignment 2", 2), ("Assignment II", 2), ("Lab Exam", 3),
+    ("mid-term", 0), ("Assignment", None), ("Assignment 3", None), ("Case Study", None), ("Questions", None),
+])  # fmt: skip
+def test_a_short_file_name_finds_its_assessment(paper, name, n):
+    [q] = paper("Q1) Define a key. (5 marks)", name=f"{name}.docx", names=LONG)
+    assert q.assessment == ("" if n is None else LONG[n])
+
+
+def test_short_titles_start_a_section_but_a_part_of_an_exam_does_not(paper):
+    got = paper("Final Exam", "Q1) Define a key. (5 marks)", "Case Study", "Q2) Read it. (5 marks)",
+                "Assignment 1", "Q1) Write SQL. (5 marks)", name="all.docx", names=LONG)  # fmt: skip
+    assert [q.assessment for q in got] == [LONG[4], LONG[4], LONG[1]]
+
+
+def test_another_number_is_another_assessment(paper):
+    [q] = paper("Q1) Define a key. (5 marks)", name="Midterm 2.docx", names=["Midterm 1", "Final exam"])
+    assert q.assessment == ""
+
+
+def test_a_heading_that_only_starts_like_an_assessment_is_not_one(paper):
+    got = paper(("Final design", "Heading 1"), "Q1) Draw it. (5 marks)", name="Midterm Exam.docx", names=LONG)
+    assert [q.assessment for q in got] == [LONG[0]]

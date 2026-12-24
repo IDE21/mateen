@@ -52,6 +52,7 @@ MARKS = re.compile(rf"(?<![\d./])(\d+(?:\.\d+)?)\s*{_UNIT}|(?<!\w)(?:marks?|poin
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
 QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECASE)
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
+ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
 GENERIC = {"exam", "exams", "examination", "test", "tests", "group", "written", "the", "اختبار", "امتحان", "اختبارات"}
 
 
@@ -299,23 +300,27 @@ def key_words(text: str, letters: dict = DIGITS) -> list[str]:
     """The words that tell one assessment from another: "Midterm exam 2" gives midterm, 2."""
     text = re.sub(r"\bmid[\s\-]+term", "midterm", text.translate(letters).lower())
     words = [re.sub(r"^ال(?=\w{3})", "", w) for w in re.findall(r"[^\W\d_]+|\d+", text)]
-    return [w for w in words if w not in GENERIC]
+    return [ROMAN.get(w, w) for w in words if w not in GENERIC]
 
 
 def _same(a: str, b: str) -> bool:
     return a == b or (min(len(a), len(b)) >= 3 and (a.startswith(b) or b.startswith(a)))
 
 
-def _assessment_in(text: str, names: list[str]) -> str:
+def _assessment_in(text: str, names: list[str], file_name: bool = False) -> str:
     words = key_words(text)
     hits = [n for n in names if (own := key_words(n)) and all(any(_same(o, w) for w in words) for o in own)]
+    if not hits:  # "Final exam" for "Final Theory Exam": its first word and its numbers are enough when no other has them
+        hits = [n for n in names if (own := key_words(n)) and (file_name or _is_title(text, n))
+                and all(any(_same(o, w) for w in words) for o in [own[0], *(o for o in own if o.isdigit())])]  # fmt: skip
     return hits[0] if len(hits) == 1 else ""
 
 
 def _is_title(text: str, name: str) -> bool:
-    """A line that says nothing but the assessment's name, with or without its share: "Final exam (40%)"."""
+    """A line that says nothing but the assessment's name, whole or short, with or without its share: "Final exam (40%)"."""
     rest = re.sub(r"\d+(?:\.\d+)?\s*%", "", MARKS.sub("", text.translate(DIGITS)))
-    return bool(name) and sorted(key_words(rest)) == sorted(key_words(name))
+    words = key_words(rest)
+    return bool(name and words) and all(any(_same(w, o) for o in key_words(name)) for w in words)
 
 
 def _label(match) -> tuple[str, int]:
@@ -408,7 +413,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
 
     out: list[Question] = []
     current: dict | None = None
-    from_name = section = _assessment_in(path.stem, assessments)
+    from_name = section = _assessment_in(path.stem, assessments, file_name=True)
     paragraphs = tables = automatic = last = 0
 
     def close() -> None:
