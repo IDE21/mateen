@@ -205,6 +205,16 @@ With the empty one filled by hand, the golden course's outcome figures equal its
 Arabic one was labelled by its author, and "no wrong link" is not a promise: every question still needs the instructor's yes.
 Not yet: PDF, a course spread over several tables, and the model file's SHA-256 in the audit.
 
+*The Files and Check stages in the window, 2026-12-24.* The window now goes from Word files to the report. The check workbook stays
+the only copy of the course: each change is written to it at once, whole or not at all, and an edit saved in Excel is noticed.
+Changing a confirmed question, its outcome or a weight takes the confirmation back. With the real model on the Mac, reading and
+linking took about 25 seconds for the golden course (14 questions) and 15 for the Arabic one (8); the golden course's outcome figures,
+made only through the page, equal its answers. The self-test now takes this route too, but it has not yet run on Windows.
+
+Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
+model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in
+the original files, undo, and marks from photos.
+
 ## Building it: options
 
 1. **pywebview (proposed).** Python window around the system's web view. One language, reuses the engine

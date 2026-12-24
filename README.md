@@ -109,8 +109,10 @@ uv run --project core --extra app mateen-app
 
 <div dir="rtl">
 
-- تختار ملف المقرر وكشف الدرجات، ويطلع التقرير والمصفوفة في مجلد جديد جنب كشف الدرجات. كل تشغيل له مجلده، فما يستبدل ملفًا عدّلته.
-- النموذج المحلي اختياري. اقتراحاته تطلع في `drafts.xlsx`، وما تدخل التقرير إلا إذا قبلتها واخترت الملف في تشغيل ثاني.
+- تختار التوصيف وأوراق الأسئلة (Word)، ومتين يقرأها ويعرض كل سؤال تحت المخرج المقترح له. تصحّح الغلط، وتعبّي الناقص، وتأكّد الأسئلة مجموعة مجموعة. ما تنفتح المرحلة اللي بعدها إلا إذا ما بقي شي، ويقول لك وش الباقي.
+- كل تعديل ينحفظ في `course.xlsx` جنب التوصيف، فتقدر تكمل في Excel متى ما بغيت.
+- بعدها تختار كشف الدرجات، أو يجهّز لك متين كشفًا فاضيًا تعبّيه. ويطلع التقرير والمصفوفة في مجلد جديد جنب كشف الدرجات. كل تشغيل له مجلده، فما يستبدل ملفًا عدّلته.
+- النموذج المحلي اختياري، وبدونه تختار مخرج كل سؤال بنفسك. اقتراحاته لنصوص التقرير تطلع في `drafts.xlsx`، وما تدخل التقرير إلا إذا قبلتها واخترت الملف في تشغيل ثاني.
 - نسخة Windows تنبني في GitHub Actions، من `windows` ثم `Mateen-windows`. غير موقّعة، فممكن يحذّرك Windows منها.
 - إدخال الصور للحين من الأوامر فقط، ورسائل الأغلاط بالإنجليزي.
 
@@ -213,7 +215,7 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 ## The window (trial)
 
-`uv run --project core --extra app mateen-app` opens Mateen in a window: choose the course file and the grade sheet, and it writes the report and matrix to a new folder beside the grade sheet. A local model is optional. The `windows` workflow builds an unsigned Windows program and runs it.
+`uv run --project core --extra app mateen-app` opens Mateen in a window, in Arabic, with four stages. Choose the specification and question papers; Mateen reads them and shows each question under its proposed outcome. Correct what is wrong, fill in what is missing and confirm the questions group by group: the next stage stays closed, and says why, until nothing is left. Then choose the grade sheet, or let Mateen make an empty one, and it writes the report and matrix to a new folder beside the grade sheet. Everything you change is saved in `course.xlsx`, so you can also go on in Excel. A local model is optional; without it you choose the outcomes yourself. The window does not read marks from photos yet. The `windows` workflow builds an unsigned Windows program and runs it.
 
 ## Marks from photos (experimental)
 

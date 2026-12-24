@@ -9,6 +9,7 @@ function New-Case([string]$name) {
     $folder = Join-Path $env:RUNNER_TEMP "$name $arabic"
     New-Item -ItemType Directory -Force $folder | Out-Null
     Copy-Item "$Example\course.toml", "$Example\grades.xlsx" $folder
+    Get-ChildItem $Example -Filter *.docx | Where-Object Name -in "specification.docx", "questions.docx" | Copy-Item -Destination $folder
     Copy-Item $Model (Join-Path $folder "model.gguf")
     $folder
 }

@@ -6,8 +6,11 @@ import time
 import pytest
 from conftest import gone
 from docx import Document
+from openpyxl import load_workbook
+from test_check import ANSWERS, FILL, GOLDEN
 
 from mateen.app import App
+from mateen.inputs import load_course
 
 
 @pytest.fixture
@@ -27,7 +30,10 @@ def finish(app):
 
 
 def test_the_page_can_call_only_these():
-    assert {n for n in dir(App) if n[0] != "_"} == {"status", "pick", "start", "cancel", "open_file"}
+    assert {n for n in dir(App) if n[0] != "_"} == {
+        "status", "pick", "start", "cancel", "open_file",
+        "read", "review", "change", "add", "remove", "confirm", "approve", "template",
+    }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 
 
@@ -142,3 +148,199 @@ def test_opens_only_its_own_outputs(app, monkeypatch):
     app.open_file("../grades.xlsx")
     app.open_file(os.path.abspath("/etc/passwd"))
     assert [p.name for p in opened] == ["matrix.xlsx"]
+
+
+@pytest.fixture
+def reading(tmp_path):
+    """The window with the golden Word files chosen, in a folder of their own."""
+    folder = tmp_path / "مقرر"
+    folder.mkdir()
+    for name in ("specification.docx", "questions.docx"):
+        (folder / name).write_bytes((GOLDEN / name).read_bytes())
+    app = App(engine="absent-engine")
+    app._ask = lambda kind: [str(folder / "questions.docx")] if kind == "papers" else str(folder / "specification.docx")
+    app.pick("specification")
+    app.pick("papers")
+    yield app, folder
+    app._close()
+
+
+def test_reading_opens_the_review(reading):
+    app, folder = reading
+    assert app.status()["files"]["papers"] == "questions.docx"
+    app.read()
+    status = finish(app)
+    assert status["phase"] == "review" and not status["problems"], status
+    assert status["files"]["course"] == "course.xlsx" and (folder / "course.xlsx").is_file()
+    seen = app.review()
+    assert len(seen["questions"]) == 14 and seen["notice"] == ""
+    assert str(folder) not in repr((status, seen))
+
+
+def test_reading_again_keeps_the_earlier_check(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    before = (folder / "course.xlsx").read_bytes()
+    app.read()
+    assert finish(app)["files"]["course"] == "course 2.xlsx"
+    assert (folder / "course.xlsx").read_bytes() == before
+
+
+def test_a_paper_that_cannot_be_read(reading):
+    app, folder = reading
+    Document().save(folder / "questions.docx")
+    app.read()
+    status = finish(app)
+    assert status["phase"] == "failed" and "questions.docx" in status["problems"][0]
+    assert not (folder / "course.xlsx").exists()
+
+
+def test_from_word_files_to_the_report(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    assert app.approve()["approved"] is False and app.status()["problems"]
+    for field, value in FILL.items():
+        app.change("course", 0, field, str(value))
+    for clo in app.review()["clos"]:
+        app.change("clos", clo["row"], "target", ANSWERS["shown"]["clos"][clo["code"]][0])
+    for q in app.review()["questions"]:
+        app.change("questions", q["row"], "outcome", ANSWERS["item_clo"][q["item"]])
+    app.change("course", 0, "checked", "yes")
+    app.confirm([q["row"] for q in app.review()["questions"]])
+    status = app.approve()
+    assert status["approved"] and not status["problems"], status
+    app.template()
+    assert app.status()["files"]["grades"] == "grades.xlsx"
+    assert load_workbook(folder / "grades.xlsx")["Grades"]["C1"].value == "quiz_1"
+    (folder / "marks.xlsx").write_bytes((GOLDEN / "grades.xlsx").read_bytes())
+    app._files["grades"] = folder / "marks.xlsx"
+    app.start()
+    assert finish(app)["phase"] == "done"
+    app.change("questions", 2, "marks", "3")
+    assert not app.status()["approved"]
+
+
+def test_reading_with_a_model_that_answers_nonsense(reading, fake):
+    app, _ = reading
+    exe, model, log = fake()
+    app._engine, app._files["model"] = str(exe), model
+    app.read()
+    assert finish(app)["phase"] == "review"
+    assert all(q["outcome"] == "" for q in app.review()["questions"])
+    assert gone(log()[0])
+
+
+@pytest.mark.parametrize("mode", ["crash", "hang"])
+def test_the_reading_survives_the_model(reading, fake, mode):
+    app, _ = reading
+    exe, model, log = fake(mode)
+    app._engine, app._files["model"] = str(exe), model
+    app.read()
+    if mode == "hang":
+        end = time.monotonic() + 20
+        while not (model.parent / "log.json.asked").exists():
+            assert time.monotonic() < end
+            time.sleep(0.02)
+        assert app.status()["step"] == "link" and app.status()["progress"] == [0, 14]
+        app.cancel()
+    status = finish(app)
+    assert status["phase"] == "review" and len(app.review()["questions"]) == 14
+    assert gone(log()[0])
+
+
+def test_refusals_say_why_and_show_what_is_saved(reading):
+    app, _ = reading
+    app.read()
+    finish(app)
+    seen = app.change("questions", 2, "marks", "ten")
+    assert seen["notice"] == "value" and seen["questions"][0]["marks"] == "10"
+
+
+def test_an_edit_made_in_excel_is_not_lost(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    app.review()
+    wb = load_workbook(folder / "course.xlsx")
+    wb["Questions"]["C3"] = 9
+    wb.save(folder / "course.xlsx")
+    seen = app.change("questions", 2, "marks", "3")
+    assert seen["notice"] == "changed" and [q["marks"] for q in seen["questions"][:2]] == ["10", "9"]
+    assert app.change("questions", 2, "marks", "3")["questions"][0]["marks"] == "3"
+
+
+def test_a_file_open_in_excel(reading, monkeypatch):
+    app, _ = reading
+    app.read()
+    finish(app)
+
+    def locked(*a):
+        raise PermissionError
+
+    monkeypatch.setattr("mateen.review.os.replace", locked)
+    assert app.change("questions", 2, "marks", "3")["notice"] == "locked"
+
+
+def test_an_earlier_check_can_be_opened_again(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    later = App()
+    later._ask = lambda kind: str(folder / "course.xlsx")
+    assert later.pick("course")["phase"] == "review"
+    assert len(later.review()["questions"]) == 14
+
+
+def test_a_toml_course_needs_no_review(app, files):
+    app._ask = lambda kind: str(files.course)
+    status = app.pick("course")
+    assert status["phase"] == "files" and status["approved"]
+    assert app.review() is None and app.change("questions", 2, "marks", "3") is None
+
+
+def test_the_empty_grade_file_never_replaces_one(app, files):
+    before = files.grades.read_bytes()
+    app.approve()
+    app.template()
+    assert files.grades.read_bytes() == before and app.status()["files"]["grades"] == "grades 2.xlsx"
+    assert load_course(files.course)
+
+
+def test_a_change_takes_the_old_report_off_the_page(reading):
+    app, _ = reading
+    app.read()
+    finish(app)
+    app._phase, app._outputs = "done", ["matrix.xlsx"]
+    app.review()
+    app.change("questions", 2, "marks", "ten")  # refused: nothing changed
+    assert app.status()["outputs"] == ["matrix.xlsx"]
+    app.change("questions", 2, "marks", "3")
+    assert app.status()["outputs"] == [] and app.status()["phase"] == "review"
+
+
+def test_excel_has_the_file_open(reading):
+    """Excel on a Mac does not lock the file, and its next save would undo ours."""
+    app, folder = reading
+    app.read()
+    finish(app)
+    before = (folder / "course.xlsx").read_bytes()
+    (folder / "~$course.xlsx").write_bytes(b"")
+    assert app.change("questions", 2, "marks", "3")["notice"] == "locked"
+    assert (folder / "course.xlsx").read_bytes() == before
+
+
+def test_a_new_course_drops_the_files_of_the_last_one(reading):
+    """Two courses can share item names, so the old marks would pass every check."""
+    app, _ = reading
+    ask = app._ask
+    app._ask = lambda kind: str(GOLDEN / "course.toml") if kind == "course" else str(GOLDEN / "grades.xlsx")
+    for kind in ("grades", "drafts", "students"):
+        app.pick(kind)
+    app._ask = ask
+    app.read()
+    assert not {"grades", "drafts", "students"} & set(finish(app)["files"])
+    app._ask = lambda kind: str(GOLDEN / "course.toml") if kind == "course" else str(GOLDEN / "grades.xlsx")
+    app.pick("grades")
+    assert "grades" not in app.pick("course")["files"]

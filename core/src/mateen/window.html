@@ -1,66 +1,222 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>متين</title>
 <style>
-:root{--bg:#fff;--side:#f3f5f4;--line:#dfe4e2;--ink:#17211f;--mute:#5d6966;--teal:#0b7d72;--onteal:#fff;--warn:#8a5200;--warnbg:#fdf2dd}
-@media(prefers-color-scheme:dark){:root{--bg:#171b1a;--side:#1e2322;--line:#323a38;--ink:#e9eeec;--mute:#9daaa6;--teal:#3fb8aa;--onteal:#08201d;--warn:#f0bd6a;--warnbg:#382c17}}
+:root{--bg:#fff;--side:#f3f5f4;--line:#dfe4e2;--ink:#17211f;--mute:#5d6966;--teal:#0b7d72;--tint:#e8f2f0;--onteal:#fff;--warn:#8a5200;--warnbg:#fdf2dd}
+@media(prefers-color-scheme:dark){:root{--bg:#171b1a;--side:#1e2322;--line:#323a38;--ink:#e9eeec;--mute:#9daaa6;--teal:#3fb8aa;--tint:#1d312e;--onteal:#08201d;--warn:#f0bd6a;--warnbg:#382c17}}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Segoe UI","SF Arabic","Noto Sans Arabic",system-ui,sans-serif}
-header{padding:14px 28px;border-bottom:1px solid var(--line);background:var(--side)}header img{height:44px;display:block}
-main{max-width:720px;margin:0 auto;padding:24px 28px 40px}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI","SF Arabic","Noto Sans Arabic",system-ui,sans-serif;display:grid;grid-template-columns:190px 330px minmax(0,1fr)}
+nav{background:var(--side);border-inline-end:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+nav img{height:44px;display:block;margin:0 8px 16px}
+nav button{border:0;background:none;text-align:start;padding:8px 12px}nav button[aria-current=step]{background:var(--tint);font-weight:600}
+aside{border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#log{flex:1;overflow:auto;padding:18px 18px 8px}#log p{margin:0 0 12px}
+#log .me{background:var(--tint);border-radius:10px;padding:6px 14px;width:fit-content;max-width:90%}
+#acts{border-top:1px solid var(--line);padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px;max-height:60%;overflow:auto}#acts:empty{display:none}
+#acts .wide{flex:1 1 100%}
+main{overflow:auto;background:var(--side);padding:20px 24px 40px}
+section{max-width:860px;margin:0 auto}
 p{margin:0 0 14px}.mute{color:var(--mute);font-size:13px}
-button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 14px}
-button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}button:disabled{opacity:.45;cursor:not-allowed}
-.go{background:var(--teal);border-color:var(--teal);color:var(--onteal);font-weight:600}
-.row{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 12px}
+button{cursor:pointer}input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}
+:is(button,input,select,textarea):focus-visible{outline:2px solid var(--teal);outline-offset:1px}button:disabled{opacity:.45;cursor:not-allowed}
+.go{background:var(--teal);border-color:var(--teal);color:var(--onteal);font-weight:600}.act{border-color:var(--teal);color:var(--teal)}
+.need{border-color:var(--warn);background:var(--warnbg)}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:0 0 14px;overflow:hidden}
+.row{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row>div{flex:1;min-width:0}.row b{display:block;font-weight:600}
 .name{color:var(--teal);font-weight:600;overflow-wrap:anywhere}
-.note{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 16px;margin:0 0 16px}
-.warn{background:var(--warnbg);border-radius:10px;padding:12px 16px;margin:16px 0}.warn b{color:var(--warn)}
-ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:24px 0 4px}.end{margin-top:20px;display:flex;gap:10px;align-items:center}
-#done{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.note{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.warn{background:var(--warnbg);border-radius:10px;padding:12px 16px;margin:0 0 16px}.warn b{color:var(--warn)}
+ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:0 0 10px}.end{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}#tabs button[aria-selected=true]{background:var(--tint);border-color:var(--teal);font-weight:600}#tabs i{font-style:normal;color:var(--warn);margin-inline-start:6px}
+.f{display:grid;grid-template-columns:230px minmax(0,1fr);gap:4px 14px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:start}.f:last-child{border:0}.f small{color:var(--mute);display:block;grid-column:2}
+.edit{padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:end}.edit label{font-size:13px;color:var(--mute);flex:1 1 90px}.edit label.big{flex:1 1 100%}.edit .mute{flex:3 1 160px}::placeholder{color:var(--mute);opacity:.7}
+.head{background:var(--tint);padding:9px 16px;display:flex;gap:12px;align-items:center;font-weight:600}.head span{flex:1}.head.none{background:var(--warnbg);color:var(--warn)}
+.q{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.q:last-child{border-bottom:0}
+.q[aria-pressed=true]{background:var(--warnbg)}.q .t{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}.q .ok{color:var(--teal);font-weight:700}.q small{grid-column:2/4;color:var(--mute)}.q .w{color:var(--warn)}
+progress{width:100%;accent-color:var(--teal)}
+@media(max-width:1000px){body{grid-template-columns:140px 270px minmax(0,1fr)}.f{grid-template-columns:1fr}.f small{grid-column:1}main{padding:16px}}
 </style></head><body>
-<header><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture></header>
+<nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
+<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button></nav>
+<aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div></aside>
 <main>
-<section id="files">
-<p>أهلاً، أنا متين. أحتاج منك ملفين عشان أجهز مسودة تقرير المقرر ومصفوفة المخرجات.</p>
-<div class="note"><b>قبل ما نبدأ:</b> أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.</div>
-<div class="row"><div><b>ملف المقرر</b><span class="mute">المخرجات والأوزان وربط الأسئلة</span><br><bdi dir="ltr" class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div>
-<div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi dir="ltr" class="name" id="f-grades"></bdi></div><button data-pick="grades">اختيار</button></div>
-<div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح نصوصًا للتقرير، ويشتغل على جهازك فقط</span><br><bdi dir="ltr" class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div>
-<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
+<div class="warn" id="problems" role="alert" hidden><b></b><ul dir="ltr"></ul></div>
+<section id="working" aria-live="polite" hidden><div class="card row"><div><p id="step"></p><progress id="bar" hidden></progress></div><button id="cancel">إيقاف النموذج</button></div></section>
+<section id="s-files" hidden>
+<h2>ملفات المقرر</h2><div class="card">
+<div class="row"><div><b>توصيف المقرر</b><span class="mute">Word، آخذ منه المخرجات والأوزان</span><br><bdi dir="ltr" class="name" id="f-specification"></bdi></div><button data-pick="specification">اختيار</button></div>
+<div class="row"><div><b>أوراق الأسئلة</b><span class="mute">Word، ملف لكل اختبار أو ملف واحد للكل. اخترها مرة وحدة</span><br><bdi dir="auto" class="name" id="f-papers"></bdi></div><button data-pick="papers">اختيار</button></div>
+<div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح مخرج كل سؤال ونصوص التقرير، ويشتغل على جهازك فقط</span><br><bdi dir="ltr" class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div></div>
+<div class="end"><button class="go" id="read" disabled>اقرأ الملفات</button><span class="mute" id="readwhy">اختر توصيف المقرر أول.</span></div>
+<h2 style="margin-top:32px">عندك ملف مقرر من قبل؟</h2><div class="card">
+<div class="row"><div><b>ملف المقرر</b><span class="mute">course.xlsx اللي راجعته قبل، أو course.toml</span><br><bdi dir="ltr" class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div></div>
 </section>
-<div class="warn" id="problems" role="alert" hidden><b>ما كتبت أي ملف. صلّح هذي الأغلاط وابدأ مرة ثانية:</b><ul dir="ltr"></ul></div>
-<div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر ملف المقرر وكشف الدرجات أول.</span></div>
-<section id="working" aria-live="polite" hidden><p id="step"></p><button id="cancel">إيقاف النموذج</button></section>
-<section id="done" hidden>
+<section id="s-check" hidden><div id="tabs" role="tablist"></div><div id="table"></div></section>
+<section id="s-work" hidden>
+<h2>الدرجات</h2><div class="card">
+<div class="row"><div><b>ما عندك كشف بدرجة كل سؤال؟</b><span class="mute">أجهز لك ملف Excel فيه خانة لكل سؤال. إذا اخترت كشف أسماء طلابك أعبّي الصفوف برموز عشوائية</span><br><bdi dir="ltr" class="name" id="f-students"></bdi></div><button data-pick="students">كشف الطلاب</button><button id="template">جهّز الملف</button></div>
+<div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi dir="ltr" class="name" id="f-grades"></bdi></div><button id="opengrades" hidden>فتح</button><button data-pick="grades">اختيار</button></div>
+<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div></div>
+<div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر كشف الدرجات أول.</span></div>
+</section>
+<section id="s-end" hidden>
 <p>المسودة جاهزة، وباقي دورك في التدقيق.</p>
 <div class="note"><b>تذكير:</b> أنا مساعد، ومخرجاتي مو صحيحة 100٪. دقّق الأرقام والنصوص وتأكد منها قبل ما تعتمدها.</div>
-<h2>الملفات</h2><div id="outputs"></div>
-<p class="mute" style="margin-top:12px">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
-<div class="warn" id="notes" hidden><b>انتبه لهذي:</b><ul dir="ltr"></ul></div>
+<h2>الملفات</h2><div class="card" id="outputs"></div>
+<p class="mute">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
 </section>
+<section><div class="warn" id="notes" hidden><b>انتبه لهذي:</b><ul dir="ltr"></ul></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), api=()=>window.pywebview.api;
-const list=(id,lines)=>{$(id).hidden=!lines.length;$(id).querySelector('ul').replaceChildren(...lines.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))};
-const NAMES={'matrix.xlsx':'مصفوفة المخرجات','audit.json':'سجل التدقيق','drafts.xlsx':'اقتراحات النموذج، تحتاج قبولك'};
-function show(s){
-  const busy=s.phase==='working';
-  for(const k of ['course','grades','model','drafts'])$('f-'+k).textContent=s.files[k]||'';
-  document.querySelectorAll('[data-pick]').forEach(b=>b.disabled=busy);
-  $('begin').hidden=busy;$('start').disabled=!s.ready;$('why').hidden=s.ready;
-  $('working').hidden=!busy;$('cancel').hidden=s.step!=='model';
-  $('step').textContent=s.step==='model'?'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.':'أحسب النتائج وأكتب التقرير.';
-  list('problems',s.problems);$('done').hidden=s.phase!=='done';list('notes',s.notes);
-  $('outputs').replaceChildren(...s.outputs.map(n=>{
-    const row=document.createElement('div'),text=document.createElement('div'),b=document.createElement('b'),f=document.createElement('bdi'),open=document.createElement('button');
-    row.className='row';b.textContent=NAMES[n]||'مسودة تقرير المقرر';f.className='mute';f.dir='ltr';f.textContent=n;open.textContent='فتح';open.onclick=()=>api().open_file(n);
-    text.append(b,f);row.append(text,open);return row}));
-  $('start').textContent=s.phase==='done'?'ابدأ من جديد':'ابدأ';
-  $('folder').textContent=s.folder;const before=document.body.dataset.phase;document.body.dataset.phase=s.phase;
-  if(before==='working'&&!busy)$(s.phase==='done'?'done':'problems').scrollIntoView({block:'start'});
-  if(busy)setTimeout(async()=>show(await api().status()),300);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e&&k!=='list'?e[k]=v:e.setAttribute(k,v);e.append(...kids);return e};
+const list=(id,lines)=>{$(id).hidden=!lines.length;$(id).querySelector('ul').replaceChildren(...lines.map(t=>el('li',{textContent:t})))};
+const OUT={'matrix.xlsx':'مصفوفة المخرجات','audit.json':'سجل التدقيق','drafts.xlsx':'اقتراحات النموذج، تحتاج قبولك'};
+const DOMAIN={knowledge:'المعرفة',skills:'المهارات',values:'القيم'};
+const FIELDS={title:'اسم المقرر',code:'رمز المقرر',program:'البرنامج',department:'القسم',college:'الكلية',institution:'الجامعة',academic_year:'السنة الدراسية، مثل 2026-2027',semester:'الفصل',instructor:'اسمك',coordinator:'منسق المقرر',section:'رقم الشعبة',mastery_threshold:'حد تحقق المخرج للطالب، مثل 80%. تحدده كليتك',source:'وين مكتوب هذا الحد؟'};
+const EXTRA={location:'مكان التدريس',sections:'عدد الشعب',date:'تاريخ التقرير، والفاضي يعني تاريخ اليوم',first_offering:'أول مرة يُدرّس المقرر؟',student_evaluation:'رأي الطلاب في المقرر'};
+const NOTICE={value:'هالقيمة ما تنفع هنا أو مستخدمة في سطر ثاني، فرجّعت القديمة. الأرقام تنكتب مثل 7.5، والنسب مثل 75%.',changed:'الملف تغيّر في Excel. عرضت لك آخر نسخة، فأعد اللي عدّلته الحين.',locked:'ما حفظت التعديل. إذا الملف مفتوح في Excel سكّره وحاول مرة ثانية. وإذا كان مسكّر، افتحه في Excel وسكّره من جديد.'};
+const ar=t=>[
+  [/Mateen's tries gave different outcomes: ([\d., ]+)\./,'إجاباتي اختلفت بين: $1. اختر الأنسب.'],[/The model gave no answer\./,'ما طلع لي مخرج مناسب.'],[/Choose the outcome\./,'اختر المخرج.'],
+  [/No marks found\./,'ما لقيت درجته.'],[/Several marks found: ([\d., ]+)\./,'لقيت أكثر من درجة: $1. اكتب درجة السؤال.'],
+  [/The paper names outcome ([\d., ]+), which is not in the specification\./,'الورقة تذكر المخرج $1 وهو مو في التوصيف.'],
+  [/The paper names more than one outcome: ([\d., ]+)\. Split the question into parts, each with its marks\./,'الورقة تذكر أكثر من مخرج: $1. قسّم السؤال.'],
+  [/Has (.+?)\. Mateen reads text only: compare it with the paper\./,(_,k)=>`فيه ${k.replace('an equation','معادلة').replace('a picture','صورة').replace(' and ',' و')} وأنا أقرأ النص بس. قارنه بالورقة.`],
+  [/No question file: the whole assessment is one line\. Split it if it measures more than one outcome\./,'ما له ملف أسئلة، فحطيته سطر واحد. قسّمه إذا يقيس أكثر من مخرج.'],
+  [/Question (\d+) was not found before this one\. Compare with the paper\./,'ما لقيت السؤال $1 قبله. قارن بالورقة.'],
+  [/Split from (\S+), (\S+) marks\./,'مقسوم من $1، ودرجته كانت $2. وزّعها أنت.'],[/Split from (\S+)\./,'مقسوم من $1.'],
+].reduce((s,[a,b])=>s.replace(a,b),t);
+const place=t=>t.replace(', table ','، جدول ').replace(', row ','، سطر ').replace(', paragraph ','، فقرة ');
+
+let S={files:{},phase:'files',problems:[],notes:[],outputs:[]},D=null,stage='files',tab='questions',sel=null,chain=Promise.resolve(),ask=null;
+const say=(text,me)=>{const p=el('p',{textContent:text,className:me?'me':'',dir:'auto'});$('log').append(p);p.scrollIntoView({block:'nearest'})};
+const HELLO={
+  files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
+  check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الخانات المعلّمة، ثم أكّد كل سؤال مع مخرجه.','اضغط أي سؤال عشان تشوف خياراته. كل تعديل ينحفظ على طول.'],
+  work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. افتح الملفات ودقّقها.']};
+function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();HELLO[to].forEach(t=>say(t));draw()}
+
+// A redraw between press and release would take the button away from under the click, so it waits.
+let held=null,era=0,drawing=false;
+document.addEventListener('pointerdown',()=>{held=new Promise(r=>{addEventListener('pointerup',()=>setTimeout(r),{once:true});setTimeout(r,1500)})},true);
+// One call at a time, in the order the instructor made them.
+const call=f=>chain=chain.then(f).catch(e=>say('صار خطأ غير متوقع: '+e));
+const edit=(name,...args)=>{const moves=name==='add'||name==='remove';if(moves)document.querySelector('main').inert=$('acts').inert=true;
+  const mine=era;return call(async()=>{try{if(mine!==era)return; // the rows moved after this was asked
+    const r=await api()[name](...args),s=await api().status();await held;if(r){D=r;if(r.notice)say(NOTICE[r.notice])}S=s;
+    const moved=r?.notice==='changed';if(moved){era++;sel=ask=null}draw(moved)}finally{document.querySelector('main').inert=$('acts').inert=false}})};
+
+function left(){ // what still stands between the instructor and the next stage, by tab
+  const o={course:[],clos:[],assessments:[],questions:[],actions:[]};if(!D)return o;
+  const blank=(rows,keys)=>rows.filter(r=>keys.some(k=>!r[k])).length,twice=a=>new Set(a.filter(Boolean)).size<a.filter(Boolean).length;
+  let n=Object.keys(FIELDS).filter(f=>!D.course[f]?.value).length;if(n)o.course.push(`خانات فاضية في معلومات المقرر: ${n}`);
+  if(!D.clos.length)o.clos.push('ما فيه مخرجات. أضفها من التوصيف');
+  n=blank(D.clos,['code','domain','text','plo']);if(n)o.clos.push(`مخرجات ناقصة: ${n}`);if(twice(D.clos.map(c=>c.code)))o.clos.push('رمز مخرج مكرر');
+  if(!D.assessments.length)o.assessments.push('ما فيه تقييمات. أضفها من التوصيف');
+  n=blank(D.assessments,['name','weight']);if(n)o.assessments.push(`تقييمات ناقصة: ${n}`);if(twice(D.assessments.map(a=>a.name)))o.assessments.push('اسم تقييم مكرر');
+  const sum=Math.round(D.assessments.reduce((t,a)=>t+Number(a.weight||0),0)*1e6)/1e6;if(D.assessments.length&&sum!==100)o.assessments.push(`مجموع الأوزان ${sum} والمفروض 100`);
+  if(!D.course.checked?.value)o.assessments.push('أكّد إنك قارنت المخرجات والأوزان بالتوصيف');
+  n=blank(D.questions,['item','assessment','marks','text','outcome']);if(n)o.questions.push(`أسئلة ناقصة: ${n}`);
+  n=D.questions.filter(q=>!q.checked).length;if(n)o.questions.push(`أسئلة تنتظر تأكيدك: ${n}`);if(twice(D.questions.map(q=>q.item)))o.questions.push('اسم سؤال مكرر');
+  for(const c of D.clos)if(c.code&&!D.questions.some(q=>q.outcome===c.code))o.questions.push(`المخرج ${c.code} ما يقيسه أي سؤال`);
+  for(const a of D.assessments)if(a.name&&!D.questions.some(q=>q.assessment===a.name))o.questions.push(`ما فيه أسئلة لـ ${a.name}`);
+  n=blank(D.actions,['action','achieved']);if(n)o.actions.push(`إجراءات ناقصة: ${n}`);
+  return o}
+
+// Inputs. A redraw keeps the one being typed in.
+function input(part,row,field,value,o={}){
+  const e=o.options?el('select',{},el('option',{value:'',textContent:'اختر'}),...o.options.map(([v,t])=>el('option',{value:v,textContent:t}))):el(o.long?'textarea':'input',o.type?{type:o.type}:{});
+  e.dir=o.options||o.type?'':'auto';if(o.long)e.rows=o.long;e.value=value;if(!value&&o.need)e.className='need';if(o.hint)e.placeholder=o.hint;
+  e.dataset.key=[part,row,field].join();e.setAttribute('aria-label',o.label||field);
+  // Leaving the field sends what was typed, also when a redraw came in between. A date reports every digit, so it waits for that.
+  e.sent=e.value;const send=()=>{if(drawing||e.value===e.sent)return;e.sent=e.value;edit('change',part,row,field,e.value)};
+  e.onblur=send;if(o.type!=='date')e.onchange=send;return e}
+const lab=(text,node,big)=>el('label',{className:big?'big':''},text,node);
+const drop=(part,row,what)=>el('button',{textContent:'حذف',onclick:()=>{ask={text:`أحذف ${what||'هالسطر'}؟`,yes:()=>edit('remove',part,row)};draw()}});
+const more=(part,text)=>el('div',{className:'end'},el('button',{textContent:text,onclick:()=>edit('add',part)}));
+
+const TABS={course:'المقرر',clos:'المخرجات',assessments:'التقييمات',questions:'الأسئلة',actions:'المرة الماضية'};
+const VIEW={
+  course(){const line=(f,t,o)=>el('div',{className:'f'},el('span',{textContent:t}),input('course',0,f,D.course[f]?.value||'',{label:t,...o}),...(D.course[f]?.source?[el('small',{textContent:place(D.course[f].source)})]:[]));
+    const kind={date:{type:'date'},first_offering:{options:[['yes','نعم']]},student_evaluation:{long:3}};
+    return[el('p',{className:'mute',textContent:'التقرير بالإنجليزي، فاكتب هالمعلومات بالإنجليزي إذا تبيها كذا فيه.'}),el('div',{className:'card'},...Object.entries(FIELDS).map(([f,t])=>line(f,t,{need:true}))),
+      el('h2',{textContent:'اختياري للتقرير'}),el('div',{className:'card'},...Object.entries(EXTRA).map(([f,t])=>line(f,t,kind[f])))]},
+  clos(){return[el('p',{className:'mute',textContent:'المستهدف يحدده منسق المقرر، وما ينكتب في التوصيف. إذا تركته فاضي يطلع التقرير بدون مقارنة.'}),...D.clos.map(c=>el('div',{className:'card edit'},
+      lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل 75%'})),
+      lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:place(c.source)}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
+  assessments(){const sum=a=>{const q=D.questions.filter(q=>q.assessment===a.name);return`عدد الأسئلة ${q.length}، ومجموع درجاتها ${Math.round(q.reduce((t,x)=>t+Number(x.marks||0),0)*1e6)/1e6}. ${place(a.source)}`};
+    const done=D.course.checked?.value;
+    return[...D.assessments.map(a=>el('div',{className:'card edit'},lab('التقييم',input('assessments',a.row,'name',a.name,{need:true}),true),lab('الوزن من 100',input('assessments',a.row,'weight',a.weight,{need:true})),el('span',{className:'mute',textContent:sum(a)}),drop('assessments',a.row,a.name))),more('assessments','أضف تقييم'),
+      el('div',{className:done?'note end':'warn end'},el('span',{textContent:done?'✓ أكّدت إن المخرجات والأوزان مثل التوصيف.':'قارن المخرجات والأوزان بالتوصيف، ثم أكّد.',style:'flex:1'}),el('button',{id:'compared',className:'act',textContent:done?'إلغاء التأكيد':'قارنتها وهي صحيحة',onclick:()=>edit('change','course',0,'checked',done?'':'yes')}))]},
+  questions(){const ready=q=>q.item&&q.assessment&&q.marks&&q.text&&q.outcome;
+    const one=q=>el('button',{className:'q','aria-pressed':String(sel===q.row),'data-key':'q'+q.row,onclick:()=>{sel=q.row;ask=null;say(`${q.item}`,true);say(q.note?ar(q.note):q.outcome?'راجع السؤال مع المخرج اللي فوقه. هو صحيح؟':'اختر مخرج هالسؤال.');draw()}},
+      el('span',{className:'ok',textContent:q.checked?'✓':'',title:q.checked?'مؤكد':''}),el('span',{className:'t',dir:'auto',textContent:q.text||'بدون نص'}),el('b',{textContent:q.marks||'؟',title:'الدرجة'}),
+      el('small',{},...[q.item,q.assessment||'بدون تقييم',...place(q.source).split('، ')].filter(Boolean).flatMap((x,i)=>[i?' · ':'',el('bdi',{textContent:x})])),...(q.note?[el('small',{className:'w',textContent:ar(q.note)})]:[]));
+    const group=(title,rows,none)=>{const open=rows.filter(q=>ready(q)&&!q.checked);return el('div',{className:'card'},el('div',{className:'head'+(none?' none':'')},el('span',{dir:'auto',textContent:title}),...(!none&&open.length?[el('button',{className:'act',textContent:`أكّد المجموعة (${open.length})`,onclick:()=>edit('confirm',open.map(q=>q.row))})]:[])),
+      ...(rows.length?rows.map(one):[el('div',{className:'row mute',textContent:'ما فيه سؤال يقيسه.'})]))};
+    const codes=new Set(D.clos.map(c=>c.code)),lost=D.questions.filter(q=>!q.outcome||!codes.has(q.outcome));
+    return[...(lost.length?[group('أسئلة تحتاج مخرج',lost,true)]:[]),...D.clos.filter(c=>c.code).map(c=>group(`${c.code}  ${c.text}`,D.questions.filter(q=>q.outcome===c.code))),more('questions','أضف سؤال')]},
+  actions(){return[el('p',{className:'mute',textContent:'اختياري: التحسينات اللي وعدت فيها المرة الماضية، وكم تحقق منها.'}),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل 80%'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
+};
+
+function acts(){ // the buttons under Mateen's messages
+  const b=(text,onclick,cls='act')=>el('button',{textContent:text,onclick,className:cls});
+  if(ask)return[el('span',{className:'wide',textContent:ask.text}),b('نعم',()=>{const y=ask.yes;ask=sel=null;y()},'go'),b('لا',()=>{ask=null;draw()})];
+  if(stage!=='check'||!D)return[];
+  const q=tab==='questions'&&D.questions.find(q=>q.row===sel);
+  if(q&&mode==='outcome')return[el('span',{className:'wide',textContent:'أي مخرج يقيسه؟'}),...D.clos.filter(c=>c.code).map(c=>{const x=b(`${c.code}  ${c.text}`,()=>{mode='';say(c.code,true);edit('change','questions',q.row,'outcome',c.code)},'wide'+(c.code===q.outcome?' act':''));x.style.textAlign='start';return x}),b('رجوع',()=>{mode='';draw()})];
+  if(q&&mode==='fix')return[lab('الدرجة',input('questions',q.row,'marks',q.marks,{need:true}),true),lab('التقييم',input('questions',q.row,'assessment',q.assessment,{need:true,options:D.assessments.map(a=>[a.name,a.name])}),true),lab('اسم السؤال',input('questions',q.row,'item',q.item,{need:true}),true),lab('النص',input('questions',q.row,'text',q.text,{need:true,long:6}),true),b('تم',()=>{mode='';draw()},'go')].map(x=>{x.classList.add(x.tagName==='LABEL'?'wide':'x');return x});
+  if(q)return[el('span',{className:'wide mute',textContent:`اخترت: ${q.item}`}),
+    ...(q.outcome&&q.marks&&q.assessment&&!q.checked?[b('صحيح',()=>{say('صحيح',true);edit('confirm',[q.row])},'go')]:[]),
+    b(q.outcome?'غيّر المخرج':'اختر المخرج',()=>{mode='outcome';draw()}),b('من وين جبت هذا؟',()=>{say('من وين جبت هذا؟',true);say(q.source?`من ${place(q.source)}. والمخرج اقتراح يحتاج تأكيدك.`:'هالسطر أضفته أنت.')}),
+    b('يقيس مخرجين',()=>{ask={text:'أقسمه لسؤالين؟ تكتب أنت درجة كل جزء ومخرجه.',yes:()=>edit('add','questions',q.row)};draw()}),b('فيه غلط في القراءة',()=>{mode='fix';draw()}),b('مو سؤال، احذفه',()=>{ask={text:`أحذف ${q.item}؟`,yes:()=>edit('remove','questions',q.row)};draw()})];
+  const l=left(),all=Object.entries(l).flatMap(([t,x])=>x.map(y=>[t,y]));
+  return all.length?[el('span',{className:'wide',textContent:'باقي عليك:'}),...all.slice(0,9).map(([t,x])=>{const y=b(x,()=>{tab=t;sel=null;draw();document.querySelector('main').scrollTop=0},'wide');y.style.textAlign='start';return y}),...(all.length>9?[el('span',{className:'mute',textContent:`و${all.length-9} غيرها`})]:[])]
+    :[el('span',{className:'wide',textContent:'راجعت كل شي.'}),el('button',{id:'approve',className:'go',textContent:'اعتمد وكمّل',onclick:()=>call(async()=>{S=await api().approve();if(S.approved)go('work');else draw()})})];
 }
-document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=async()=>show(await api().pick(b.dataset.pick)));
-$('start').onclick=async()=>show(await api().start());
+let mode='';
+
+function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
+function paint(moved){
+  const busy=S.phase==='working',old=document.activeElement,key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
+  for(const k of ['specification','papers','course','grades','model','drafts','students'])$('f-'+k).textContent=S.files[k]||'';
+  document.querySelectorAll('[data-pick]').forEach(b=>b.disabled=busy);
+  const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0};
+  document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
+  for(const x of ['files','check','work','end'])$('s-'+x).hidden=busy||stage!==x;
+  $('read').disabled=busy||!S.files.specification;$('readwhy').hidden=!!S.files.specification;
+  $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;
+  $('working').hidden=!busy;$('cancel').hidden=!['model','link'].includes(S.step);
+  const[n,all]=S.progress||[0,0];$('bar').hidden=S.step!=='link';$('bar').max=all||1;$('bar').value=n;
+  $('step').textContent={read:'أقرأ ملفاتك.',link:`أربط الأسئلة بالمخرجات: ${n} من ${all}. إذا أوقفتني تختار المخرجات بنفسك.`,model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
+  $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
+  list('problems',busy?[]:S.problems);list('notes',busy?[]:S.notes);
+  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح',onclick:()=>api().open_file(n)}))));
+  $('folder').textContent=S.folder||'';
+  if(stage==='check'&&D){const l=left();
+    $('tabs').replaceChildren(...Object.entries(TABS).map(([t,x])=>el('button',{role:'tab','aria-selected':String(t===tab),'data-key':'tab'+t,onclick:()=>{tab=t;sel=ask=null;mode='';draw();document.querySelector('main').scrollTop=0}},x,...(l[t].length?[el('i',{textContent:'●',title:'باقي فيه شي'})]:[]))));
+    $('table').replaceChildren(...VIEW[tab]())}
+  $('acts').replaceChildren(...(busy?[]:acts()));
+  document.querySelector('main').scrollTop=top;
+  if(key){const e=document.querySelector(`[data-key="${CSS.escape(key)}"]`);if(e&&!moved){if(typed&&old.value!==old.sent)e.value=typed[0];e.focus({preventScroll:true});if(typed&&typed[1]!=null)try{e.setSelectionRange(typed[1],typed[1])}catch{}}}
+  document.body.dataset.phase=S.phase;document.body.dataset.stage=stage;
+}
+async function show(s){
+  const before=S.phase;S=s;
+  if(s.phase==='working'){draw();setTimeout(async()=>show(await api().status()),300);return}
+  if(before==='working'){
+    if(s.phase==='review'){await load();return}
+    if(s.phase==='done'){go('end');draw();document.querySelector('main').scrollTop=0;return}
+  }
+  draw();if(before==='working')$('problems').scrollIntoView({block:'start'})}
+async function load(){D=await api().review();S=await api().status();if(D){tab='questions';stage='';go('check')}else draw()}
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>call(async()=>{const s=await api().pick(b.dataset.pick);
+  if(b.dataset.pick==='course'){S=s;D=null;if(s.check)return load();if(s.approved)return go('work')}await show(s)}));
+document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>b.dataset.stage==='check'?call(load):go(b.dataset.stage));
+$('read').onclick=()=>call(async()=>{D=null;await show(await api().read())});
+$('start').onclick=()=>call(async()=>show(await api().start()));
+$('template').onclick=()=>call(async()=>{const old=S.files.grades;S=await api().template();if(S.files.grades!==old)say(`جهّزت ${S.files.grades} جنب ملف المقرر. افتحه وعبّ الدرجات واحفظه، ثم اضغط ابدأ.`);draw()});
+$('opengrades').onclick=()=>api().open_file('grades');
 $('cancel').onclick=()=>{$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
-window.addEventListener('pywebviewready',async()=>show(await api().status()));
+window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files')});
 </script></body></html>

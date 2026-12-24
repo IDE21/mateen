@@ -13,7 +13,7 @@ from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import LINKING, EngineError, LocalModel
 from .inputs import load_course, load_grades
-from .intake import read_questions, read_specification
+from .intake import Question, Specification, read_questions, read_specification
 from .matrix import write_matrix
 from .model import Course, InputError, Student
 from .propose import propose
@@ -96,21 +96,26 @@ def _draft(args) -> None:
         print(f"note: no usable suggestion for: {', '.join(dropped)}", file=sys.stderr)
 
 
-def _read(args) -> None:
-    if args.out.exists():
-        raise FileExistsError  # before the slow part
-    spec = read_specification(args.specification)
+def read_files(specification: Path, papers: list[Path]) -> tuple[Specification, list[Question]]:
+    spec = read_specification(specification)
     names, codes = [a.name for a in spec.assessments], [c.code for c in spec.clos if c.code]
     questions, problems = [], []
-    for path in args.questions:
+    for path in papers:
         try:
             questions += read_questions(path, names, codes)
         except InputError as e:
             problems += e.problems
     if problems:
         raise InputError(problems)
+    return spec, questions
+
+
+def _read(args) -> None:
+    if args.out.exists():
+        raise FileExistsError  # before the slow part
+    spec, questions = read_files(args.specification, args.questions)
     model = args.model.name if args.model else None
-    if args.model and questions and codes:
+    if args.model and questions and any(c.code for c in spec.clos):
         print("Linking questions to outcomes on this computer. This can take a few minutes.", file=sys.stderr)
         with LocalModel(args.model, args.engine) as local:
             try:

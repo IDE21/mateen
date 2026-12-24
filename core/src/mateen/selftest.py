@@ -1,6 +1,7 @@
 """Mateen --self-test FOLDER: drives the real window and writes what happened to FOLDER/result.json.
 
-FOLDER holds course.toml, grades.xlsx and model.gguf. With --hold the model is left running,
+FOLDER holds course.toml, grades.xlsx and model.gguf. With specification.docx and questions.docx beside them,
+the course is read from those and checked in the window, not taken from course.toml. With --hold the model is left running,
 so that whoever runs the test can end Mateen by force and see whether the model ends too.
 """
 
@@ -12,6 +13,31 @@ from pathlib import Path
 
 LIMIT = 240
 SOURCES = {"course": "course.toml", "grades": "grades.xlsx", "model": "model.gguf"}
+WORD = {"specification": "specification.docx", "papers": "questions.docx", "model": "model.gguf"}
+# What an instructor would type. The links are only spread over the outcomes: this tests the window, not the model.
+TYPED = {
+    "program": "Example Program", "department": "Example Department", "college": "Example College",
+    "institution": "Example University", "academic_year": "2026-2027", "semester": "First", "instructor": "Example",
+    "coordinator": "Example", "section": "01", "mastery_threshold": "80%", "source": "Self-test",
+}  # fmt: skip
+CHECK = """(async () => {
+  try {
+    const input = async (key, value) => {
+      const e = document.querySelector(`[data-key="${key}"]`); e.value = value; e.onchange(); await chain };
+    const tab = name => document.querySelector(`[data-key=tab${name}]`).click();
+    tab('course'); for (const [f, v] of Object.entries(TYPED)) await input('course,0,' + f, v);
+    tab('clos'); for (const c of D.clos) await input(`clos,${c.row},target`, '75%');
+    tab('assessments'); document.getElementById('compared').click(); await chain;
+    tab('questions');
+    for (const [i, q] of [...D.questions].entries())
+      await edit('change', 'questions', q.row, 'outcome', D.clos[i % D.clos.length].code);
+    for (let i = 0; i < 50; i++) {
+      const b = document.querySelector('.head .act'); if (!b) break; b.click(); await chain }
+    window.leftOver = Object.values(left()).flat();
+    document.getElementById('approve').click(); await chain;
+    document.body.dataset.checked = stage;
+  } catch (e) { document.body.dataset.checked = 'failed: ' + e }
+})(); 0"""
 
 
 def _until(test, what: str):
@@ -39,14 +65,30 @@ def run(app, window) -> None:
         return local and local.process and local.process.pid
 
     try:
-        app._ask = lambda kind: str(folder / SOURCES[kind])
+        word = (folder / "specification.docx").is_file() and "--hold" not in sys.argv
+        sources = {**WORD, "grades": SOURCES["grades"]} if word else SOURCES
+        app._ask = lambda kind: [str(folder / sources[kind])] if kind == "papers" else str(folder / sources[kind])
         _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
         result["browser"] = page("navigator.userAgent")
         result["start_closed_at_first"] = page("document.getElementById('start').disabled")
-        for kind in SOURCES:
-            page(f"document.querySelector('[data-pick={kind}]').click()")
-            name = SOURCES[kind]
-            _until(lambda n=name, k=kind: page(f"document.getElementById('f-{k}').textContent") == n, f"{kind} not shown")
+
+        def pick(kinds) -> None:
+            for kind in kinds:
+                page(f"document.querySelector('[data-pick={kind}]').click()")
+                _until(lambda k=kind: page(f"document.getElementById('f-{k}').textContent") == sources[k], f"{kind} not shown")
+
+        if word:
+            pick(WORD)
+            page("document.getElementById('read').click()")
+            _until(lambda: page("document.body.dataset.stage") == "check", "the files were not read")
+            result["read"] = {k: len(v) for k, v in app.review().items() if isinstance(v, list)}
+            page(CHECK.replace("TYPED", json.dumps(TYPED)))
+            checked = _until(lambda: page("document.body.dataset.checked"), "the check did not end")
+            if checked != "work":
+                raise RuntimeError(f"not approved: {checked} {page('window.leftOver')} {app.status()['problems']}")
+            pick(["grades"])
+        else:
+            pick(SOURCES)
         started = time.monotonic()
         page("document.getElementById('start').click()")
         result["model_pid"] = _until(model_pid, "the model did not start")

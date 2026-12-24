@@ -50,7 +50,7 @@ jobs:
           --exclude-module mateen.photos --exclude-module cv2 --exclude-module numpy
           --add-data "engine;engine" packaging/start.py
       - name: Run the packed program
-        run: packaging/windows-test.ps1 -App dist\Mateen\Mateen.exe -Model tiny.gguf -Example ..\examples\data-structures -Results results
+        run: packaging/windows-test.ps1 -App dist\Mateen\Mateen.exe -Model tiny.gguf -Example ..\examples\golden-course -Results results
       - name: Size
         if: always()
         run: "'{0:N0} MB' -f ((Get-ChildItem dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)"

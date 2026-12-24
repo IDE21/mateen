@@ -86,15 +86,27 @@ def _sheet(wb: Workbook, name: str, rows: list[tuple], texts: tuple[str, ...] = 
         ws.column_dimensions[put(ws, 1, col, head, head=True).column_letter].width = width
     for n, row in enumerate(rows, 2):
         for col, value in enumerate(row, 1):
-            formula = isinstance(value, str) and value.startswith("\0")
-            cell = put(ws, n, col, value[1:] if formula else (value or None if isinstance(value, str) else value), formula=formula)
+            cell = put(ws, n, col, value or None if isinstance(value, str) else value)
             cell.alignment = Alignment(wrap_text=True, vertical="top")
+        for col, formula in formulas(name, n).items():
+            put(ws, n, col, formula, formula=True)
     for letter in texts:  # stops Excel from turning the code 1.10 into the number 1.1
         for n in range(2, LAST + 1):
             ws[f"{letter}{n}"].number_format = "@"
     ws.freeze_panes = "B2"
     fit_page(ws)
     return ws
+
+
+def formulas(sheet: str, n: int) -> dict[int, str]:
+    """The calculated cells of row n, by column."""
+    if sheet == "Assessments":
+        return {3: f"=COUNTIF(Questions!$B$2:$B${LAST},A{n})",
+                4: f"=SUMIF(Questions!$B$2:$B${LAST},A{n},Questions!$C$2:$C${LAST})"}  # fmt: skip
+    if sheet == "Questions":
+        found = f"INDEX(Outcomes!$C$2:$C${LAST},MATCH(E{n},Outcomes!$A$2:$A${LAST},0))"
+        return {6: f'=IF(E{n}="","",IFERROR({found},"Not in the Outcomes sheet"))'}
+    return {}
 
 
 def _choices(ws, column: str, formula: str, message: str) -> None:
@@ -133,24 +145,17 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     _choices(ws, "B", f'"{",".join(DOMAINS)}"', f"Use one of: {', '.join(DOMAINS)}.")
     _red(ws, f"A2:E{LAST}", 'AND($C2<>"",A2="")')
 
-    ws = _sheet(
-        wb, "Assessments",
-        [(a.name, a.weight, f"\0=COUNTIF(Questions!$B$2:$B${LAST},A{n})",
-          f"\0=SUMIF(Questions!$B$2:$B${LAST},A{n},Questions!$C$2:$C${LAST})", a.source)
-         for n, a in enumerate(spec.assessments, 2)],
-    )  # fmt: skip
+    ws = _sheet(wb, "Assessments", [(a.name, a.weight, None, None, a.source) for a in spec.assessments])
     _red(ws, f"B2:B{LAST}", 'AND($A2<>"",B2="")')
 
-    lookup = f"INDEX(Outcomes!$C$2:$C${LAST},MATCH(E{{0}},Outcomes!$A$2:$A${LAST},0))"
     ws = _sheet(
         wb, "Questions",
-        [(name, q.assessment, q.marks, q.text, q.outcome,
-          "\0" + f'=IF(E{n}="","",IFERROR({lookup.format(n)},"Not in the Outcomes sheet"))', q.note, None, q.source)
-         for n, (name, q) in enumerate(zip(_item_names(items), items, strict=True), 2)],
+        [(name, q.assessment, q.marks, q.text, q.outcome, None, q.note, None, q.source)
+         for name, q in zip(_item_names(items), items, strict=True)],
         ("E",),
     )  # fmt: skip
-    _choices(ws, "B", f"Assessments!$A$2:$A${max(2, len(spec.assessments) + 1)}", "Use a name from the Assessments sheet.")
-    _choices(ws, "E", f"Outcomes!$A$2:$A${max(2, len(spec.clos) + 1)}", "Use a code from the Outcomes sheet.")
+    _choices(ws, "B", f"Assessments!$A$2:$A${LAST}", "Use a name from the Assessments sheet.")
+    _choices(ws, "E", f"Outcomes!$A$2:$A${LAST}", "Use a code from the Outcomes sheet.")
     _choices(ws, "H", '"yes"', "Type yes after you checked this question.")
     for column in "BCEH":
         _red(ws, f"{column}2:{column}{LAST}", f'AND($A2<>"",{column}2="")')
@@ -171,8 +176,7 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     return items
 
 
-def read_check(path: Path) -> dict:
-    """The checked workbook as the same tables a course.toml has. Every problem names its cell."""
+def open_check(path: Path) -> Workbook:
     path = Path(path)
     try:
         wb = load_workbook(path)
@@ -181,6 +185,13 @@ def read_check(path: Path) -> dict:
     for name, columns in COLUMNS.items():
         if name not in wb.sheetnames or [c.value for c in wb[name][1][: len(columns)]] != [h for h, _ in columns]:
             raise InputError([f"{path.name}: this is not a course file made by mateen read (sheet {name})."])
+    return wb
+
+
+def read_check(path: Path) -> dict:
+    """The checked workbook as the same tables a course.toml has. Every problem names its cell."""
+    path = Path(path)
+    wb = open_check(path)
     problems: list[str] = []
 
     def problem(cell, message: str) -> None:
