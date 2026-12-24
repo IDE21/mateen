@@ -96,12 +96,31 @@ passes. The owner's grade sheet has no marks per question today, so one of the t
 In both ways, a whole assessment can be one item when it measures one outcome. Mateen never estimates marks.
 
 The first model accepts images with an extra vision file (`mmproj`, 676 MB in BF16, from the same Hugging Face
-repository, Apache-2.0). Reading handwritten marks with it has not been tried.
+repository, Apache-2.0). First results are below.
 
 *Trial before building this:* photos of papers with invented names and handwritten marks, in Western and Arabic-Indic
 digits, with halves, corrections and poor light. Record marks read correctly, wrong marks that pass every check, and
 the time per paper with confirmation against typing the same marks. If typing is faster or wrong marks get through,
 photos wait and version one ships with Excel.
+
+*First results, 2026-12-24.* 120 invented mark boxes (four questions and a total) built from real handwritten digits:
+MADBase for Arabic-Indic (700 writers) and MNIST for Western. A third were clean, a third made to look like tilted,
+badly lit photos, a third had one mark crossed out and rewritten. No real exam papers were used.
+
+| Reader | Digits | Marks read correctly | Wrong papers that passed the sum check |
+|---|---|---|---|
+| Qwen3.5-4B, whole box | Western | 294 of 300 | 0 of 60 |
+| Qwen3.5-4B, whole box | Arabic-Indic | 47 of 300 | 23 of 60 |
+| Small digit reader, clean boxes only | Arabic-Indic | 94 of 100, the other 6 left empty | 0 of 20 |
+
+- The model does not know Arabic-Indic digits: it read 5 or 6 of 10 single *printed* ones. It must not read them.
+- In those 23 papers the marks agreed with a wrong total read from the same photo. The check must therefore use the
+  total from the grade sheet, not only the total on the paper. All 23 differed from the true total.
+- One box took about 1.1 seconds on an M5 Pro. Asking cell by cell was slower and no better for Western digits.
+- The small reader is a trial: trained on MADBase in seconds, with digit splitting tuned to these boxes.
+
+Still to try: real phone photos, one writer per paper, papers with no box, the small reader on photos and crossed-out
+marks, and the time against typing.
 
 ## Student data and exams
 
