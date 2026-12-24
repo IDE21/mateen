@@ -29,7 +29,17 @@ uv run --project core mateen build examples/data-structures/course.toml examples
 
 إذا ظهرت أرقام المصفوفة فاضية في المعاينة، افتح الملف في Excel واضغط Enable Editing (تفعيل التحرير) عشان يحسب المعادلات.
 
-لمقررك: انسخ مجلد المثال، وعدّل `course.toml` حسب التوصيف المعتمد، واكتب المستهدف (`target`) اللي يحدده منسق المقرر. ثم عبّ ورقة `Grades`:
+لمقررك: انسخ `course.toml` من مجلد المثال وعدّله حسب التوصيف المعتمد، واكتب المستهدف (`target`) اللي يحدده منسق المقرر. ثم جهّز ملف درجات فاضي بعناوينه الصحيحة:
+
+</div>
+
+```bash
+uv run --project core mateen template course.toml --out grades.xlsx
+```
+
+<div dir="rtl">
+
+الأمر ما يكتب فوق ملف موجود. عبّ ورقة `Grades`، وورقة `Guide` فيها شرح البنود:
 
 | القيمة | معناها |
 |---|---|
@@ -67,7 +77,7 @@ An open-source tool that runs on your computer and helps university faculty with
 
 ## Run it
 
-With [uv](https://docs.astral.sh/uv/) installed, run the command shown above from the repository folder. For your own course, copy the example folder, edit `course.toml` to match your approved specification, and fill in the `Grades` sheet. A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
+With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, copy the example `course.toml` and edit it to match your approved specification. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet. A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
 
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 
