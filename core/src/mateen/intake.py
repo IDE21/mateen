@@ -52,6 +52,9 @@ MARKS = re.compile(rf"(?<![\d./])(\d+(?:\.\d+)?)\s*{_UNIT}|(?<!\w)(?:marks?|poin
                    re.IGNORECASE | re.MULTILINE)  # fmt: skip
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
 QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECASE)
+FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
+BARE = re.compile(r"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*$", re.MULTILINE)  # "(6)" at the end of a line
+PART = re.compile(r"\s*[(\[]?\s*(?:[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
 GENERIC = {"exam", "exams", "examination", "test", "tests", "group", "written", "the", "اختبار", "امتحان", "اختبارات"}
@@ -408,18 +411,40 @@ def _question(label: str, assessment: str, lines: list[str], source: str, known:
     return Question(label, assessment, value, text, source, tuple(named), outcome, " ".join(notes))
 
 
+def _marks(lines: list[str], bare: bool) -> list[str]:
+    text = "\n".join(lines).translate(DIGITS)
+    return [a or b for a, b in MARKS.findall(text)] or (BARE.findall(text) if bare else [])
+
+
+def _parts(q: dict, bare: bool) -> list[dict]:
+    """A question whose parts (a), (b) each have marks becomes one question for each part, with the shared text before it."""
+    lines = q["lines"]
+    starts = [n for n, line in enumerate(lines) if n and PART.match(line)]
+    shared = lines[: starts[0]] if starts else lines
+    parts = [lines[a:b] for a, b in zip(starts, [*starts[1:], len(lines)])]
+    marks = [_marks([x for x in part if not TOTAL_ROW.match(x)], bare) for part in parts]
+    whole = _marks(shared, bare)
+    if len(parts) < 2 or any(len(m) != 1 for m in marks) or (whole and [_plain(x) for x in whole] != [sum(_plain(m[0]) for m in marks)]):
+        only = _marks(lines[:1], True) or _marks(lines, True)
+        return [{**q, "marks": only[0]} if bare and not _marks(lines, False) and len(only) == 1 else q]
+    return [{**q, "label": f"{q['label']}{'abcdefgh'[n]}", "lines": [*shared, *part], "marks": m[0], "note": q["note"] if not n else ""}
+            for n, (part, m) in enumerate(zip(parts, marks, strict=True))]  # fmt: skip
+
+
 def _unread(block) -> str:
     names = {_name(e) for e in block.iter()}
     kinds = [w for w, tags in (("an equation", {"oMath"}), ("a picture", {"drawing", "pict", "object"})) if names & tags]
     return " and ".join(kinds)
 
 
-def _question_table(rows: list[list[str]]) -> tuple[int, int, int | None, int | None] | None:
-    """Columns of question, marks, label and outcome when the table is a list of questions."""
+def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | None, int | None] | None:
+    """Columns of question, marks, label and outcome when the table is a list of questions, or a marking form."""
     head = rows[0] if rows else []
     marks = [i for i, h in enumerate(head) if MARK_HEAD.search(h)]
     clos = [i for i, h in enumerate(head) if re.search(r"\bCLOs?\b", h, re.IGNORECASE) or OUTCOME_HEAD.search(h)]
     texts = [i for i, h in enumerate(head) if QUESTION_HEAD.search(h) and i not in marks and i not in clos]
+    if form and not texts:
+        texts = [i for i, h in enumerate(head) if FORM_HEAD.search(h) and i not in marks and i not in clos]
     if not marks or not texts:
         return None
     # "Question No. | Question | Marks": the last heading that says question holds the text
@@ -442,7 +467,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
     else:
         starts = [bool(main_list) and x == main_list for x in lists]
 
-    out: list[Question] = []
+    out: list[Question | dict] = []
     current: dict | None = None
     from_name = section = _assessment_in(path.stem, assessments, file_name=True)
     paragraphs = tables = automatic = last = 0
@@ -451,7 +476,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
         nonlocal current
         if current:
             current["unread"] = " and ".join(sorted(current["unread"]))
-            out.append(_question(known=codes, **current))
+            out.append(current)
         current = None
 
     for (kind, block), start in zip(blocks, starts, strict=True):
@@ -482,7 +507,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             continue
         tables += 1
         rows = _rows(block)
-        columns = _question_table(rows)
+        columns = _question_table(rows, form=current is None)
         if columns is None:
             if current:
                 current["lines"] += [" | ".join(row) for row in rows]
@@ -505,4 +530,6 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
     close()
     if not out:
         raise InputError([f"{path.name}: no questions were found. Start each one with a number, such as Q1 or السؤال الأول."])
-    return out
+    unmarked = [q["lines"] for q in out if isinstance(q, dict) and not _marks(q["lines"], False)]
+    bare = all(_marks(lines, True) for lines in unmarked)  # one without a number, and "(2)" may be an equation
+    return [x for q in out for x in ([_question(known=codes, **p) for p in _parts(q, bare)] if isinstance(q, dict) else [q])]

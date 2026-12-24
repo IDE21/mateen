@@ -226,6 +226,12 @@ were read without a change to the code: all 26 outcomes and 20 assessments, chec
 
 Not shown by it: other universities, Arabic specifications, real question papers, real marks, or time saved.
 
+*Three synthetic courses from three colleges, 2026-12-24* (`examples/synthetic-courses`, one in Arabic, papers written the way instructors write).
+At first Mateen read 23 of 40 questions right: marking forms stopped the whole reading, "(6)" was not seen as a mark, and parts with their
+own marks stayed one question. Fixed, now 41 of 41. The model linked 31 right, left 9 empty and none wrong. All 81 report figures were right once
+the outcomes were corrected. The same author wrote the papers, the answers and the fixes, so the second number says nothing about new papers.
+Seen in the suggestions: English text for the Arabic course, one plan although several outcomes missed their target, and no suggestion for one missed outcome.
+
 Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
 model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in
 the original files, undo, and marks from photos.

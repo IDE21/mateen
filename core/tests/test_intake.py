@@ -171,7 +171,7 @@ def test_steps_inside_a_question_are_not_questions(paper):
 
 
 def test_unclear_marks_are_left_empty(paper):
-    one, two, three = paper("Q1 Define a key", "Q2 Parts", "a) keys (5 marks)", "b) SQL (5 marks)", "Q3 (10 marks)", "a) keys (4 marks)")
+    one, two, three = paper("Q1 Define a key", "Q2 Keys (5 marks) and SQL (5 marks)", "Q3 (10 marks)", "a) keys (4 marks)")
     assert (one.marks, one.note) == (None, "No marks found.")
     assert two.marks is None and "5, 5" in two.note
     assert three.marks == 10
@@ -346,3 +346,56 @@ def test_methods_are_read_from_the_specification(tmp_path):
                 ["1.1", "Define a key.", "K1", "Lecture", "Midterm Exam\nFinal Exam"]])  # fmt: skip
     doc.save(tmp_path / "s.docx")
     assert read_specification(tmp_path / "s.docx").clos[0].methods == "Midterm Exam\nFinal Exam"
+
+
+def seen(questions):
+    return [(q.label, q.marks) for q in questions]
+
+
+@pytest.mark.parametrize("head, rows", [
+    (["Task", "Description", "Marks"], [["1", "Set up the switch", "8"], ["2", "Find the fault", "4"], ["", "Total", "12"]]),
+    (["Criterion", "Marks"], [["Set up the switch", "8"], ["Find the fault", "4"], ["Total", "12"]]),
+    (["البند", "الوصف", "الدرجة"], [["1", "إعداد الجهاز", "8"], ["2", "تحديد العطل", "4"], ["", "المجموع", "12"]]),
+])  # fmt: skip
+def test_a_marking_form_is_a_list_of_questions(paper, head, rows):
+    got = paper("Clinical form", [head, *rows])
+    assert seen(got) == [("Q1", 8), ("Q2", 4)]
+    assert got[0].text == rows[0][-2]
+
+
+def test_a_marking_table_inside_a_question_stays_in_it(paper):
+    got = paper("Q1) Write a report. (12 marks)", [["Criterion", "Marks"], ["Style", "8"], ["Sources", "4"]])
+    assert seen(got) == [("Q1", 12)]
+
+
+def test_a_number_in_brackets_is_the_mark_when_every_question_ends_so(paper):
+    got = paper("Midterm (25 marks)", "1) Define a key. (6)", "2) Explain a join. [4.5]", "3) A clinic opens at 8.", "a. Draw it. (6)", "b. Query it. (7)")
+    assert seen(got) == [("Q1", 6), ("Q2", 4.5), ("Q3a", 6), ("Q3b", 7)]
+    assert not any(q.note for q in got)
+
+
+def test_a_number_in_brackets_is_not_a_mark_when_some_question_has_none(paper):
+    got = paper("1) Use equation (2)", "2) Explain a join.")
+    assert [q.marks for q in got] == [None, None]
+
+
+def test_parts_with_their_own_marks_are_questions(paper):
+    got = paper("Question 3 (10 marks)", "A company has four offices.", "(a) Plan it. (7 marks)", "Show the masks.", "(b) Set it up. (3 marks)", "Q4. Next. (2 marks)")
+    assert seen(got) == [("Q3a", 7), ("Q3b", 3), ("Q4", 2)]
+    assert got[0].text == "Question 3 (10 marks)\nA company has four offices.\n(a) Plan it. (7 marks)\nShow the masks."
+    assert got[1].text == "Question 3 (10 marks)\nA company has four offices.\n(b) Set it up. (3 marks)"
+    assert seen(paper("السؤال الأول: اقرأ الحالة. (١٢ درجة)", "أ) حدد قوة. (٦ درجات)", "ب) حدد فرصة. (٦ درجات)")) == [("Q1a", 6), ("Q1b", 6)]
+
+
+def test_parts_without_a_total_are_split_too(paper):
+    assert seen(paper("Q2 Parts", "a) keys (5 marks)", "b) SQL (3 marks)")) == [("Q2a", 5), ("Q2b", 3)]
+
+
+def test_parts_that_do_not_add_up_are_not_split(paper):
+    got = paper("Q1) Answer one part. (6 marks)", "a) Plan it. (6 marks)", "b) Set it up. (6 marks)")
+    assert seen(got) == [("Q1", 6)]
+
+
+def test_choices_are_not_parts(paper):
+    got = paper("Q1) Choose. (2 marks)", "a) One", "b) Two", "Q2) Choose. (2 marks)", "a) 5 marks", "b) Two")
+    assert [q.label for q in got] == ["Q1", "Q2"]
