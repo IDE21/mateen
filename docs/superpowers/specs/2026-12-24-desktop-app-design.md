@@ -64,10 +64,22 @@ The calculation, matrix and report are reused. These parts of the engine must ch
 A question that measures two outcomes is split into parts, each with its own marks and one outcome. If only
 the total is known, Mateen says so and asks; it does not divide the marks itself.
 
-## Marks from photos of exam papers
+## Entering marks: Excel or photos
 
-The owner's grade sheet does not hold marks per question (answered 2026-12-24). The owner will photograph each
-student's marked papers, and Mateen reads the marks from the photos. This is now the main way marks come in.
+Decided by the owner, 2026-12-24: the instructor chooses how to give the marks of each question.
+
+- **Excel.** Mateen makes a sheet with the students' codes and a column per question with its maximum; the instructor
+  fills it and uploads it. A sheet of the instructor's own that already has marks per question also works.
+- **Photos.** The instructor photographs the marked papers and Mateen reads the marks (below).
+
+The choice is made for each assessment, so the midterm can come from photos and the quizzes from Excel. Both
+end in the same table, with the same checks and the same confirmation, and the audit records which way each mark came.
+Moving from photos to Excel part way keeps the marks already confirmed.
+
+Excel comes first in the build because it already works from the command line. Photos are offered once their trial
+passes. The owner's grade sheet has no marks per question today, so one of the two is always needed for it.
+
+### Marks from photos
 
 1. **One page per student where possible.** Mateen offers a cover box to print on future exams: paper code, one cell
    per question, total. For exams already marked, the instructor shows once where the marks are.
@@ -81,8 +93,7 @@ student's marked papers, and Mateen reads the marks from the photos. This is now
 5. Missing papers, repeated papers and blurred photos are listed by code.
 6. Photos are not kept by Mateen after the marks are confirmed. The instructor's own photos are not touched.
 
-Typing the marks into the entry sheet (`mateen template`) stays available. A whole assessment can also be one item when
-it measures one outcome. Mateen never estimates marks.
+In both ways, a whole assessment can be one item when it measures one outcome. Mateen never estimates marks.
 
 The first model accepts images with an extra vision file (`mmproj`, 676 MB in BF16, from the same Hugging Face
 repository, Apache-2.0). Reading handwritten marks with it has not been tried.
@@ -90,7 +101,7 @@ repository, Apache-2.0). Reading handwritten marks with it has not been tried.
 *Trial before building this:* photos of papers with invented names and handwritten marks, in Western and Arabic-Indic
 digits, with halves, corrections and poor light. Record marks read correctly, wrong marks that pass every check, and
 the time per paper with confirmation against typing the same marks. If typing is faster or wrong marks get through,
-photos do not go in version one.
+photos wait and version one ships with Excel.
 
 ## Student data and exams
 
@@ -177,8 +188,8 @@ then training on requests that are synthetic or used with permission.
 
 ## Scope of version one
 
-DOCX and XLSX, photos of marked papers if the trial passes, one course, one section. The app works without the model: the instructor then picks each
-question's outcome from a list. Left out: evidence index, survey results, last term's report, several
+DOCX and XLSX, marks from Excel, marks from photos if the trial passes, one course, one section. The app works
+without the model: the instructor then picks each question's outcome from a list and gives the marks in Excel. Left out: evidence index, survey results, last term's report, several
 sections, PDF, free chat, Arabic report.
 
 Official TP-154 form: its current version and terms of use are checked now. If allowed, the instructor
