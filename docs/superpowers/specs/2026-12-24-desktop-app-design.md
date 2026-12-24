@@ -1,0 +1,218 @@
+# Mateen desktop app: design
+
+Version 2, 2026-12-24, revised after an advisory council review. Waiting for the owner's approval.
+The interface (`docs/design/mateen-app-mockup.html`) is approved in shape; the changes the council asks
+for are listed under "Changes to the approved interface" and are not drawn yet.
+
+## Why
+
+Mateen works today, but only from a terminal and with a hand-written `course.toml`. The goal set by the
+owner: Mateen does about 90% of an instructor's course-quality work, and the instructor only checks and
+approves. The 90% is a goal, not a measurement. The test for it, from the founding plan: a whole course file
+in at most half the time it takes by hand, measured with instructors, review time included.
+
+## Who and what
+
+One instructor, one course, one section, on their own Mac or Windows computer, offline. They upload the
+files they already have; Mateen returns a draft course report (Word), a CLO matrix (Excel) and a list of
+errors to correct.
+
+## The four stages
+
+1. **Files.** Mateen says what it needs and why: course specification, grade sheet, assessment questions.
+   Optional: last term's report, survey results.
+2. **Check.** Mateen shows what it read with its source (file, page or cell), then lists errors that block
+   the work, missing information, and conflicts between files. Work starts only after the instructor confirms
+   grades, weights and the question-to-outcome mapping.
+3. **Work.** Calculation, matrix, comments and improvement plan, then a check that every figure in the
+   report equals its source. The instructor can leave and come back.
+4. **Approve.** Draft files, errors to correct in the instructor's own documents, texts to review. The
+   approve button opens after the instructor ticks "I reviewed the figures and texts myself".
+
+## Rules set by the owner
+
+- Mateen knows what it needs. Each output has a fixed list of required fields in code; anything missing is
+  asked for with its effect. This is not left to the model's memory.
+- At the start and end of every job Mateen reminds the instructor that it is an assistant, that its output is
+  not 100% correct, and that they must check it. Fixed text, not written by the model.
+- Mateen reports errors with place, reason and correction: before the work for errors that break the
+  calculation, after it for errors in the instructor's documents.
+- Named Mateen. Refuses work outside course quality.
+- Everything runs on the instructor's computer.
+
+## Who does what
+
+| Work | Code | Model |
+|---|---|---|
+| Read cells, tables and text from files | yes | |
+| Find outcomes, weights and targets in the text | checks | proposes |
+| Map questions to outcomes | checks codes, marks and totals | proposes |
+| Required information, arithmetic errors, conflicts | yes | |
+| Results, figures, sentences about results | yes | |
+| Next steps, recommendations, plan | filters | proposes |
+| Student names and numbers | replaced with codes on reading | never sees them |
+
+The calculation, matrix and report are reused. These parts of the engine must change:
+
+- `load_course` reads only TOML: a `Course` must also be built from confirmed data.
+- `load_grades` needs exact headings and refuses formulas: intake reads the instructor's own layout.
+- `LocalModel.ask` is tied to report drafts: it needs a general form (instructions, text, schema, length).
+- Accepted wording is read only from `drafts.xlsx`: acceptance must also come from the app, still per text.
+- Every value carries its place in the instructor's own file, so the audit never cites a copy made by Mateen.
+- The model file's SHA-256 goes in the audit, not only its name.
+
+A question that measures two outcomes is split into parts, each with its own marks and one outcome. If only
+the total is known, Mateen says so and asks; it does not divide the marks itself.
+
+## Entering marks: Excel or photos
+
+Decided by the owner, 2026-12-24: the instructor chooses how to give the marks of each question.
+
+- **Excel.** Mateen makes a sheet with the students' codes and a column per question with its maximum; the instructor
+  fills it and uploads it. A sheet of the instructor's own that already has marks per question also works.
+- **Photos.** The instructor photographs the marked papers and Mateen reads the marks (below).
+
+The choice is made for each assessment, so the midterm can come from photos and the quizzes from Excel. Both
+end in the same table, with the same checks and the same confirmation, and the audit records which way each mark came.
+Moving from photos to Excel part way keeps the marks already confirmed.
+
+Excel comes first in the build because it already works from the command line. Photos are offered once their trial
+passes. The owner's grade sheet has no marks per question today, so one of the two is always needed for it.
+
+### Marks from photos
+
+1. **One page per student where possible.** Mateen offers a cover box to print on future exams: paper code, one cell
+   per question, total. For exams already marked, the instructor shows once where the marks are.
+2. **Only the marks are read.** The photo is cropped on the computer to the marks area, so the model does not see the
+   name. The paper is tied to a student by its code, or by the instructor choosing from the list.
+3. **The model reads, code checks.** Each mark must be within the question's maximum, the marks must add up to
+   the total on the paper, and that total must match the grade sheet. This catches many misreadings, not all: two
+   errors can cancel out.
+4. **The instructor confirms** in a table with the cropped picture beside each number. What fails a check comes first
+   and blocks the work. An unreadable mark stays empty and is asked for, never guessed.
+5. Missing papers, repeated papers and blurred photos are listed by code.
+6. Photos are not kept by Mateen after the marks are confirmed. The instructor's own photos are not touched.
+
+In both ways, a whole assessment can be one item when it measures one outcome. Mateen never estimates marks.
+
+The first model accepts images with an extra vision file (`mmproj`, 676 MB in BF16, from the same Hugging Face
+repository, Apache-2.0). Reading handwritten marks with it has not been tried.
+
+*Trial before building this:* photos of papers with invented names and handwritten marks, in Western and Arabic-Indic
+digits, with halves, corrections and poor light. Record marks read correctly, wrong marks that pass every check, and
+the time per paper with confirmation against typing the same marks. If typing is faster or wrong marks get through,
+photos wait and version one ships with Excel.
+
+## Student data and exams
+
+- Names and numbers are replaced with codes on reading. The original grade sheet is not copied or stored.
+  Mateen keeps codes, scores, cell places and the file's SHA-256. If the file is needed again and has
+  changed, Mateen asks to read it again.
+- Photos of papers may show names, numbers and answers: they are treated like the original grade sheet.
+- Only exams already held, in version one.
+- Project folders are readable by the owner only. Deleting a project deletes everything made from it.
+- No encryption of its own in version one, a departure from section 11 of the founding plan: the computer's disk
+  encryption is relied on, and Mateen warns when it is off or cannot be checked. If originals are ever stored,
+  own encryption comes back.
+- Text from files is shown as text, never as HTML. The window may call a short fixed list of functions.
+- Files used to build and measure Mateen are de-identified by their owner before anyone else sees them, with
+  written permission. Whether de-identifying alone is enough under PDPL and university rules needs checking.
+
+## Evidence so far
+
+A first trial with Qwen3.5-4B (3 GB) on a Mac with an M5 Pro, 2026-12-24, with questions written for the trial:
+
+- This was a smoke test, one run, one course, no second person labelling. It shows the model can follow the
+  format, not that it reads real documents.
+- 20 of 20 clear questions mapped correctly, in English and Arabic, including two that belong to no outcome.
+  About 0.4 s each. These were easier than real exam questions.
+- Of two ambiguous questions, one was mapped wrongly (heap insertion complexity given to "implement").
+- The model's own "sure" field was useless: it said unsure for nearly everything. So Mateen must not show
+  the model's confidence; the instructor confirms every mapping.
+- One short, clean specification was read with no mistakes, and the missing target was noticed.
+
+Not measured: real specifications, real exam files, tables in Word, PDF, Windows, 16 GB without a graphics card.
+
+## Building it: options
+
+1. **pywebview (proposed).** Python window around the system's web view. One language, reuses the engine
+   directly, the mockup becomes the interface. Needs WebView2 on Windows. Built separately on each system
+   (py2app on Mac, PyInstaller on Windows).
+2. **Tauri with a Python sidecar.** Built-in updater, small shell. Adds Rust and a second build: the Python
+   program must still be frozen for each system.
+3. **Electron with a Python sidecar.** Same look on every computer. Adds Node and a large download, and Python
+   must still be frozen.
+
+## Parts
+
+- `intake`: opens DOCX, XLSX and text PDF; returns text and tables with their place. Limits on size, no macros.
+- `needs`: required fields per output, and the check that finds missing, wrong and conflicting data.
+- `propose`: asks the model for outcomes, weights and mapping; returns proposals with their source.
+- `project`: one folder per course file: confirmed data, places, file hashes, outputs, history. No grade sheet
+  copies. Saved with a version number, written whole or not at all. A changed input cancels what came from it.
+- `jobs`: runs work in the background with progress, cancel and resume, and always stops the model.
+- `app`: the window, and the calls between the interface and the parts above.
+
+## Changes to the approved interface
+
+- **Check:** every question's full text under the full text of its proposed outcome, confirmed group by group,
+  with a quick way to move a wrong one. Nothing preselected in a conflict. A few questions are mapped by the
+  instructor before the proposal is shown, to catch careless confirming. Never the model's confidence.
+- **Start** stays closed while a blocking error or missing item is open, and says why.
+- **Approve** opens after each written text was opened and accepted or edited, plus the tick.
+- Corrections made inside Mateen are listed at the end, so the instructor also corrects the original file.
+- Suggestions are separate from errors.
+- New states: first run and model setup, unreadable or scanned file, wrong file, failure, cancel, resume.
+- Keyboard and screen-reader use, and English and Java text inside Arabic.
+- **Decided by the owner, 2026-12-24:** version one has a guided conversation (`docs/design/guided-chat.jpg`): a narrow
+  column with Mateen's messages and answer buttons, and most of the window for the table or report. Choosing a
+  row shows its actions: "where is this from?", "change the outcome", "measures two outcomes", "read wrongly".
+  No open text box.
+
+## Later: typed requests
+
+The owner's goal: Mateen understands a typed request correctly every time and does exactly what was asked.
+No model can promise that it always understands, so the two halves are handled differently:
+
+- **Doing it exactly** belongs to code. A request becomes one of the actions the buttons already use, with its
+  target. Mateen shows what will change, from what to what, and waits for yes. Code then makes that change and
+  nothing else, and it can be undone.
+- **Understanding it** is measured and improved. The model picks an action and target, or asks when the request is
+  unclear or fits no action. It never guesses.
+
+*Gate for adding the text box:* a test set of requests in Arabic (Saudi and formal) and English, written by several
+instructors and kept apart from anything used to improve the model, with unclear, multi-part and out-of-scope
+requests. No change is ever made without a yes. The share understood correctly is published as measured, and the
+owner sets the pass mark before the test. Improve in this order: clearer actions and instructions, a better model,
+then training on requests that are synthetic or used with permission.
+
+## Scope of version one
+
+DOCX and XLSX, marks from Excel, marks from photos if the trial passes, one course, one section. The app works
+without the model: the instructor then picks each question's outcome from a list and gives the marks in Excel. Left out: evidence index, survey results, last term's report, several
+sections, PDF, free chat, Arabic report.
+
+Official TP-154 form: its current version and terms of use are checked now. If allowed, the instructor
+supplies their own copy and Mateen fills it on their computer. No form goes in the repository. Otherwise the
+draft follows the form's order and says it is not official.
+
+## Order and gates
+
+1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and
+   writes one report. Show one report to a quality officer and ask whether they would accept it.
+2. **One real course,** with permission and de-identified: read it into confirmed data with a script. Record
+   fields read correctly, corrections and minutes.
+   *Gate:* no wrong weight or mark goes unflagged.
+3. **A bare window** for that course: import, confirm, produce the files.
+4. **Three courses,** at least two from other instructors, their mappings labelled first by a second person.
+   *Gate:* marks per question can be obtained for at least two, from a sheet or photos; total time under half the manual time; the wrong mappings left
+   after the instructor's review are counted. If the time gate fails, stop and reconsider the app.
+5. **The full four stages,** then installers for Mac and Windows.
+6. **Five courses from three or more instructors** before the public release.
+
+## Not decided
+
+- How the 3 GB model reaches the instructor, and pinning its SHA-256 either way.
+- Signing the app on Mac and Windows, its cost, and how updates arrive.
+- Which computers are the minimum.
+- Who answers users and follows changes to the forms.
