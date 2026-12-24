@@ -32,6 +32,7 @@ DOMAINS = {"1": "knowledge", "2": "skills", "3": "values"}
 DOMAIN_TITLE = re.compile(r"(knowledge|skills|values|المعرفة|المهارات|القيم)\b", re.IGNORECASE)
 OUTCOME_HEAD = re.compile(r"learning outcome|نواتج التعلم|مخرجات التعلم|ناتج التعلم", re.IGNORECASE)
 PLO_HEAD = re.compile(r"\bPLOs?\b|program|برنامج", re.IGNORECASE)
+METHOD_HEAD = re.compile(r"assessment\s+method|(?:طرق|أساليب|طرائق)\s+(?:التقييم|التقويم)", re.IGNORECASE)
 PERCENT_HEAD = re.compile(r"percent|%|weight|النسبة|الوزن", re.IGNORECASE)
 TIME_HEAD = re.compile(r"timing|week|توقيت|أسبوع", re.IGNORECASE)
 ACTIVITY_HEAD = re.compile(r"assessment|activit|task|أنشطة|التقييم|التقويم", re.IGNORECASE)
@@ -69,6 +70,7 @@ class FoundClo:
     text: str
     plo: str
     source: str
+    methods: str = ""  # the cell that says which assessments measure it, as written
 
 
 @dataclass(frozen=True)
@@ -230,6 +232,7 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
             break
     else:
         return []
+    how = next((i for i, h in enumerate(head) if METHOD_HEAD.search(h)), None)
     at, plo, out = texts[-1], plos[0], []  # the last one: "Outcome code" may stand before "Outcome"
     for r, row in enumerate(rows[n + 1 :], n + 2):
         if len(row) <= max(at, plo) or len(set(row)) == 1:
@@ -239,7 +242,8 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
         if not text or (codes and int(codes[0][2]) == 0) or (not row[plo].strip() and DOMAIN_TITLE.match(text) and not codes):
             continue
         code = f"{codes[0][1]}.{codes[0][2]}" if codes else ""
-        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), f"{source}, row {r}"))
+        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), f"{source}, row {r}",
+                            row[how].strip() if how is not None and how < len(row) else ""))  # fmt: skip
     return out
 
 
@@ -314,6 +318,33 @@ def _assessment_in(text: str, names: list[str], file_name: bool = False) -> str:
         hits = [n for n in names if (own := key_words(n)) and (file_name or _is_title(text, n))
                 and all(any(_same(o, w) for w in words) for o in [own[0], *(o for o in own if o.isdigit())])]  # fmt: skip
     return hits[0] if len(hits) == 1 else ""
+
+
+def measured_by(methods: str, names: list[str]) -> set[str] | None:
+    """The assessments that an outcome's "assessment methods" cell names. None when any part of it is unclear."""
+    own = {n: key_words(n) for n in names}
+    found: set[str] = set()
+    for part in re.split(r"[\n,،;؛]", re.sub(r"\([^)]*\)", " ", methods)):  # brackets only explain
+        words = [w for w in key_words(part) if w not in ("and", "or", "و")]
+        named, last = set(), None
+        for w in words:
+            if not any(_same(w, o) for o in sum(own.values(), [])):
+                return None
+            if w.isdigit():  # "Assignment 1 & 2": each number belongs to the word before it
+                numbered = {n for n, o in own.items() if last and _same(o[0], last) and w in o}
+                if not numbered:
+                    return None
+                named |= numbered
+                continue
+            last = w
+        for at, w in enumerate(words):
+            followed = at + 1 < len(words) and words[at + 1].isdigit()
+            if not w.isdigit() and not followed:
+                named |= {n for n, o in own.items() if o and _same(o[0], w) and not (named & {n})}
+        if words and not named or not words and part.strip():
+            return None
+        found |= named
+    return found or None
 
 
 def _is_title(text: str, name: str) -> bool:

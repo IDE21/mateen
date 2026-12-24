@@ -242,3 +242,31 @@ def test_a_model_that_stops_does_not_lose_the_reading(tmp_path, fake, capsys, mo
     assert cli.main([*args, "--model", str(model), "--engine", str(exe)]) == 0
     assert "stopped answering" in capsys.readouterr().err
     assert len(values(out, "Questions")) == 14
+
+
+def test_the_outcomes_sheet_says_what_the_specification_measures_them_by(tmp_path):
+    make(tmp_path / "c.xlsx")
+    ws = load_workbook(tmp_path / "c.xlsx")["Outcomes"]
+    assert ws["G1"].value == "Measured by"
+    assert ws["G2"].value == "Quizzes; Midterm exam; Final exam" and ws["G6"].value == "Final exam"
+
+
+def test_excel_colours_an_outcome_the_specification_measures_elsewhere(tmp_path, recalc):
+    """The rule of the colour, calculated as a cell: a colour itself cannot be read back."""
+    path = tmp_path / "c.xlsx"
+    make(path)
+    wb = load_workbook(path)
+    ws = wb["Questions"]
+    [rule] = [r.formula[0] for area in ws.conditional_formatting for r in area.rules if "$G$" in r.formula[0]]
+    ws["E4"], ws["E5"] = "2.3", None  # midterm questions; 2.3 is measured by the final exam only
+    for n in range(2, 6):
+        ws[f"L{n}"] = "=" + rule.replace("$B2", f"$B{n}").replace("$E2", f"$E{n}")
+    wb.save(path)
+    got = recalc(path)["Questions"]
+    assert [got[f"L{n}"].value for n in range(2, 6)] == [False, False, True, False]
+
+
+def test_a_file_from_before_that_column_still_opens(tmp_path):
+    make(tmp_path / "c.xlsx")
+    fill(tmp_path / "c.xlsx", edit=lambda wb: wb["Outcomes"].delete_cols(7))
+    assert len(load_course(tmp_path / "c.xlsx").clos) == 6

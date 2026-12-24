@@ -10,11 +10,12 @@ from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from .intake import LATIN, Question, Specification, key_words
+from .intake import LATIN, Question, Specification, key_words, measured_by
 from .matrix import fit_page, put
 from .model import DOMAINS, InputError
 
 LAST = 300  # rows covered by the lists and colours
+ORANGE = PatternFill("solid", bgColor="FCE4B6")
 RED = PatternFill("solid", bgColor="F8C9C4")
 IDENTITY = {
     "title": "Course title", "code": "Course code", "program": "Program", "department": "Department",
@@ -35,7 +36,8 @@ CHECKED = "checked"
 CHECKED_TEXT = 'Type "yes" after you compared the outcomes and weights with your specification'
 COLUMNS = {
     "Course": (("Field", 20), ("What it is", 60), ("Value", 45), ("Read from", 34)),
-    "Outcomes": (("Code", 8), ("Domain", 13), ("Outcome", 70), ("PLO", 9), ("Target", 9), ("Read from", 34)),
+    "Outcomes": (("Code", 8), ("Domain", 13), ("Outcome", 70), ("PLO", 9), ("Target", 9), ("Read from", 34),
+                 ("Measured by", 34)),
     "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34)),
     "Questions": (("Item", 18), ("Assessment", 18), ("Marks", 8), ("Question", 60), ("Outcome", 10), ("Outcome text", 40),
                   ("Look at this", 34), ("Checked", 10), ("Read from", 30)),
@@ -44,6 +46,7 @@ COLUMNS = {
 NOTES = (
     "Mateen is an assistant and makes mistakes. Compare every sheet with your own files before you type yes.",
     "Red cells are missing. Mateen leaves a cell empty when it is not sure; it does not guess.",
+    "Orange outcome: the specification measures that outcome by other assessments, not by this one. Check the choice, or the paper.",
     "Outcomes: type the target of each outcome, such as 75%. Your course coordinator sets it. The specification does not have it.",
     "Assessments: compare the number of questions and the total marks with your papers. The weights must add up to 100.",
     "Questions: read each question beside its outcome, correct the outcome if needed, then type yes.",
@@ -139,7 +142,10 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     for n in needed:
         _red(ws, f"C{n}", f'TRIM(C{n})=""')
 
-    ws = _sheet(wb, "Outcomes", [(c.code, c.domain, c.text, c.plo, None, c.source) for c in spec.clos], ("A",))
+    names = [a.name for a in spec.assessments]
+    measured = [measured_by(c.methods, names) or () for c in spec.clos]
+    ws = _sheet(wb, "Outcomes", [(c.code, c.domain, c.text, c.plo, None, c.source, "; ".join(n for n in names if n in by))
+                                 for c, by in zip(spec.clos, measured, strict=True)], ("A",))  # fmt: skip
     for n in range(2, LAST + 1):
         ws[f"E{n}"].number_format = "0%"
     _choices(ws, "B", f'"{",".join(DOMAINS)}"', f"Use one of: {', '.join(DOMAINS)}.")
@@ -159,6 +165,9 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     _choices(ws, "H", '"yes"', "Type yes after you checked this question.")
     for column in "BCEH":
         _red(ws, f"{column}2:{column}{LAST}", f'AND($A2<>"",{column}2="")')
+    by = f"INDEX(Outcomes!$G$2:$G${LAST},MATCH($E2,Outcomes!$A$2:$A${LAST},0))"
+    elsewhere = f'IFERROR(AND($B2<>"",{by}<>"",ISERROR(FIND("; "&$B2&"; ","; "&{by}&"; "))),FALSE)'
+    ws.conditional_formatting.add(f"E2:E{LAST}", FormulaRule(formula=[elsewhere], fill=ORANGE))
 
     ws = _sheet(wb, "Last offering", [])
     for n in range(2, 51):
@@ -183,7 +192,9 @@ def open_check(path: Path) -> Workbook:
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     for name, columns in COLUMNS.items():
-        if name not in wb.sheetnames or [c.value for c in wb[name][1][: len(columns)]] != [h for h, _ in columns]:
+        heads = [h for h, _ in columns]
+        found = [c.value for c in wb[name][1][: len(heads)]] if name in wb.sheetnames else []
+        if found != heads and not (name == "Outcomes" and [h for h in found if h] == heads[:-1]):  # made before "Measured by"
             raise InputError([f"{path.name}: this is not a course file made by mateen read (sheet {name})."])
     return wb
 

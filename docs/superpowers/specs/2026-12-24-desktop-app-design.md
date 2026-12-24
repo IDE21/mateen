@@ -219,7 +219,10 @@ were read without a change to the code: all 26 outcomes and 20 assessments, chec
 
 - A file called "Final Exam" or "Assignment 1" was not joined to "Final Theory Exam" or "Assignment I". Fixed; an unclear name still stays empty.
 - Real outcomes lie closer together than the synthetic ones. With 8 questions written for the trial on one of these courses, the model
-  filled 2 and left 6 with two candidates each. The specification also says which assessments measure each outcome, and Mateen does not use that yet.
+  filled 2 and left 6 with two candidates each. The specification also says which
+  assessments measure each outcome. Mateen now reads that column to warn, not to choose. On 32 questions written for the four courses
+  (outcomes labelled by the author of the questions, before the run) the model filled 20 right, 0 wrong. Offering it only the outcomes of that
+  assessment, or using the column to settle a tie, also gave 20 right, and 2 wrong, both on the 3 questions that go against the specification.
 
 Not shown by it: other universities, Arabic specifications, real question papers, real marks, or time saved.
 

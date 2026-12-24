@@ -22,13 +22,13 @@ from .matrix import put
 from .model import DOMAINS
 
 PARTS = {  # sheet, then the field in each column; None holds a formula
-    "clos": ("Outcomes", ("code", "domain", "text", "plo", "target", "source")),
+    "clos": ("Outcomes", ("code", "domain", "text", "plo", "target", "source", "measured")),
     "assessments": ("Assessments", ("name", "weight", None, None, "source")),
     "questions": ("Questions", ("item", "assessment", "marks", "text", "outcome", None, "note", "checked", "source")),
     "actions": ("Last offering", ("action", "achieved", "comment")),
 }
 SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections"}
-FIXED = {"source", "note", "checked"}  # not typed by the instructor
+FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
 SETTLED = {  # what a choice answers, so its note can go
     "outcome": r"Mateen's tries gave different outcomes: [\d., ]+\.|The model gave no answer\.|Choose the outcome\.",
@@ -95,8 +95,12 @@ def view(path: Path) -> dict:
             {"row": r[0].row, **{f: _shown(f, c) for f, c in zip(fields, r, strict=True) if f}}
             for r in _rows(wb[sheet], part)
         ]
-    for q in out["questions"]:
+    names = {a["name"] for a in out["assessments"]}
+    measured = {c["code"]: set(c["measured"].split("; ")) - {""} for c in out["clos"]}
+    for q in out["questions"]:  # odd: the specification measures its outcome by other assessments
         q["checked"] = q["checked"].lower() == "yes"
+        by = measured.get(q["outcome"], set())
+        q["odd"] = bool(q["assessment"] and by and by <= names and q["assessment"] not in by)
     return out
 
 
@@ -230,6 +234,10 @@ def change(path: Path, part: str, row: int, field: str, text: str) -> None:
                     _set(r[7], None)
         if part == "assessments" and field == "name":
             _follow(wb, "assessment", old, value)
+            for r in _rows(wb["Outcomes"], "clos"):
+                lines = _shown("measured", r[6]).split("; ")
+                if old and value and old in lines:
+                    _set(r[6], "; ".join(value if n == old else n for n in lines))
 
     _edit(path, work)
 

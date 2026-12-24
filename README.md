@@ -39,11 +39,11 @@ uv run --project core mateen read specification.docx midterm.docx final.docx --o
 
 <div dir="rtl">
 
-يقرأ متين المخرجات والأوزان والأسئلة ودرجاتها، ويكتب جنب كل قيمة مكانها في ملفك. إذا أضفت `--model model.gguf` يقترح النموذج المحلي مخرج كل سؤال: يسأله خمس مرات، وإذا اختلفت إجاباته يترك الخانة فاضية ويكتب لك الاحتمالات. بدون النموذج تختار المخرج من القائمة.
+يقرأ متين المخرجات والأوزان والأسئلة ودرجاتها، ويكتب جنب كل قيمة مكانها في ملفك. إذا أضفت `--model model.gguf` يقترح النموذج المحلي مخرج كل سؤال: يسأله خمس مرات، وإذا اختلفت إجاباته يترك الخانة فاضية ويكتب لك الاحتمالات. وإذا كان التوصيف يحدد التقييمات اللي تقيس كل مخرج، ينبّهك على السؤال اللي مخرجه ينقاس في تقييم ثاني. بدون النموذج تختار المخرج من القائمة.
 
 افتح `course.xlsx` وعبّ الخانات الحمراء (ومنها المستهدف، لأن التوصيف ما يذكره)، وقارن كل ورقة بملفاتك، ثم اكتب `yes` جنب كل سؤال. متين يرفض الملف قبل ما تأكد كل سؤال. وبعدها استخدم `course.xlsx` مكان `course.toml` في كل الأوامر.
 
-القراءة للنص فقط: السؤال اللي فيه صورة أو معادلة ينبّهك متين عليه. ولا يقرأ PDF ولا الصور الممسوحة. ما جُرّب إلا على ملفات مصطنعة.
+القراءة للنص فقط: السؤال اللي فيه صورة أو معادلة ينبّهك متين عليه. ولا يقرأ PDF ولا الصور الممسوحة. جُرّب على أربع توصيفات حقيقية من قسم واحد، أما أوراق الأسئلة فكلها مصطنعة.
 
 وتقدر بدل هذا تنسخ `course.toml` من مجلد المثال وتعدّله بيدك. بعدها جهّز ملف درجات فاضي بعناوينه الصحيحة:
 
@@ -201,7 +201,7 @@ With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command 
 uv run --project core mateen read specification.docx midterm.docx final.docx --out course.xlsx
 ```
 
-It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked five times; if the answers differ, the cell stays empty and shows the candidates. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation, and it does not read PDF. It has been tried on synthetic files only.
+It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked five times; if the answers differ, the cell stays empty and shows the candidates. If your specification says which assessments measure each outcome, Mateen marks a question whose outcome it measures elsewhere. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation, and it does not read PDF. It has been tried on four real specifications from one department; the question papers were all synthetic.
 
 You can also copy the example `course.toml` and edit it by hand. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
 

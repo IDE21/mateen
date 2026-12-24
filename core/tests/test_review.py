@@ -234,3 +234,28 @@ def test_an_edit_keeps_who_may_read_the_file(book):
     book.chmod(0o644)
     change(book, "course", 0, "title", "New title")
     assert book.stat().st_mode & 0o777 == 0o644
+
+
+def test_an_outcome_measured_elsewhere_is_marked_as_soon_as_it_is_chosen(book):
+    q = find(book, "questions", "item", "midterm_q1")
+    assert not q["odd"]
+    change(book, "questions", q["row"], "outcome", "2.3")  # the specification measures it by the final exam only
+    assert find(book, "questions", "item", "midterm_q1")["odd"]
+    assert [q["item"] for q in view(book)["questions"] if q["odd"]] == ["midterm_q1"]
+
+
+def test_a_renamed_assessment_keeps_its_place_in_the_measured_by_column(book):
+    row = find(book, "assessments", "name", "Midterm exam")["row"]
+    change(book, "assessments", row, "name", "First exam")
+    assert find(book, "clos", "code", "1.1")["measured"] == "Quizzes; First exam; Final exam"
+    assert not any(q["odd"] for q in view(book)["questions"])
+
+
+def test_nothing_is_marked_when_the_specification_is_unclear(book):
+    remove(book, "assessments", find(book, "assessments", "name", "Final exam")["row"])
+    wb = load_workbook(book)
+    wb["Outcomes"]["G2"] = "Some exam"  # a name typed in Excel that no assessment has
+    wb["Outcomes"]["G3"] = None
+    wb.save(book)
+    change(book, "assessments", 2, "weight", "20")
+    assert not any(q["odd"] for q in view(book)["questions"] if q["outcome"] in ("1.1", "1.2", "2.3"))

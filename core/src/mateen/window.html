@@ -88,6 +88,8 @@ const ar=t=>[
 ].reduce((s,[a,b])=>s.replace(a,b),t);
 const place=t=>t.replace(', table ','، جدول ').replace(', row ','، سطر ').replace(', paragraph ','، فقرة ');
 
+const odd=q=>q.odd&&!q.checked?`التوصيف ما يذكر \u2068${q.assessment}\u2069 مع المخرج \u2068${q.outcome}\u2069. تأكد من اختيارك أو من السؤال.`:'';
+
 let S={files:{},phase:'files',problems:[],notes:[],outputs:[]},D=null,stage='files',tab='questions',sel=null,chain=Promise.resolve(),ask=null;
 const say=(text,me)=>{const p=el('p',{textContent:text,className:me?'me':'',dir:'auto'});$('log').append(p);p.scrollIntoView({block:'nearest'})};
 const HELLO={
@@ -143,15 +145,15 @@ const VIEW={
       el('h2',{textContent:'اختياري للتقرير'}),el('div',{className:'card'},...Object.entries(EXTRA).map(([f,t])=>line(f,t,kind[f])))]},
   clos(){return[el('p',{className:'mute',textContent:'المستهدف يحدده منسق المقرر، وما ينكتب في التوصيف. إذا تركته فاضي يطلع التقرير بدون مقارنة.'}),...D.clos.map(c=>el('div',{className:'card edit'},
       lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل 75%'})),
-      lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:place(c.source)}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
+      lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:[place(c.source),c.measured&&`يقيسه في التوصيف: ${c.measured.split('; ').map(n=>`\u2068${n}\u2069`).join('، ')}`].filter(Boolean).join('. ')}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
   assessments(){const sum=a=>{const q=D.questions.filter(q=>q.assessment===a.name);return`عدد الأسئلة ${q.length}، ومجموع درجاتها ${Math.round(q.reduce((t,x)=>t+Number(x.marks||0),0)*1e6)/1e6}. ${place(a.source)}`};
     const done=D.course.checked?.value;
     return[...D.assessments.map(a=>el('div',{className:'card edit'},lab('التقييم',input('assessments',a.row,'name',a.name,{need:true}),true),lab('الوزن من 100',input('assessments',a.row,'weight',a.weight,{need:true})),el('span',{className:'mute',textContent:sum(a)}),drop('assessments',a.row,a.name))),more('assessments','أضف تقييم'),
       el('div',{className:done?'note end':'warn end'},el('span',{textContent:done?'✓ أكّدت إن المخرجات والأوزان مثل التوصيف.':'قارن المخرجات والأوزان بالتوصيف، ثم أكّد.',style:'flex:1'}),el('button',{id:'compared',className:'act',textContent:done?'إلغاء التأكيد':'قارنتها وهي صحيحة',onclick:()=>edit('change','course',0,'checked',done?'':'yes')}))]},
   questions(){const ready=q=>q.item&&q.assessment&&q.marks&&q.text&&q.outcome;
-    const one=q=>el('button',{className:'q','aria-pressed':String(sel===q.row),'data-key':'q'+q.row,onclick:()=>{sel=q.row;ask=null;say(`${q.item}`,true);say(q.note?ar(q.note):q.outcome?'راجع السؤال مع المخرج اللي فوقه. هو صحيح؟':'اختر مخرج هالسؤال.');draw()}},
+    const one=q=>el('button',{className:'q','aria-pressed':String(sel===q.row),'data-key':'q'+q.row,onclick:()=>{sel=q.row;ask=null;say(`${q.item}`,true);say([odd(q),q.note&&ar(q.note)].filter(Boolean).join(' ')||(q.outcome?'راجع السؤال مع المخرج اللي فوقه. هو صحيح؟':'اختر مخرج هالسؤال.'));draw()}},
       el('span',{className:'ok',textContent:q.checked?'✓':'',title:q.checked?'مؤكد':''}),el('span',{className:'t',dir:'auto',textContent:q.text||'بدون نص'}),el('b',{textContent:q.marks||'؟',title:'الدرجة'}),
-      el('small',{},...[q.item,q.assessment||'بدون تقييم',...place(q.source).split('، ')].filter(Boolean).flatMap((x,i)=>[i?' · ':'',el('bdi',{textContent:x})])),...(q.note?[el('small',{className:'w',textContent:ar(q.note)})]:[]));
+      el('small',{},...[q.item,q.assessment||'بدون تقييم',...place(q.source).split('، ')].filter(Boolean).flatMap((x,i)=>[i?' · ':'',el('bdi',{textContent:x})])),...[odd(q),q.note&&ar(q.note)].filter(Boolean).map(t=>el('small',{className:'w',textContent:t})));
     const group=(title,rows,none)=>{const open=rows.filter(q=>ready(q)&&!q.checked);return el('div',{className:'card'},el('div',{className:'head'+(none?' none':'')},el('span',{dir:'auto',textContent:title}),...(!none&&open.length?[el('button',{className:'act',textContent:`أكّد المجموعة (${open.length})`,onclick:()=>edit('confirm',open.map(q=>q.row))})]:[])),
       ...(rows.length?rows.map(one):[el('div',{className:'row mute',textContent:'ما فيه سؤال يقيسه.'})]))};
     const codes=new Set(D.clos.map(c=>c.code)),lost=D.questions.filter(q=>!q.outcome||!codes.has(q.outcome));

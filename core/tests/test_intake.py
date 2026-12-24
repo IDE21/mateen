@@ -3,7 +3,7 @@ from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
-from mateen.intake import read_questions, read_specification
+from mateen.intake import measured_by, read_questions, read_specification
 from mateen.model import InputError
 
 W = nsdecls("w")
@@ -317,3 +317,32 @@ def test_another_number_is_another_assessment(paper):
 def test_a_heading_that_only_starts_like_an_assessment_is_not_one(paper):
     got = paper(("Final design", "Heading 1"), "Q1) Draw it. (5 marks)", name="Midterm Exam.docx", names=LONG)
     assert [q.assessment for q in got] == [LONG[0]]
+
+
+@pytest.mark.parametrize("methods, measured", [
+    ("Assignment – 1\nMidterm Exam\nFinal Exam", {0, 1, 4}),
+    ("MID Exam\nAssignment- 1& 2\nFinal Theory Exam", {0, 1, 2, 4}),
+    ("Assignment – 2 (Group Assignment)", {2}),
+    ("Assignments, Lab Exam", {1, 2, 3}),
+    ("Exams, Assignments, Quizzes", None),  # which exams?
+    ("Final Presentation and Report", None),
+    ("Midterm Exam\nCase Study", None),
+    ("Assignment 3", None),
+    ("", None),
+])  # fmt: skip
+def test_methods_name_the_assessments_or_nothing(methods, measured):
+    assert measured_by(methods, LONG) == (None if measured is None else {LONG[n] for n in measured})
+
+
+def test_methods_in_arabic():
+    names = ["اختبار نصفي", "اختبار نهائي", "أعمال المعمل"]
+    assert measured_by("الاختبار النصفي، الاختبار النهائي", names) == {names[0], names[1]}
+    assert measured_by("اختبارات تحريرية", names) is None
+
+
+def test_methods_are_read_from_the_specification(tmp_path):
+    doc = Document()
+    table(doc, [["Code", "Course Learning Outcomes", "Code of PLOs aligned with program", "Teaching Strategies", "Assessment Methods"],
+                ["1.1", "Define a key.", "K1", "Lecture", "Midterm Exam\nFinal Exam"]])  # fmt: skip
+    doc.save(tmp_path / "s.docx")
+    assert read_specification(tmp_path / "s.docx").clos[0].methods == "Midterm Exam\nFinal Exam"
