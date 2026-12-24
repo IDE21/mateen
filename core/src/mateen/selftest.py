@@ -93,7 +93,8 @@ def run(app, window) -> None:
         page("document.getElementById('start').click()")
         result["model_pid"] = _until(model_pid, "the model did not start")
         if "--hold" in sys.argv:
-            app._local.stop = lambda: None
+            # Mateen ends the model itself when the work is done, and a tiny model is done within a second.
+            app._local.process.terminate = app._local.process.kill = lambda: None
             result["ok"] = True
             save()
             time.sleep(LIMIT)
