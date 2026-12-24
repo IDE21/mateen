@@ -1,0 +1,298 @@
+"""Read and validate the course file and the grade workbook.
+
+Messages name the file and the cell or field, never a student key.
+"""
+
+import re
+import tomllib
+from collections import Counter
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+from .model import (
+    ABSENT,
+    DOMAINS,
+    EXCUSED,
+    STATUSES,
+    Assessment,
+    Clo,
+    Course,
+    InputError,
+    Item,
+    Student,
+)
+
+SHEET = "Grades"
+COURSE_FIELDS = (
+    "code", "title", "program", "department", "college", "institution",
+    "academic_year", "semester", "instructor", "coordinator", "section",
+)  # fmt: skip
+
+
+def _number(value) -> Fraction | None:
+    """Exact value of a finite number, or None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return None
+    try:
+        # Excel keeps 15 digits, so 0.7999999999999999 left over from a sum means 0.8.
+        return Fraction(format(value, ".15g") if isinstance(value, float) else str(value))
+    except ValueError:  # nan, inf
+        return None
+
+
+class _Reader:
+    """Pulls typed fields out of a TOML table, collecting problems."""
+
+    def __init__(self, file: str):
+        self.file = file
+        self.problems: list[str] = []
+
+    def add(self, message: str) -> None:
+        self.problems.append(f"{self.file}: {message}")
+
+    def table(self, data: dict, name: str) -> dict | None:
+        value = data.get(name)
+        if isinstance(value, dict):
+            return value
+        self.add(f"section [{name}] is missing.")
+        return None
+
+    def tables(self, data: dict, name: str) -> list[dict]:
+        value = data.get(name)
+        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+            return value
+        self.add(f"at least one [[{name}]] entry is required.")
+        return []
+
+    def text(self, table: dict, field: str, where: str) -> str:
+        value = table.get(field)
+        if isinstance(value, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", value):
+            self.add(f'{where}: "{field}" contains a hidden control character. Retype the text.')
+            return ""
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        self.add(f'{where}: "{field}" must be text in quotes.')
+        return ""
+
+    def number(self, table: dict, field: str, where: str, low, high=None, low_ok=False) -> Fraction:
+        value = _number(table.get(field))
+        if (
+            value is None
+            or value < low
+            or (value == low and not low_ok)
+            or (high is not None and value > high)
+        ):
+            limit = f"{'at least' if low_ok else 'above'} {low}"
+            if high is not None:
+                limit += f" and at most {high}"
+            self.add(f'{where}: "{field}" must be a number {limit}.')
+            return Fraction(0)
+        return value
+
+    def unique(self, values: list[str], what: str) -> None:
+        """Case is ignored because Excel formulas ignore it when comparing text."""
+        for folded, count in Counter(v.casefold() for v in values).items():
+            if folded and count > 1:
+                used = ", ".join(sorted({v for v in values if v.casefold() == folded}))
+                self.add(f'{what} "{used}" is used {count} times (capital letters do not count).')
+
+
+def load_course(path: Path) -> Course:
+    path = Path(path)
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+    except OSError:
+        raise InputError([f"{path.name}: the file cannot be opened."]) from None
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+        raise InputError([f"{path.name}: not a valid TOML file ({e})."]) from None
+
+    r = _Reader(path.name)
+    course = r.table(data, "course")
+    identity = {f: r.text(course, f, "[course]") for f in COURSE_FIELDS} if course is not None else {}
+    policy = r.table(data, "policy")
+    threshold, source = Fraction(0), ""
+    if policy is not None:
+        threshold = r.number(policy, "mastery_threshold", "[policy]", 0, 1)
+        source = r.text(policy, "source", "[policy]")
+
+    assessments = []
+    for i, t in enumerate(r.tables(data, "assessments"), 1):
+        where = f"assessment {t.get('id', i)}"
+        assessments.append(
+            Assessment(
+                r.text(t, "id", where),
+                r.text(t, "name", where),
+                r.number(t, "weight", where, 0, 100),
+            )
+        )
+    clos = []
+    for i, t in enumerate(r.tables(data, "clos"), 1):
+        where = f"CLO {t.get('code', i)}"
+        domain = r.text(t, "domain", where)
+        if domain and domain not in DOMAINS:
+            r.add(f'{where}: "domain" must be one of {", ".join(DOMAINS)}.')
+        target = r.number(t, "target", where, 0, 1) if "target" in t else None
+        clos.append(
+            Clo(r.text(t, "code", where), domain, r.text(t, "text", where), r.text(t, "plo", where), target)
+        )
+    items = []
+    for i, t in enumerate(r.tables(data, "items"), 1):
+        where = f"item {t.get('id', i)}"
+        items.append(
+            Item(
+                r.text(t, "id", where),
+                r.text(t, "assessment", where),
+                r.number(t, "max", where, 0),
+                r.text(t, "clo", where),
+            )
+        )
+
+    r.unique([a.id for a in assessments], "assessment id")
+    r.unique([c.code for c in clos], "CLO code")
+    r.unique([i.id for i in items], "item id")
+    for i in items:
+        if i.id in ("student_key", "status"):
+            r.add(f'item id "{i.id}" is reserved.')
+    total = sum(a.weight for a in assessments)
+    if assessments and total != 100:
+        r.add(f"assessment weights add up to {float(total):g}, not 100.")
+    for name, known, used in (
+        ("assessment", {a.id for a in assessments}, {i.assessment for i in items}),
+        ("clo", {c.code for c in clos}, {i.clo for i in items}),
+    ):
+        for i in items:
+            ref = getattr(i, name)
+            if ref and ref not in known:
+                r.add(f'item {i.id}: {name} "{ref}" is not defined.')
+        for missing in sorted(known - used - {""}):
+            r.add(f'{name} "{missing}" has no items, so it cannot be measured.')
+
+    if r.problems:
+        raise InputError(r.problems)
+    return Course(
+        **identity,
+        threshold=threshold,
+        threshold_source=source,
+        assessments=tuple(assessments),
+        clos=tuple(clos),
+        items=tuple(items),
+    )
+
+
+def _blank(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _header(cells, course: Course, file: str) -> dict[str, int]:
+    """Map each expected column name to its position.
+
+    An unexpected heading is reported by cell only: it may be a student's name or ID.
+    """
+    names = ["" if _blank(c.value) else str(c.value).strip() for c in cells]
+    expected = ["student_key", "status", *(i.id for i in course.items)]
+    if "student_key" not in names:
+        raise InputError(
+            [f'{file} {SHEET}: row 1 must hold the headings: student_key, status, then the item ids.']
+        )
+    counts = Counter(n for n in names if n)
+    problems = [f'{file}: column "{n}" is missing.' for n in expected if n not in counts]
+    problems += [
+        f"{file} {SHEET}!{c.coordinate}: this heading is not in the course file. "
+        "Remove the column, or add it as an item."
+        for c, n in zip(cells, names, strict=True)
+        if n and n not in expected
+    ]
+    problems += [f'{file}: column "{n}" appears more than once.' for n in expected if counts[n] > 1]
+    if problems:
+        raise InputError(problems)
+    return {n: i for i, n in enumerate(names) if n}
+
+
+def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
+    path = Path(path)
+    try:
+        wb = load_workbook(path)  # formulas stay visible so they can be rejected
+    except Exception:  # openpyxl raises many types for damaged files
+        raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
+    if SHEET not in wb.sheetnames:
+        raise InputError([f'{path.name}: sheet "{SHEET}" is missing.'])
+    rows = list(wb[SHEET].iter_rows())
+    columns = _header(rows[0] if rows else [], course, path.name)
+
+    problems: list[str] = []
+    warnings: list[str] = []
+    students: list[Student] = []
+    seen: dict[str, str] = {}
+    maxima = {i.id: i.max for i in course.items}
+
+    def problem(cell, message: str) -> None:
+        problems.append(f"{path.name} {SHEET}!{cell.coordinate}: {message}")
+
+    for cells in rows[1:]:
+        if all(_blank(c.value) for c in cells):
+            continue
+        key_cell, status_cell = cells[columns["student_key"]], cells[columns["status"]]
+
+        key = "" if _blank(key_cell.value) else str(key_cell.value).strip()
+        if not key:
+            problem(key_cell, "student_key is empty.")
+        elif key_cell.data_type == "f":
+            problem(key_cell, "contains a formula. Paste the value instead.")
+        elif key in seen:
+            problem(key_cell, f"same student_key as {seen[key]}.")
+        else:
+            seen[key] = key_cell.coordinate
+            if re.fullmatch(r"\d{9}", key):
+                warnings.append(
+                    f"{path.name} {SHEET}!{key_cell.coordinate}: this looks like a university ID. "
+                    "Use a random code, because the matrix shows student_key."
+                )
+
+        status = "active" if _blank(status_cell.value) else str(status_cell.value).strip().lower()
+        if status not in STATUSES:
+            problem(status_cell, f"status must be one of {', '.join(STATUSES)}.")
+            continue
+
+        scores: dict[str, Fraction | str] = {}
+        if status == "active":
+            for item, top in maxima.items():
+                cell = cells[columns[item]]
+                value = cell.value
+                word = value.strip().lower() if isinstance(value, str) else None
+                number = _number(value)
+                if _blank(value):
+                    problem(cell, f'empty. Enter a score, "{ABSENT}" or "{EXCUSED}".')
+                elif cell.data_type == "f":
+                    problem(cell, "contains a formula. Paste the value instead.")
+                elif number is not None and "%" in cell.number_format:
+                    problem(cell, "is formatted as a percentage. Enter the marks as a plain number.")
+                elif word in (ABSENT, EXCUSED):
+                    scores[item] = word
+                elif number is None:
+                    problem(cell, f'must be a number, "{ABSENT}" or "{EXCUSED}".')
+                elif not 0 <= number <= top:
+                    problem(cell, f"must be between 0 and {float(top):g}.")
+                else:
+                    scores[item] = number
+        else:  # shown in the matrix as entered, never counted
+            for item in maxima:
+                value = cells[columns[item]].value
+                if not _blank(value):
+                    number = _number(value)
+                    scores[item] = str(value).strip() if number is None else number
+        students.append(Student(key, status, key_cell.row, scores))
+
+    if not students and not problems:
+        problems.append(f"{path.name}: sheet {SHEET} has no students.")
+    if problems:
+        raise InputError(problems)
+    return students, warnings
+
+
+def item_columns(path: Path) -> dict[str, str]:
+    """Column letter of each heading in a grade file that already loaded cleanly."""
+    ws = load_workbook(path)[SHEET]
+    return {str(c.value).strip(): c.column_letter for c in ws[1] if not _blank(c.value)}
