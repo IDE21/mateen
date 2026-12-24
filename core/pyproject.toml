@@ -1,0 +1,21 @@
+[project]
+name = "mateen"
+version = "0.1.0"
+description = "Local course-quality assistant: CLO attainment, matrix workbook and draft course report."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+authors = [{ name = "Enad Alruqi" }]
+dependencies = ["openpyxl>=3.1", "python-docx>=1.1"]
+
+[project.scripts]
+mateen = "mateen.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
