@@ -12,7 +12,7 @@
 
 - نسخة أولى من سطر الأوامر: مقرر واحد وشعبة واحدة.
 - التقرير مسودة مستقلة، وليس نموذج TP-154 الرسمي.
-- ما تكتب تعليقات ولا توصيات. الخانات النصية تبقى `[To be completed by the instructor]`.
+- الخانات النصية تبقى `[To be completed by the instructor]`، إلا اللي تقبله بنفسك من مسودات النموذج المحلي (اختيارية).
 - المشروع مستقل وغير تابع لأي جامعة. راجع النتائج قبل ما تعتمدها، فالمسؤولية تبقى عليك.
 
 ## التشغيل
@@ -48,13 +48,39 @@ uv run --project core mateen template course.toml --out grades.xlsx
 | `excused` | معذور، البند يطلع من حساب الطالب |
 | فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `incomplete` |
 
+## مسودات التعليقات (اختيارية)
+
+نموذج صغير على جهازك يقترح خطوات تحسين وتوصيات. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف الأرقام ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
+
+تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac فقط، وما تجرّب على Windows بعد.
+
+</div>
+
+```bash
+uv run --project core mateen draft course.toml grades.xlsx --model Qwen3.5-4B-Q4_K_M.gguf --out drafts.xlsx
+```
+
+<div dir="rtl">
+
+افتح `drafts.xlsx`، عدّل النصوص، واكتب `accept` أو `reject` في عمود Decision. ثم:
+
+</div>
+
+```bash
+uv run --project core mateen build course.toml grades.xlsx --drafts drafts.xlsx --out out
+```
+
+<div dir="rtl">
+
+إذا تغيرت النتائج بعد المسودات، يرفضها البرنامج ويطلب منك تعيد `mateen draft`. وتقدر تضيف `standard = "..."` لأي مخرج في `course.toml` عشان يظهر رمز المعيار المرتبط فيه.
+
 ## طريقة الحساب
 
 الطالب حقق المخرج إذا جاب 80% أو أكثر من وزن بنوده، والمستوى الفعلي هو عدد المحققين على عدد المحتسبين. الحد في `course.toml` مع مصدره، فتأكد إنه يطابق المعمول به في كليتك. التقديرات من مجموع الدرجات بدون تقريب.
 
 ## بيانات الطلاب
 
-البرنامج يشتغل على جهازك ولا يتصل بالإنترنت. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
+البرنامج يشتغل على جهازك ولا يتصل بالإنترنت، والنموذج يشتغل على الجهاز نفسه. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
 
 </div>
 
@@ -72,7 +98,7 @@ An open-source tool that runs on your computer and helps university faculty with
 
 - First command-line version: one course, one section.
 - The report is an independent draft, not the official TP-154 form.
-- It writes no comments or recommendations; those fields stay `[To be completed by the instructor]`.
+- Written fields stay `[To be completed by the instructor]`, except wording you accept from the optional local-model drafts.
 - Mateen is not affiliated with any university. Check the results before you rely on them.
 
 ## Run it
@@ -83,9 +109,17 @@ If the matrix looks empty in a preview, open it in Excel and choose Enable Editi
 
 A student achieves an outcome with at least 80% of its marks. The threshold and its source are set in `course.toml`; confirm they match your college's rule.
 
+## Drafts from a local model (optional)
+
+`mateen draft` runs a small model on your computer to suggest next steps and an improvement plan. Mateen writes every sentence about results itself; the model sees no figures and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
+
+You supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac; not yet tried on Windows.
+
+An optional `standard = "..."` on a CLO shows the code of the standard you link it to.
+
 ## Student data
 
-Mateen makes no network connections. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. Do not commit real grades. The example data is synthetic.
+Mateen contacts no other computer. `mateen draft` talks to the model over 127.0.0.1 only. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. Do not commit real grades. The example data is synthetic.
 
 ## Development
 

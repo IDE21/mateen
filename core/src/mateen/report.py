@@ -133,7 +133,7 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
                 [r.clo.code, text, r.clo.plo, methods, percent(r.clo.target, "Not provided"),
                  percent(r.actual, "N/A"), wording.get(f"CLO {r.clo.code}", TODO)]
             )  # fmt: skip
-    table = _table(doc, rows, widths=(0.6, 3.1, 0.8, 1.6, 0.8, 0.8, 1.8))
+    table = _table(doc, rows, widths=(0.6, 2.3, 0.7, 1.3, 0.8, 0.8, 3.0))
     for n in group_rows:
         cells = table.rows[n].cells
         merged = cells[0].merge(cells[-1])
@@ -141,6 +141,9 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
             extra._p.getparent().remove(extra._p)
         merged.paragraphs[0].runs[0].bold = True
         _shade(merged, "EAF5F3")
+    for n in (0, *group_rows):  # a title never ends a page without its first outcome
+        for cell in table.rows[n].cells:
+            cell.paragraphs[0].paragraph_format.keep_with_next = True
     doc.add_paragraph(
         f"Actual level = students who earned at least {percent(course.threshold, '')} of the marks "
         f"available for the outcome, divided by students counted. Threshold source: {course.threshold_source}."

@@ -182,7 +182,7 @@ def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
     for col, (head, width) in enumerate(zip(HEADS, WIDTHS, strict=True), 1):
         ws.column_dimensions[put(ws, 1, col, head, head=True).column_letter].width = width
     for n, r in enumerate(rows, 2):
-        for col, value in enumerate((r.place, r.results, r.text, r.actions, r.support, r.question), 1):
+        for col, value in enumerate((r.place, r.results, r.text, r.actions, r.support, r.question, None), 1):
             put(ws, n, col, value).alignment = Alignment(wrap_text=True, vertical="top")
     choice = DataValidation(type="list", formula1='"accept,reject"', allow_blank=True)
     choice.error = "Use accept or reject."

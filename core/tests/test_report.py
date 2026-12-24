@@ -138,3 +138,10 @@ def test_standard_code_is_shown(files, build):
     clos = {r[0]: r[1] for r in table(build(), "Code")}
     assert clos["1.1"] == "Explain core structures\nStandard: SKU 1.2"
     assert clos["2.1"] == "Choose a structure"
+
+
+def test_domain_title_stays_with_its_outcomes(build):
+    clos = next(t for t in build().tables if t.cell(0, 0).text == "Code")
+    for n in (0, 1, 3):  # header, Knowledge, Skills
+        assert all(p.paragraph_format.keep_with_next for c in clos.rows[n].cells for p in c.paragraphs)
+    assert not clos.cell(2, 0).paragraphs[0].paragraph_format.keep_with_next
