@@ -119,8 +119,31 @@ badly lit photos, a third had one mark crossed out and rewritten. No real exam p
 - One box took about 1.1 seconds on an M5 Pro. Asking cell by cell was slower and no better for Western digits.
 - The small reader is a trial: trained on MADBase in seconds, with digit splitting tuned to these boxes.
 
-Still to try: real phone photos, one writer per paper, papers with no box, the small reader on photos and crossed-out
-marks, and the time against typing.
+*Second trial, same day: a reader made for marks.* A 5 MB network (1.2 million weights) reads a whole cell, in either
+script, after code finds the printed box and straightens the photo. It was trained on 150,000 drawn cells and tested
+once on 1,000 new papers whose digits came from writers it had not seen. A mark is kept only when the reader gives it at
+least 0.9; otherwise the cell stays empty and the instructor is asked.
+
+| 400 papers (2,000 marks) per script: clean, photo, crossed out, photo with crossed out | Right | Left empty | Wrong |
+|---|---|---|---|
+| Arabic-Indic | 1,987 | 9 | 4 |
+| Western | 1,975 | 20 | 5 |
+
+| 100 papers (500 marks) per script: scribbled out, new mark above, ruled paper (never trained on) | Right | Left empty | Wrong |
+|---|---|---|---|
+| Arabic-Indic | 432 | 61 | 7 |
+| Western | 405 | 82 | 13 |
+
+- No paper with a wrong mark passed the check against the grade sheet's total, in any of the 1,000.
+- About 0.03 seconds a paper without a graphics card. The language model and its 676 MB vision file are not needed for marks.
+- An unfamiliar way of crossing out costs a lot of empty cells, so instructors' real habits must be collected.
+- The papers were drawn by the same code family that drew the training cells. Real phone photos will do worse.
+
+**Proposed:** photos use this reader and the printed box only. The language model never reads marks.
+
+Still to try before it enters the app: real phone photos with invented names, one writer per paper, and the time against
+typing. Before the reader is published, confirm that the terms of MADBase and MNIST allow it, or train on digits
+collected with permission.
 
 ## Student data and exams
 
