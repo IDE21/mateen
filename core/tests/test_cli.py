@@ -6,9 +6,12 @@ from pathlib import Path
 
 import pytest
 from conftest import GOLDEN_ROWS, HEADER
+from docx import Document
+from openpyxl import load_workbook
 
 from mateen.assessment import evaluate
 from mateen.cli import main
+from mateen.engine import EngineError
 from mateen.inputs import load_course, load_grades
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "data-structures"
@@ -146,3 +149,82 @@ def test_other_reports_in_the_folder_are_mentioned(files, tmp_path, capsys):
     assert build(files, out) == 0
     assert "DataStructures-2221-01.docx" in capsys.readouterr().err
     assert (out / "DataStructures-2221-01.docx").exists()
+
+
+class FakeModel:
+    """Stands in for the local engine; it answers every place with the same words."""
+
+    def __init__(self, model, engine):
+        self.used = (model, engine)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        pass
+
+    def ask(self, place, attempt):
+        return {name: "Add a worked example." for name in place.schema["properties"]}
+
+
+@pytest.fixture
+def draft(files, tmp_path, monkeypatch):
+    monkeypatch.setattr("mateen.cli.LocalModel", FakeModel)
+    path = tmp_path / "drafts.xlsx"
+    inputs = [str(files.course), str(files.grades)]
+    return path, lambda: main(["draft", *inputs, "--model", "dir/m.gguf", "--out", str(path)])
+
+
+def accept(path, row):
+    wb = load_workbook(path)
+    wb["Drafts"][f"G{row}"] = "accept"
+    wb.save(path)
+
+
+def test_draft_then_build(files, tmp_path, draft):
+    path, run = draft
+    assert run() == 0
+    accept(path, 3)  # CLO 1.1
+    out = tmp_path / "out"
+    args = ["build", str(files.course), str(files.grades), "--out", str(out), "--drafts", str(path)]
+    assert main(args) == 0
+    text = "".join(c.text for t in Document(out / "DataStructures-2221-01.docx").tables for c in t._cells)
+    assert text.count("Add a worked example.") == 1
+    audit = json.loads((out / "audit.json").read_text(encoding="utf-8"))
+    assert audit["drafts"] == {
+        "name": "drafts.xlsx",
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "model": "m.gguf",
+        "accepted": ["CLO 1.1"],
+    }
+
+
+def test_audit_without_drafts(files, tmp_path):
+    build(files, tmp_path / "out")
+    audit = json.loads((tmp_path / "out" / "audit.json").read_text(encoding="utf-8"))
+    assert audit["drafts"] is None and audit["clos"][0]["standard"] is None
+
+
+def test_draft_keeps_an_existing_file(draft, monkeypatch, capsys):
+    path, run = draft
+    path.write_text("mine")
+    monkeypatch.setattr("mateen.cli.LocalModel", None)  # must stop before starting the model
+    assert run() == 1
+    assert path.read_text() == "mine" and "already exists" in capsys.readouterr().err
+
+
+def test_draft_names_places_left_empty(draft, monkeypatch, capsys):
+    monkeypatch.setattr(FakeModel, "ask", lambda *a: None)
+    path, run = draft
+    assert run() == 0
+    assert "CLO 1.1" in capsys.readouterr().err
+
+
+def test_engine_problem_is_reported(draft, monkeypatch, capsys):
+    def broken(*args):
+        raise EngineError("llama-server was not found.")
+
+    monkeypatch.setattr("mateen.cli.LocalModel", broken)
+    path, run = draft
+    assert run() == 1
+    assert "llama-server was not found." in capsys.readouterr().err and not path.exists()

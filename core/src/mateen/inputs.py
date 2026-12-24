@@ -135,9 +135,11 @@ def load_course(path: Path) -> Course:
         if domain and domain not in DOMAINS:
             r.add(f'{where}: "domain" must be one of {", ".join(DOMAINS)}.')
         target = r.number(t, "target", where, 0, 1) if "target" in t else None
+        standard = r.text(t, "standard", where) if "standard" in t else None
         clos.append(
-            Clo(r.text(t, "code", where), domain, r.text(t, "text", where), r.text(t, "plo", where), target)
-        )
+            Clo(r.text(t, "code", where), domain, r.text(t, "text", where), r.text(t, "plo", where),
+                target, standard)
+        )  # fmt: skip
     items = []
     for i, t in enumerate(r.tables(data, "items"), 1):
         where = f"item {t.get('id', i)}"

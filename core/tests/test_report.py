@@ -4,6 +4,7 @@ from docx import Document
 
 from mateen.assessment import evaluate
 from mateen.inputs import load_course, load_grades
+from mateen.model import Row
 from mateen.report import report_filename, write_report
 
 TODO = "[To be completed by the instructor]"
@@ -111,3 +112,29 @@ def test_percent_rounds_half_up_like_excel(build):
 def test_rows_do_not_split_across_pages(build):
     rows = [r for t in build().tables for r in t.rows]
     assert all(r._tr.xpath("./w:trPr/w:cantSplit") for r in rows)
+
+
+def test_accepted_drafts_fill_their_places(files, tmp_path):
+    course = load_course(files.course)
+    results = evaluate(course, load_grades(files.grades, course)[0])
+    rows = (
+        Row("CLO 1.1", "Clo text"),
+        Row("Comment on Student Grades", "Grades text"),
+        Row("Improvement plan", "Do this", "Steps", "Help"),
+        Row("Improvement plan", "And this", "More", "Tools"),
+    )
+    write_report(tmp_path / "r.docx", course, results, rows)
+    doc = Document(tmp_path / "r.docx")
+    texts = [p.text for p in doc.paragraphs]
+    assert texts[texts.index("Comment on Student Grades") + 1] == "Grades text"
+    assert texts[texts.index("Recommendations") + 1] == TODO
+    clos = {r[0]: r[6] for r in table(doc, "Code")}
+    assert (clos["1.1"], clos["2.1"]) == ("Clo text", TODO)
+    assert table(doc, "Recommendation")[1:] == [["Do this", "Steps", "Help"], ["And this", "More", "Tools"]]
+
+
+def test_standard_code_is_shown(files, build):
+    files.edit_course('text = "Explain core structures"', 'text = "Explain core structures"\nstandard = "SKU 1.2"')
+    clos = {r[0]: r[1] for r in table(build(), "Code")}
+    assert clos["1.1"] == "Explain core structures\nStandard: SKU 1.2"
+    assert clos["2.1"] == "Choose a structure"

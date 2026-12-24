@@ -1,6 +1,6 @@
 """Plain data types shared by every part of the engine."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 
 DOMAINS = ("knowledge", "skills", "values")
@@ -23,6 +23,7 @@ class Clo:
     text: str
     plo: str
     target: Fraction | None
+    standard: str | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,18 @@ class Student:
     status: str
     row: int
     scores: dict[str, Fraction | str]
+
+
+@dataclass(frozen=True)
+class Row:
+    """Wording for one place in the report."""
+
+    place: str
+    text: str
+    actions: str = ""
+    support: str = ""
+    question: str = field(default="", compare=False)
+    results: str = field(default="", compare=False)
 
 
 class InputError(Exception):

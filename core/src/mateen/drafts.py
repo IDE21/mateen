@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
@@ -13,11 +13,10 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from .assessment import Results
 from .matrix import fit_page, put
-from .model import Course, InputError
-from .report import percent
+from .model import Course, InputError, Row
+from .report import GRADES, PLAN, RECOMMENDATIONS, percent
 
 SHEET = "Drafts"
-GRADES, RECOMMENDATIONS, PLAN = "Comment on Student Grades", "Recommendations", "Improvement plan"
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
 WIDTHS = (18, 26, 55, 34, 28, 34, 11)
 NOTES = (
@@ -44,16 +43,6 @@ class Place:
     lead: str = ""
     prompt: str = ""
     schema: dict | None = None  # None: Mateen's sentence is enough
-
-
-@dataclass(frozen=True)
-class Row:
-    place: str
-    text: str
-    actions: str = ""
-    support: str = ""
-    question: str = field(default="", compare=False)
-    results: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
