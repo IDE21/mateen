@@ -1,7 +1,7 @@
 """Plain data types shared by every part of the engine."""
 
 from dataclasses import dataclass, field
-from datetime import date
+import datetime
 from fractions import Fraction
 
 DOMAINS = ("knowledge", "skills", "values")
@@ -50,7 +50,7 @@ class ReportFacts:
 
     location: str | None = None
     sections: int | None = None
-    date: date | None = None
+    date: datetime.date | None = None  # not "date | None": before Python 3.14 the field hides the type
     first_offering: bool = False
     student_evaluation: str | None = None
     previous_actions: tuple[PreviousAction, ...] = ()
