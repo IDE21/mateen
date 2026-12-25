@@ -162,4 +162,4 @@ by itself. It is now started without a way out, and the trial fails if anything 
 a second while it worked, over TCP only, so a very short one could be missed. Microsoft does not promise to keep these arguments, so the trial has to stay.
 
 **The real model on Windows, four courses,** run twice with the same links: 44 of 53 right (38 before), **1 wrong** (0 before), 7 empty and 1 not asked. Figures 108 of 108.
-Linking took 238 to 634 s for a course and suggestions 152 to 240 s, on whatever computer GitHub gave; memory 5.8 GB at most. The last choice makes linking slower than the 213 to 545 s before.
+Linking took 238 to 634 s for a course and suggestions 152 to 393 s, on whatever computer GitHub gave; memory 5.8 GB at most. The last choice makes linking slower than the 213 to 545 s before.
