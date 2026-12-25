@@ -107,7 +107,8 @@ uv run --project core --extra app mateen-app
 - النموذج المحلي اختياري، وبدونه تختار مخرج كل سؤال بنفسك. بعد التقرير تشوف نتيجة كل مخرج واقتراحات النموذج في نفس الشاشة: تعدّل، وتقبل أو ترفض، وما يدخل التقرير إلا اللي قبلته.
 - النموذج تنزّله من زر «نزّله لي» داخل متين (3 GB، مرة وحدة، من Hugging Face). إذا انقطع النت أو وقّفته يكمّل من وين وقف، وما ينقبل الملف إلا إذا طابق النسخة اللي جرّبنا عليها. وتقدر تختار ملف نموذج عندك بدله.
 - على Windows ثبّته بملف `Mateen-setup.exe`، ينبني في GitHub Actions من `windows` ثم `Mateen-windows`. يتثبّت لحسابك فقط وما يحتاج صلاحية مدير. غير موقّع، فممكن يحذّرك Windows منه أو يمنعه جهاز الجامعة. لتحديثه شغّل المثبّت الجديد فوق القديم، ويبقى النموذج والإعدادات. وعند الحذف يسألك عن النموذج، وما يلمس ملفات مقرراتك.
-- إشعار التحديث: متين يسألك أول مرة إذا تبيه يشوف التحديثات. إذا وافقت يقرأ رقم آخر نسخة كل ما فتحته، وما يثبّت شي إلا إذا ضغطت «حدّث» وكان المثبّت موقّعًا بمفتاح متين. الإشعار ما يشتغل للحين، لأن المفتاح ما انعمل وما نزلت نسخة منشورة.
+- على Mac (معالج Apple) افتح `Mateen-mac.dmg` واسحب Mateen إلى Applications. ينبني من `mac` ثم `Mateen-mac` في GitHub Actions. لتحديثه اسحب النسخة الجديدة مكان القديمة، ولحذفه احذفه من Applications. النموذج والإعدادات في `~/Library/Application Support/Mateen`، وتبقى حتى تحذفها بنفسك.
+- إشعار التحديث (ويندوز فقط): متين يسألك أول مرة إذا تبيه يشوف التحديثات. إذا وافقت يقرأ رقم آخر نسخة كل ما فتحته، وما يثبّت شي إلا إذا ضغطت «حدّث» وكان المثبّت موقّعًا بمفتاح متين. الإشعار ما يشتغل للحين، لأن المفتاح ما انعمل وما نزلت نسخة منشورة.
 - يتذكر مكان النموذج ومعلومات آخر مقرر (مثل الفصل واسمك) في ملف إعدادات على جهازك، وما يعبّيها إلا إذا طلبت.
 - إدخال الصور للحين من الأوامر فقط.
 
@@ -203,7 +204,9 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 A button brings the model (3 GB, once, from Hugging Face). After a stop or a lost connection it goes on from where it was, and only the exact file Mateen was measured with is accepted; you can also choose a model file of your own. On Windows, install with `Mateen-setup.exe`, which the `windows` workflow builds and tries: for your account only, without an administrator. It is unsigned, so Windows may warn about it and a managed computer may refuse it. To update, run the new installer over the old one; the model and settings stay. Removing Mateen asks about the model and never touches your course files.
 
-Mateen can also tell you of a new version. It asks you first; then it reads one public file each time it opens, and installs only when you press the button and only what was signed with Mateen's own key. This is off until that key is made and a version is published. For the maker: `core/packaging/release.py` makes the key and signs a release.
+On a Mac with an Apple chip, open `Mateen-mac.dmg` and drag Mateen to Applications; the `mac` workflow builds and tries it. To update, replace it with the new one; to remove it, delete it from Applications. The model and settings are in `~/Library/Application Support/Mateen` and stay until you delete them.
+
+On Windows, Mateen can also tell you of a new version. It asks you first; then it reads one public file each time it opens, and installs only when you press the button and only what was signed with Mateen's own key. This is off until that key is made and a version is published. For the maker: `core/packaging/release.py` makes the key and signs a release.
 
 ## Marks from photos (experimental)
 

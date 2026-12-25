@@ -391,6 +391,7 @@ file with answers made without Mateen, and the first measurement of the local mo
   the private half on the maker's computer only, so taking over the GitHub account is not enough to send instructors a program. An older version is refused.
   Losing the private key means installed copies can never be updated by the button.
 - **It never happens in the middle of work.** The button is closed while Mateen reads, links or writes. It fetches, checks, closes, and the installer opens the new one.
+- **Windows only for now.** The Mac program is a disk image without a certificate; it has no update notice, and an instructor replaces it by hand.
 - **This is not Windows signing.** That is a certificate that Windows itself checks, and is still missing.
 
 ## Not decided

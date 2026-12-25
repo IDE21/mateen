@@ -10,7 +10,7 @@
 مساعد محلي مفتوح المصدر لملف جودة المقرر<br>
 An open-source assistant for course-quality files that runs on your own computer
 
-**[تنزيل لويندوز | Download for Windows](../../releases/latest)**
+**[تنزيل لويندوز | Windows](../../releases/latest/download/Mateen-setup.exe)** · **[تنزيل للماك | Mac](../../releases/latest/download/Mateen-mac.dmg)**
 
 [العربية](#العربية) · [English](#english)
 
@@ -37,7 +37,9 @@ An open-source assistant for course-quality files that runs on your own computer
 
 ### كيف تستخدمه؟
 
-1. **ثبّته:** نزّل `Mateen-setup.exe` من [صفحة الإصدارات](../../releases/latest) وشغّله. ما يحتاج صلاحية مدير.
+1. **ثبّته** من [صفحة الإصدارات](../../releases/latest):
+   - **ويندوز:** نزّل `Mateen-setup.exe` وشغّله. ما يحتاج صلاحية مدير.
+   - **ماك:** نزّل `Mateen-mac.dmg` وافتحه، واسحب Mateen إلى Applications. لأجهزة معالج Apple (M1 وأحدث) بنظام macOS 14 أو أحدث.
 2. **نزّل النموذج (اختياري):** اضغط «نزّله لي» داخل متين مرة وحدة (3 GB). يقترح لك مخرج كل سؤال وصياغة التوصيات. وبدونه تختار المخارج بنفسك.
 3. **أعطه ملفاتك:** اسحب توصيف المقرر وأوراق الأسئلة (Word أو PDF) مرة وحدة، ومتين يفرزها.
 4. **راجع وأكّد:** قارن اللي قرأه بملفاتك، وعبّ الناقص، وأكّد مخرج كل سؤال.
@@ -47,6 +49,8 @@ An open-source assistant for course-quality files that runs on your own computer
 ![شاشة النتائج: تحقق كل مخرج](docs/images/results.png)
 
 > **إذا طلع تحذير من ويندوز:** المثبّت غير موقّع حاليًا، فممكن تطلع رسالة «Windows protected your PC». تأكد أول إنك نزّلته من صفحة الإصدارات هنا، ثم اضغط «More info» وبعدها «Run anyway». وجهاز الجامعة ممكن يمنعه، فراجع قسم التقنية.
+
+> **إذا منعه الماك أول مرة:** البرنامج غير موقّع من Apple حاليًا، فتطلع رسالة إنه ما قدر يتحقق منه. تأكد أول إنك نزّلته من صفحة الإصدارات هنا، واضغط «Done»، ثم افتح System Settings وبعدها Privacy & Security، وانزل تحت واضغط «Open Anyway». تسويها مرة وحدة.
 
 ### خصوصيتك
 
@@ -70,7 +74,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 ### التحديثات
 
-ممكن تجي تحديثات مستقبلًا تحسّن متين وتصلّح أخطاءه. إذا سمحت له يشوف التحديثات، يعلمك بالنسخة الجديدة، وما يثبّتها إلا إذا ضغطت «حدّث». وتقدر دايمًا تنزّلها من [صفحة الإصدارات](../../releases/latest).
+ممكن تجي تحديثات مستقبلًا تحسّن متين وتصلّح أخطاءه. إذا سمحت له يشوف التحديثات، يعلمك بالنسخة الجديدة، وما يثبّتها إلا إذا ضغطت «حدّث». هذا لويندوز، وعلى الماك تنزّل النسخة الجديدة بنفسك. وتقدر دايمًا تنزّلها من [صفحة الإصدارات](../../releases/latest).
 
 لقيت خطأ أو عندك اقتراح؟ [اكتبه لنا](../../issues)، وبدون أي بيانات طلاب.
 
@@ -99,7 +103,9 @@ Mateen does the repetitive part: it reads your files, proposes an outcome for ea
 
 The window is in Arabic.
 
-1. **Install it:** download `Mateen-setup.exe` from the [releases page](../../releases/latest) and run it. It needs no administrator.
+1. **Install it** from the [releases page](../../releases/latest):
+   - **Windows:** download `Mateen-setup.exe` and run it. It needs no administrator.
+   - **Mac:** download `Mateen-mac.dmg`, open it, and drag Mateen to Applications. For Macs with an Apple chip (M1 or later) on macOS 14 or later.
 2. **Get the model (optional):** press «نزّله لي» inside Mateen, once (3 GB). It proposes the outcome of each question and wording for recommendations. Without it, you choose the outcomes yourself.
 3. **Give it your files:** drop the course specification and question papers (Word or PDF) all at once; Mateen sorts them.
 4. **Check and confirm:** compare what it read with your files, fill in what is missing, and confirm the outcome of each question.
@@ -107,6 +113,8 @@ The window is in Arabic.
 6. **Collect and review:** the files appear in a new folder beside the grade sheet. Review them before you approve anything.
 
 > **If Windows shows a warning:** the installer is not signed at present, so you may see "Windows protected your PC". First make sure you downloaded it from the releases page here, then choose "More info" and "Run anyway". A computer managed by your university may block it; ask your IT department.
+
+> **If your Mac blocks it the first time:** the program is not signed with Apple at present, so macOS says it could not verify it. First make sure you downloaded it from the releases page here, choose "Done", then open System Settings, go to Privacy & Security, scroll down and choose "Open Anyway". You do this once.
 
 ### Your privacy
 
@@ -130,7 +138,7 @@ The students, marks and question papers used to test Mateen are **all synthetic,
 
 ### Updates
 
-Updates may come in the future to improve Mateen and fix mistakes. If you let it check, it tells you about a new version and installs it only when you press «حدّث». You can always download the newest one from the [releases page](../../releases/latest).
+Updates may come in the future to improve Mateen and fix mistakes. If you let it check, it tells you about a new version and installs it only when you press «حدّث». This works on Windows; on a Mac you download the new version yourself. You can always download the newest one from the [releases page](../../releases/latest).
 
 Found a mistake, or have an idea? [Tell us](../../issues), without any student data.
 
