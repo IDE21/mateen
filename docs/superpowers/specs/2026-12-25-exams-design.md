@@ -247,23 +247,28 @@ Eighteen questions take about 50 seconds on a Mac with an M chip. Not covered: p
 
 ### Situations and comparisons (built 2026-12-25)
 
-Two more kinds, with their own places on the page, for questions that ask for more than remembering:
+Two more kinds, with their own places on the page, for questions that ask for more than remembering.
 
-- Situation: a short story that the lecture does not tell, and four options. It passes the checks of the options above. A story whose words are
-  mostly the lecture's, or that names the answer, is refused; a question that only repeats the definition becomes "Which of these fits this situation?".
-  The right option may be proved by what the lecture teaches, since the lecture cannot tell a new story.
-- Comparison: the model gives two things and their differences only; the question is put together by our code. Each side of a difference
-  is proved alone, and must not fit the other thing. What the lecture does not say of both is dropped. One proved difference is enough.
-  A pair is compared once.
+**Situations, first way (dropped).** The model wrote the story, the question, the answer and the options, checked as other choices are. Judged strictly on 33 situations,
+14 were faulty: a story that decorates a question of memory, an answer that is not what the question asks for, contradictions, an example copied from the lecture.
+More checks looked good on those 33 and failed on fresh lectures (7 of 20 offered, about 3 faulty), so the way itself was changed.
 
-The checks of situations were chosen on 24 written and judged by hand: 12 of the 13 good ones pass, and 1 of the 11 bad ones. "Would an expert be sure?" was dropped,
-as it refused nearly every good Arabic one. Then on six fresh invented lectures (three Arabic, three English), through the program, judged by the author:
+**Situations, as they are.** The model writes only a story of at most 35 words about one named idea of the lecture. The question is fixed ("Which of these fits this situation?")
+and the options are ideas of the same lecture. The story is offered when, among all the ideas of the lecture and "none of these fits clearly", its idea is chosen four times in four orders,
+when three other ideas cannot be defended, when it does not name its idea in any form, and when it repeats less than half of the definition. One story for each idea.
+A lecture needs four ideas explained by name; one of formulas or facts gives no situations, and the page says so.
 
-| Kind | Offered | Faulty |
-|---|---|---|
-| Situations | 16 of 24 | 4: the best answer not among the options, a weak use of "generalisation", poisoning after one meal, a tester told to do what was already done |
-| Comparisons | 7 of 10 | 0 |
+| Fresh invented lectures | Offered | Right option wrong | Faulty in other ways |
+|---|---|---|---|
+| 5 (2 English, 3 Arabic) | 25 of 25 | 0 | 4, all Arabic: 3 named the idea (refused now), 1 unclear as an example |
+| 4 others (2 English, 2 Arabic) | 24 of 24 | 0 | 5, all Arabic: clumsy wording or the definition told again (the two that repeat half of it are refused now) |
 
-So about one situation in four needs correcting, more than the plain questions. The page says beside each that the story is Mateen's own.
-The three missing comparisons were those of two Arabic lectures, each with one real difference only. One difference was then allowed, and the same lectures gave 6 of 6.
-Not covered: real lectures, and judging by an instructor.
+So the 22 English ones were good, and about one Arabic one in five still needs its wording corrected. A second pass in which the model corrects its own story made it no better and was left out.
+The page says beside each that the story is Mateen's own. Twenty-five take about 70 seconds.
+
+**Comparisons.** The model gives two things and their differences only; our code puts the question together. Each side of a difference is proved alone and must not fit the other thing.
+What the lecture does not say of both is dropped, and so is "definition" as a difference. One proved difference is enough only when the names share a word, such as
+"primary succession" and "secondary succession": without that rule, two of four in one run were empty ("liquidity" and "diversification" by "nature of the definition").
+Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, refused now). A pair is compared once.
+
+Judged by the author. Not covered: real lectures, and judging by an instructor.

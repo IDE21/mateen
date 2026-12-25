@@ -13,7 +13,7 @@ from mateen.bubbles import read
 from mateen.intake import read_questions
 from mateen.model import InputError
 from mateen.sheets import _page
-from mateen.writer import SOLVES, Refused, Writer, Written, compute, language, numbers, passages, plain, sentences
+from mateen.writer import _named, SOLVES, Refused, Writer, Written, compute, language, numbers, passages, plain, sentences
 
 LECTURE = "Work and energy\nWork = force × distance, and it is measured in joules. A force of 20 N that moves a box 3 m does 60 J of work."
 FACT = "Power is the rate of doing work, in watts."
@@ -99,54 +99,90 @@ def test_every_point_of_an_essay_is_proved():
     assert refused("essay", {"question": "Explain what work needs.", "points": points}, true=points[:1]) == "not proved"
 
 
-CASE = {**{k: v for k, v in CHOICE.items() if k != "question"}, "situation": "Two pumps lift the same water to the same roof, and the old pump needs twice the minutes of the new one.",
-        "question": "In what do the pumps differ?", "correct": "Power", "wrong1": "Energy", "wrong2": "Height", "wrong3": "Weight"}  # fmt: skip
+IDEAS = "Tests\n" + "\n".join(
+    ["Unit testing checks one function alone.", "Load testing measures the system with many users.", "Regression testing repeats old tests after a change.",
+     "Acceptance testing is done by the customer.", "All of them cost time and money."])  # fmt: skip
+STORY = "Sara opened a shop on the web, and she sent ten thousand visitors to it at once to see how slow it became."
 
 
-def test_a_situation_is_new_and_does_not_tell():
-    made = write("case", CASE, true=["Power"])
-    assert made.kind == "choice" and made.deep and made.question == f"{CASE['situation']} {CASE['question']}" and made.answer == "Power"
-    retold = write("case", {**CASE, "question": "What is the rate of doing work, in watts, called?"}, true=["Power"])
-    assert retold.question.endswith("Which of these fits this situation?")
-    assert refused("case", {**CASE, "situation": "A force of 20 N moves a box 3 m, and it does 60 J of work."}, true=["Power"]) == "not a new situation"
-    assert refused("case", {**CASE, "question": "Which pump has more power?"}, true=["Power"]) == "the question tells the answer"
+class Teller(Model):
+    """Tells a story, and says of which idea it is an example."""
+
+    def __init__(self, story=STORY, idea="Load testing", also=()):
+        super().__init__({"situation": story})
+        self.idea, self.also = idea, also
+
+    def answer(self, prompt, schema, seed, system=None, most=400):
+        fields = schema["properties"]
+        if "names" in fields:
+            return {"names": ["Unit testing", "Load testing", "Regression testing", "Acceptance testing", "time and money"]}
+        if "Of which idea of the lecture" in prompt:
+            self.asked.append(prompt)
+            return {"answer": next(line[0] for line in prompt.splitlines() if line[1:3] == ". " and line[3:] == self.idea)}
+        if "Could a student defend" in prompt:
+            return {"answer": "yes" if any(f"of: {n}?" in prompt for n in self.also) else "no"}
+        return super().answer(prompt, schema, seed, system, most)
 
 
-def test_a_situation_is_judged_by_what_the_lecture_teaches():
-    class Strict(Model):  # says that the lecture does not tell the situation, as it does not
-        taught = "yes"
+def situation(model, about="Load testing measures the system with many users.", passage=IDEAS):
+    return Writer(model).write(passage, "case", about, 1)
 
-        def answer(self, prompt, *a, **k):
-            if "Is this answer to the question correct" in prompt and "Answer: Power" in prompt:
-                return {"answer": "no"}
-            if "teaches what decides it" in prompt:
-                return {"answer": self.taught}
-            return super().answer(prompt, *a, **k)
 
-    model = Strict(CASE, true=["Power"])
-    assert Writer(model).write(f"{LECTURE} {FACT}", "case", FACT, 1).answer == "Power"
-    model.taught = "no"
-    with pytest.raises(Refused, match="not proved"):
-        Writer(model).write(f"{LECTURE} {FACT}", "case", FACT, 1)
+def test_a_situation_is_a_story_with_the_ideas_of_the_lecture_to_choose_from():
+    model = Teller()
+    made = situation(model)
+    assert made.question == f"{STORY} Which of these fits this situation?" and made.answer == "Load testing" and made.deep
+    assert sorted(made.options) == ["Acceptance testing", "Load testing", "Regression testing", "Unit testing"]
+    assert sum("None of these fits clearly" in p for p in model.asked) == 4
+
+
+@pytest.mark.parametrize(("model", "why"), [
+    (Teller(idea="Unit testing"), "another idea fits"),
+    (Teller(idea="None of these fits clearly"), "another idea fits"),
+    (Teller(also=["Unit testing"]), "two right answers"),
+    (Teller("Sara tested her shop on the web under a heavy load of ten thousand visitors at once."), "the question tells the answer"),
+    (Teller("Load measures the system with many users, and Sara wants a system with many users."), "not a new situation"),
+])  # fmt: skip
+def test_a_situation_that_is_not_clear_is_refused(model, why):
+    with pytest.raises(Refused, match=why):
+        situation(model)
+
+
+def test_a_situation_needs_ideas_with_a_name():
+    with pytest.raises(Refused, match="no idea with a name"):
+        situation(Teller(), "All of them cost time and money.")
+    with pytest.raises(Refused, match="too few ideas"):
+        situation(Teller(), "Unit testing checks one function alone.", "Tests\nUnit testing checks one function alone.\nLoad testing measures the system with many users.")
+
+
+def test_an_idea_is_known_in_its_other_forms():
+    assert _named("برمجية الفدية", "تعرضت الشركة لبرمجية الفدية") and _named("النسخ الاحتياطي", "استعادت الملفات من نسخة احتياطية")
+    assert not _named("نقل الخطر", "دفع المدير لشركة التأمين حتى تتحمل الخسارة") and not _named("Competition", "The company grew")
 
 
 COMPARE = {"first": "Work", "second": "Power", "both_are": "quantities", "differences": [
-    {"aspect": "Unit", "first": "joules", "second": "watts"}, {"aspect": "Meaning", "first": "force × distance", "second": "rate of work"}]}  # fmt: skip
+    {"aspect": "Unit", "first": "joules", "second": "watts"}, {"aspect": "Origin", "first": "force × distance", "second": "rate of work"}]}  # fmt: skip
 
 
-def compare(true=("Work (Unit): joules", "Power (Unit): watts", "Work (Meaning): force × distance", "Power (Meaning): rate of work"), **new):
+def compare(true=("Work (Unit): joules", "Power (Unit): watts", "Work (Origin): force × distance", "Power (Origin): rate of work"), **new):
     return Writer(Model({**COMPARE, **new}, true=true)).write(f"{LECTURE} {FACT}", "compare", FACT, 1)
 
 
 def test_a_comparison_is_put_together_from_proved_differences():
     made = compare()
-    assert made.question == "Compare Work and Power in terms of: Unit, Meaning." and made.kind == "essay" and made.deep
-    assert made.points == ["Unit: Work: joules; Power: watts", "Meaning: Work: force × distance; Power: rate of work"]
+    assert made.question == "Compare Work and Power in terms of: Unit, Origin." and made.kind == "essay" and made.deep
+    assert made.points == ["Unit: Work: joules; Power: watts", "Origin: Work: force × distance; Power: rate of work"]
     more = [*COMPARE["differences"], {"aspect": "Use", "first": "Not mentioned", "second": "watts"}, {"aspect": "Kind", "first": "joules", "second": "joules"}]
     assert len(compare(differences=more).points) == 2
-    one = compare(true=["Work (Unit): joules", "Power (Unit): watts"])
-    assert one.question == "Compare Work and Power in terms of: Unit." and one.points == ["Work: joules", "Power: watts"]
-    for wrong in ({"differences": more[2:]}, {"first": "Power"}, {"first": "Work is done when a force moves"}):
+    with pytest.raises(Refused):  # one difference only, of two things that are no kinds of one thing
+        compare(true=["Work (Unit): joules", "Power (Unit): watts"])
+    with pytest.raises(Refused):  # a definition is no difference
+        compare(differences=[{**d, "aspect": "Definition"} for d in COMPARE["differences"]], true=[f"{n} (Definition): {t}" for n, t in (("Work", "joules"), ("Power", "watts"))])
+    lecture = "Kinetic energy depends on speed. Potential energy depends on height."
+    said = {"first": "Kinetic energy", "second": "Potential energy", "both_are": "energy", "differences": [{"aspect": "Cause", "first": "speed", "second": "height"}]}
+    one = Writer(Model(said, true=["Kinetic energy (Cause): speed", "Potential energy (Cause): height"])).write(lecture, "compare", lecture, 1)
+    assert one.question == "Compare Kinetic energy and Potential energy in terms of: Cause." and one.points == ["Kinetic energy: speed", "Potential energy: height"]
+    for wrong in ({"differences": more[2:]}, {"first": "Power"}, {"first": "Work?"}, {"first": "Work is done when a force moves"}):
         with pytest.raises(Refused):
             compare(**wrong)
     with pytest.raises(Refused, match="proved"):

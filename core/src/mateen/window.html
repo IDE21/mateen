@@ -662,7 +662,7 @@ function editor(i){
     const why=await api().exam_approve(i.id,now.question,now.options,now.right,now.answer,now.points.split('\n'),now.mark);if(why)return why;delete typedItem[i.id];
     const left=(await api().status()).exam.items,at=left.findIndex(x=>x.id===i.id),next=[...left.slice(at+1),...left.slice(0,at)].find(x=>!x.approved);open_item=next?next.id:null;if(!next)say('اعتمدت كل الأسئلة. اضغط «جهّز ملفات الاختبار».')})});
   return el('div',{className:'card'},el('div',{className:'head'},el('span',{textContent:ename(i)})),el('div',{className:'edit'},
-    box(i.kind==='true'||i.kind==='false'?'العبارة':'السؤال',now.question,v=>{now.question=v},3),...(i.kind==='choice'?[el('span',{className:'mute big',textContent:'الخيار المحدد هو الإجابة الصحيحة'+(i.deep?'. الموقف من تأليفي وليس من محاضرتك، تأكد إنه معقول وإن إجابته وحدة':'')})]:[]),...fields,
+    box(i.kind==='true'||i.kind==='false'?'العبارة':'السؤال',now.question,v=>{now.question=v},3),...(i.kind==='choice'?[el('span',{className:'mute big',textContent:'الخيار المحدد هو الإجابة الصحيحة'+(i.deep?'. الموقف من تأليفي وليس من محاضرتك، راجع صياغته وتأكد إنه معقول':'')})]:[]),...fields,
     el('div',{className:'big'},el('span',{className:'mute',textContent:i.kind==='problem'?'من محاضرة: ':'كتبته من هذي الجملة: '}),...(i.kind==='problem'?[]:[el('bdi',{dir:'auto',textContent:i.source})]),el('div',{className:'mute'},el('bdi',{textContent:i.place.replace(/^(.+?), slide /,F+'، شريحة ').replace(/^(.+?), page /,F+'، صفحة ')}))),
     el('label',{},'الدرجة',mark),save,...(i.approved?[el('button',{textContent:'ألغ الاعتماد',onclick:()=>call(async()=>{S=await api().exam_reopen(i.id);draw()})})]:[]),
     el('button',{textContent:'احذف السؤال',onclick:()=>call(async()=>{const items=S.exam.items,at=items.findIndex(x=>x.id===i.id);S=await api().exam_drop(i.id);delete typedItem[i.id];open_item=items[at+1]?.id??null;draw()})})))}
@@ -671,7 +671,7 @@ function examwatcher(){
   const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{examwatch=false;return}
     S.exam=s.exam;if(s.exam.progress){exam();look();return}
     examwatch=false;if(stage==='exam'){const n=s.exam.items.length-before;
-      if(s.exam.trouble)say(told(s.exam.trouble));else{say(n?`الأسئلة الجاهزة لمراجعتك: ${n}.`+(s.exam.short?` وما كتبت ${s.exam.short} لأني ما تأكدت منها، أو ما بقى في المحاضرات معلومات تكفي.`:''):'ما طلع لي سؤال أثق فيه من هالملفات. جرّب ملفات فيها نص أكثر.');if(n){say(REMIND);open_item=s.exam.items.find(i=>!i.approved)?.id??null}}}
+      if(s.exam.trouble)say(told(s.exam.trouble));else{say(n?`الأسئلة الجاهزة لمراجعتك: ${n}.`+(s.exam.short?` وما كتبت ${s.exam.short} لأني ما تأكدت منها، أو ما بقى في المحاضرات معلومات تكفي.${+$('e-case').value?' المواقف تحتاج محاضرة تشرح أربعة مفاهيم أو أكثر بأسمائها.':''}`:''):'ما طلع لي سؤال أثق فيه من هالملفات. جرّب ملفات فيها نص أكثر.');if(n){say(REMIND);open_item=s.exam.items.find(i=>!i.approved)?.id??null}}}
     S=s;draw()}),600);look()}
 $('e-pick').onclick=()=>call(async()=>{S=await api().pick('lectures');draw()});
 $('e-write').onclick=()=>examdo(()=>api().exam_write(Object.fromEntries(['choice','case','judge','essay','compare','problem'].map(k=>[k,Number($('e-'+k).value)]))));
