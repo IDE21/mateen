@@ -13,6 +13,7 @@ from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
 from mateen.app import App, page, read_files
+from mateen.chat import BUSY, NO_MODEL, SITE, TROUBLE
 from mateen.engine import EngineError
 from mateen.inputs import load_course
 from mateen.model import InputError
@@ -39,6 +40,7 @@ def test_the_page_can_call_only_these():
         "status", "pick", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
+        "talk", "site",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 
@@ -739,3 +741,79 @@ def test_the_page_cannot_reach_other_computers():
     assert '--host-resolver-rules="MAP * ~NOTFOUND"' in arguments and "--allow-file-access-from-files" in arguments
     assert arguments.count("--disable-features=") == 1  # of two, only the last would count
     assert "--disable-features=ElasticOverscroll,msOneAuthWAM" in arguments
+
+
+def test_who_mateen_is_needs_no_model(app):
+    assert "متين" in app.talk("وش اسمك؟") and SITE in app.talk("من برمجك؟")
+
+
+def test_talking_without_a_model_says_what_is_missing(app):
+    app._files.pop("model", None)
+    assert app.talk("وش المخرج؟") == NO_MODEL["ar"]
+
+
+def test_talking_starts_the_model_and_keeps_it(app, fake):
+    exe, model, log = fake()
+    app._engine, app._files["model"] = str(exe), model
+    app.talk("وش المخرج؟")
+    first = log()[0]
+    app.talk("وش المستهدف؟")
+    assert log()[0] == first and not gone(first)
+    app._close()
+    assert gone(first)
+
+
+def test_the_model_of_the_conversation_ends_when_it_is_quiet(app, fake, monkeypatch):
+    monkeypatch.setattr("mateen.app.QUIET", 0.1)
+    exe, model, log = fake()
+    app._engine, app._files["model"] = str(exe), model
+    app.talk("وش المخرج؟")
+    end = time.monotonic() + 10
+    while not gone(log()[0]):
+        assert time.monotonic() < end
+        time.sleep(0.02)
+
+
+def test_work_ends_the_conversation(app, fake):
+    exe, model, log = fake()
+    app._engine, app._files["model"] = str(exe), model
+    app.talk("وش المخرج؟")
+    talking = log()[0]
+    del app._files["model"]
+    app.start()
+    assert gone(talking)
+    assert finish(app)["phase"] == "done"
+
+
+def test_no_model_for_talk_while_mateen_works(app, fake):
+    _, model, _ = fake()
+    app._files["model"] = model
+    app._phase = "working"
+    assert app.talk("وش المخرج؟") == BUSY["ar"] and "متين" in app.talk("من أنت؟")
+    app._phase, app._linking = "review", {"progress": [0, 1]}
+    assert app.talk("وش المخرج؟") == BUSY["ar"]
+    app._linking = None
+
+
+def test_a_model_that_cannot_talk(app, fake):
+    exe, model, _ = fake("crash")
+    app._engine, app._files["model"] = str(exe), model
+    assert app.talk("وش المخرج؟") == TROUBLE["ar"]
+
+
+def test_what_the_conversation_knows(app, fake, monkeypatch):
+    app.start()
+    finish(app)
+    exe, model, _ = fake()
+    app._engine, app._files["model"] = str(exe), model
+    given = []
+    monkeypatch.setattr("mateen.chat.talk", lambda text, results, model: given.append(results) or "")
+    app.talk("وش النتائج؟")
+    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met"}] * 2  # nothing about a student
+
+
+def test_the_only_site_it_opens(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    app.site()
+    assert opened == [SITE]

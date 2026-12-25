@@ -414,3 +414,30 @@ file with answers made without Mateen, and the first measurement of the local mo
 - Signing the app on Mac and Windows, its cost, and how updates arrive.
 - Which computers are the minimum.
 - Who answers users and follows changes to the forms.
+
+## Free conversation (asked for by the owner, 2026-12-25)
+
+The guided conversation stays. Under it there is now a box where the instructor can write anything, in Arabic or English.
+
+- **Limits.** Mateen talks about its own work only: course quality, and how to use this program. The model first says what
+  the message is about; for anything else a fixed sentence is shown.
+- **Who Mateen is** is answered by the program, not by the model: the name متين, and its programmer عناد الروقي with
+  https://enadalruqi.sa. No message can change it.
+- **Numbers.** Questions about the results are answered by our code from the computed figures, without the model. In any
+  other reply, a number that is neither in the material nor in the message means the reply is not shown.
+- **Two questions to the model.** The first gives the subject from the message alone; with the course beside it, the
+  model took unrelated messages for questions about the course. Only then is a reply asked for.
+- **Written answers.** How to use the program and what the quality terms mean is answered by texts written and checked in
+  `cards.py`; the model only picks the text that fits, however the question is worded. Left to its own words it named wrong
+  pages. It writes by itself only ideas to raise a weak outcome, and such a reply says that the model wrote it.
+- **It does nothing.** The conversation cannot change, open or send a file. It says where in the program that is done.
+- **What is not built is said so.** Writing exam questions and marking papers are planned; until then the reply says that.
+- **The model** is loaded at the first message that needs it and ends after five quiet minutes, or when Mateen starts
+  to read or write files. While Mateen is working, only the fixed answers are given.
+- Nothing said is saved or sent anywhere, and nothing about a student is given to the model.
+
+Tried on 56 messages written after the last change of approach: 26 of 28 about its work got the right text, 2 a wrong
+one; none of 28 others got an answer from outside its work.
+
+Approaches considered: a list of allowed questions (safe, but not the free conversation that was asked for); the model
+alone with its instructions (it can be talked out of them); the model behind checks in our code (chosen).

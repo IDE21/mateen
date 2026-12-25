@@ -12,10 +12,11 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from base64 import b64encode
 from pathlib import Path
 
-from . import review, update
+from . import chat, review, update
 from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
@@ -31,6 +32,7 @@ from .roster import load_roster
 from .template import write_template
 
 HERE = Path(__file__).parent
+QUIET = 300  # seconds without a message before the model of the conversation ends: it holds 3 GB
 EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
     "files": ("Course files (*.docx;*.pdf)",),  # the specification and the papers together
@@ -113,6 +115,9 @@ class App:
         self._stopped = False
         self._linking: dict | None = None  # the model at work while the instructor checks
         self._linker: threading.Thread | None = None
+        self._talker: LocalModel | None = None  # the model of the free conversation
+        self._talking = threading.Lock()  # one message at a time
+        self._quiet: threading.Timer | None = None
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -351,6 +356,7 @@ class App:
 
     def _go(self, work) -> None:
         self._reset("working")
+        self._end_talk()
         self._stopped = False
         self._thread = threading.Thread(target=work, args=(dict(self._files),))
         self._thread.start()
@@ -413,6 +419,48 @@ class App:
         local, self._local = self._local, None
         if local:
             local.__exit__()
+
+    def talk(self, text: str) -> str:
+        """The reply to one free message. Nothing is changed, kept or sent."""
+        text = str(text)[:1000].strip()
+        if known := chat.fixed(text):
+            return known
+        tongue = chat.asked_in(text)
+        with self._talking:
+            if self._quiet:
+                self._quiet.cancel()
+            if self._phase == "working" or self._linking:
+                return chat.BUSY[tongue]
+            if "model" not in self._files:
+                return chat.NO_MODEL[tongue]
+            try:
+                if not self._talker:
+                    self._talker = local = LocalModel(self._files["model"], self._engine)
+                    if self._phase == "working":  # it began just now, and saw no model to end
+                        raise EngineError("Mateen is working.")
+                    local.__enter__()
+                reply = chat.talk(text, self._results, self._talker)
+            except (EngineError, OSError):
+                local, self._talker = self._talker, None
+                if local:
+                    local.__exit__()
+                return (chat.BUSY if self._phase == "working" else chat.TROUBLE)[tongue]
+            self._quiet = threading.Timer(QUIET, self._end_talk)
+            self._quiet.daemon = True
+            self._quiet.start()
+            return reply
+
+    def _end_talk(self) -> None:
+        if local := self._talker:
+            local.stop()  # whoever waits for an answer is told at once
+        with self._talking:
+            local, self._talker = self._talker, None
+            if local:
+                local.__exit__()
+
+    def site(self) -> None:
+        """The programmer's site, in the browser. Only this address: the page cannot ask for another."""
+        webbrowser.open(chat.SITE)
 
     def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
         linked, left, trouble = list(questions), list(range(len(questions))), ""
@@ -605,6 +653,7 @@ class App:
             self._setup.stop()
         self.stop_getting()
         self.cancel()
+        self._end_talk()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()

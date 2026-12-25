@@ -13,6 +13,7 @@ aside{border-inline-end:1px solid var(--line);display:flex;flex-direction:column
 #log .me{background:var(--tint);border-radius:10px;padding:6px 14px;width:fit-content;max-width:90%}
 #acts{border-top:1px solid var(--line);padding:14px 18px;display:flex;flex-wrap:wrap;gap:8px;max-height:75%;overflow:auto}#acts:empty{display:none}
 #acts .wide{flex:1 1 100%}
+#ask{border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:8px}#ask input{flex:1;min-width:0}#log p{white-space:pre-line}
 main{overflow:auto;background:var(--side);padding:20px 24px 40px}
 section{max-width:860px;margin:0 auto}
 p{margin:0 0 14px}.mute{color:var(--mute);font-size:13px}
@@ -42,7 +43,7 @@ progress{width:100%;accent-color:var(--teal)}
 </style></head><body>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
 <button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button></nav>
-<aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div></aside>
+<aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
 <main>
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
 <section id="working" aria-live="polite" hidden><div class="card row"><div><p id="step"></p><progress id="bar" hidden></progress></div><button id="cancel">إيقاف النموذج</button></div></section>
@@ -158,6 +159,14 @@ const odd=q=>q.odd?`التوصيف ما يذكر \u2068${q.assessment}\u2069 م�
 
 let S={files:{},phase:'files',problems:[],notes:[],outputs:[]},D=null,stage='files',tab='questions',sel=null,chain=Promise.resolve(),ask=null;
 const say=(text,me)=>{const p=el('p',{textContent:text,className:me?'me':'',dir:'auto'});$('log').append(p);p.scrollIntoView({block:'nearest'})};
+// The free conversation. It waits for no other call, and no other call waits for it.
+let asking=false;
+$('ask').onsubmit=async e=>{e.preventDefault();const text=$('free').value.trim();if(!text||asking)return;
+  asking=true;$('free').value='';say(text,true);$('log').lastChild.dataset.free='';const p=el('p',{className:'mute',textContent:'أفكر...'});p.dataset.free='';$('log').append(p);p.scrollIntoView({block:'nearest'});
+  let reply;try{reply=await api().talk(text)}catch{reply='صار خطأ وما قدرت أجاوب. جرّب مرة ثانية.'}
+  asking=false;p.className='';p.dir='auto';p.textContent=reply;if(!p.isConnected)$('log').append(p);
+  if(reply.includes('enadalruqi.sa'))p.append(el('br'),el('button',{type:'button',textContent:/[\u0621-\u064a]/.test(text)?'افتح الموقع':'Open the site',onclick:()=>api().site()}));
+  p.scrollIntoView({block:'nearest'})};
 const REMIND='تذكير: أنا مساعد وممكن أغلط. لازم تراجع الأرقام والنصوص بنفسك قبل ما تعتمدها.';
 const HELLO={
   files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
@@ -243,7 +252,7 @@ const VIEW={
 const between=q=>{const m=/(?:different outcomes: |closest outcome is )([\d., ]+)\./.exec(q.outcome?'':q.note);if(!m)return[];
   const fits=c=>(c.measured||'').split('; ').includes(q.assessment),found=m[1].split(', ').map(x=>D.clos.find(c=>c.code===x)).filter(Boolean);
   return[...found.filter(fits).map(c=>[c,true]),...found.filter(c=>!fits(c)).map(c=>[c,false])]};
-const look=q=>{sel=q.row;ask=null;tab='questions';mode=q.outcome&&!full(q)?'fix':'';while($('log').childElementCount>HELLO.check.length)$('log').lastChild.remove(); // one question at a time
+const look=q=>{sel=q.row;ask=null;tab='questions';mode=q.outcome&&!full(q)?'fix':'';[...$('log').children].slice(HELLO.check.length).forEach(p=>{if(!('free'in p.dataset))p.remove()}); // one question at a time
   const c=D.clos.find(c=>c.code===q.outcome),why=[odd(q),q.note&&ar(q.note)].filter(Boolean).join(' ');if(why)say(why);
   if(!q.outcome){if(!why)say('اختر مخرج هالسؤال.')}else say(mode?'كمّل الناقص في هالسؤال.':q.checked?'هذا أكدته. تقدر تغيّره.':`أشوفه يقيس \u2068${q.outcome}  ${c?.text||''}\u2069. صحيح؟`);draw();
   const e=document.querySelector(`[data-key=q${q.row}]`);if(e){e.style.scrollMargin=`${$('tabs').offsetHeight+12}px 0 12px`;e.scrollIntoView({block:'nearest'})}}; // the tabs stay above and would cover it
