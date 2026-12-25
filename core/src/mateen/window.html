@@ -24,7 +24,6 @@ button{cursor:pointer}input,select,textarea{width:100%;min-width:0}textarea{resi
 .card{background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:0 0 14px;overflow:hidden}
 .row{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row>div{flex:1;min-width:0}.row b{display:block;font-weight:600}
 .name{color:var(--teal);font-weight:600;overflow-wrap:anywhere}
-.note{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .warn{background:var(--warnbg);border-radius:10px;padding:12px 16px;margin:0 0 16px}.warn b{color:var(--warn)}
 ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:0 0 10px}.end{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}#tabs button[aria-selected=true]{background:var(--tint);border-color:var(--teal);font-weight:600}#tabs i{font-style:normal;color:var(--warn);margin-inline-start:6px}
@@ -61,7 +60,6 @@ progress{width:100%;accent-color:var(--teal)}
 </section>
 <section id="s-end" hidden>
 <p>المسودة جاهزة، وباقي دورك في التدقيق.</p>
-<div class="note"><b>تذكير:</b> أنا مساعد، ومخرجاتي مو صحيحة 100٪. دقّق الأرقام والنصوص وتأكد منها قبل ما تعتمدها.</div>
 <h2>تحقق المخرجات</h2><div class="card" id="results"></div>
 <div id="suggest"></div>
 <h2>الملفات</h2><div class="card" id="outputs"></div>
@@ -113,11 +111,12 @@ const odd=q=>q.odd?`التوصيف ما يذكر \u2068${q.assessment}\u2069 م�
 
 let S={files:{},phase:'files',problems:[],notes:[],outputs:[]},D=null,stage='files',tab='questions',sel=null,chain=Promise.resolve(),ask=null;
 const say=(text,me)=>{const p=el('p',{textContent:text,className:me?'me':'',dir:'auto'});$('log').append(p);p.scrollIntoView({block:'nearest'})};
+const REMIND='تذكير: أنا مساعد وممكن أغلط. لازم تراجع الأرقام والنصوص بنفسك قبل ما تعتمدها.';
 const HELLO={
   files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
   check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الخانات المعلّمة، ثم أكّد كل سؤال مع مخرجه.','اضغط أي سؤال عشان تشوف خياراته. كل تعديل ينحفظ على طول.'],
-  work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في التقرير، ثم افتح الملفات ودقّقها.']};
-function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.']:HELLO[to]).forEach(t=>say(t));draw()}
+  work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في التقرير، ثم افتح الملفات ودقّقها.',REMIND]};
+function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:HELLO[to]).forEach(t=>say(t));draw()}
 
 // A redraw between press and release would take the button away from under the click, so it waits.
 let held=null,era=0,drawing=false;

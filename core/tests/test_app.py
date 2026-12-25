@@ -11,7 +11,7 @@ from docx import Document
 from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
-from mateen.app import App
+from mateen.app import App, page
 from mateen.engine import EngineError
 from mateen.inputs import load_course
 
@@ -577,3 +577,11 @@ def test_what_was_linked_stays_when_the_engine_dies_twice(reading, monkeypatch):
     assert 4 <= done < 14 and sum("stopped before" in q["note"] for q in seen) == 14 - done
     assert app.change("course", 0, "instructor", "Example")["notice"] == ""
     assert "stopped answering" in app.status()["notes"][0]  # still there after an edit
+
+
+def test_mateen_says_it_can_be_wrong_at_the_start_and_at_the_end():
+    script = page()
+    first = script.split("files:[", 1)[1].split("],", 1)[0]
+    assert "أنا مساعد وممكن أغلط" in first
+    assert "أنا مساعد وممكن أغلط" in script.split("const REMIND=", 1)[1].split(";", 1)[0]
+    assert script.count(",REMIND]") == 2  # with the results, whether or not the model still writes
