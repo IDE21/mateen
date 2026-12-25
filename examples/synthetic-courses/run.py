@@ -1,7 +1,7 @@
 """Take each synthetic course from its files to the finished report, and compare every step with the answers.
 
 The part of the instructor is played with the answer key: wrong or empty outcomes are corrected and counted.
-Run from core/: uv run python ../examples/synthetic-courses/run.py MODEL.gguf OUT_FOLDER
+Run from core/: uv run python ../examples/synthetic-courses/run.py MODEL.gguf OUT_FOLDER [COURSE ...]
 """
 
 import json
@@ -130,4 +130,4 @@ def main(model: Path | None, out: Path, only: tuple[str, ...] = tuple(COURSES)) 
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]), tuple(sys.argv[3:]) or tuple(COURSES))

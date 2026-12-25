@@ -2,6 +2,11 @@
 name: windows
 on:
   workflow_dispatch:
+    inputs:
+      real_model:
+        description: Try the real 3 GB model on the synthetic courses instead of building the program
+        type: boolean
+        default: false
   push:
     branches: ["feat/windows*"]  # Windows minutes cost double, so not on every branch
     paths: ["core/**", ".github/workflows/windows.yml"]
@@ -16,8 +21,62 @@ env:
   # A 1 MB model that writes nonsense. It proves that a model starts, answers and stops, not that it writes well.
   MODEL: https://huggingface.co/ggml-org/models-moved/resolve/main/tinyllamas/stories260K.gguf
   MODEL_SHA256: 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d
+  # The model Mateen is measured with, about 3 GB
+  REAL_MODEL: https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf
+  REAL_MODEL_SHA256: 217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14
 jobs:
+  real-model:
+    if: inputs.real_model
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [management-ar, networks-en, nursing-en]
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        working-directory: core
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install uv && uv sync --locked
+      - name: Computer
+        run: |
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
+          '{0:N1} GB of memory' -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
+      - name: Get the engine and the model
+        run: |
+          function Get-Checked($url, $to, $sha) {
+            curl.exe --fail --location --silent --show-error --retry 3 --output $to $url
+            if ((Get-FileHash $to -Algorithm SHA256).Hash -ne $sha) { throw "$to is not the expected file" }
+          }
+          Get-Checked "https://github.com/ggml-org/llama.cpp/releases/download/$env:LLAMA/llama-$env:LLAMA-bin-win-cpu-x64.zip" engine.zip $env:LLAMA_SHA256
+          Get-Checked $env:REAL_MODEL model.gguf $env:REAL_MODEL_SHA256
+          Expand-Archive engine.zip unpacked
+          (Get-ChildItem unpacked -Recurse -Filter llama-server.exe | Select-Object -First 1).DirectoryName >> $env:GITHUB_PATH
+      - name: From files to report, compared with the answers
+        run: |
+          $watch = Start-Job {
+            $most = 0; $own = 0
+            while ($true) {
+              foreach ($p in Get-Process llama-server -ErrorAction SilentlyContinue) {
+                $most = [Math]::Max($most, $p.PeakWorkingSet64); $own = [Math]::Max($own, $p.PrivateMemorySize64)
+                '{0:N1} GB in memory at most, {1:N1} GB of it beside the model file' -f ($most / 1GB), ($own / 1GB)
+              }
+              Start-Sleep 2
+            }
+          }
+          uv run --no-sync python ../examples/synthetic-courses/run.py model.gguf trial ${{ matrix.course }}
+          $code = $LASTEXITCODE
+          Receive-Job $watch | Select-Object -Last 1
+          Stop-Job $watch
+          exit $code
   build:
+    if: ${{ !inputs.real_model }}
     runs-on: windows-latest
     timeout-minutes: 25
     defaults:
