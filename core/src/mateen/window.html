@@ -302,8 +302,8 @@ const permit=on=>call(async()=>{later=false;S=await api().look_for_updates(on);d
 let newswatching=false;
 function newswatch(n){ // the answer of the site comes a little later, and the installer comes in pieces
   if(newswatching)return;newswatching=true;
-  const look=()=>setTimeout(async()=>{let s;try{s=await api().status()}catch{newswatching=false;return}
-    S.update=s.update;news();if(s.update.state||s.update.on&&!s.update.new&&--n>0)look();else newswatching=false},700);look()}
+  const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{newswatching=false;return}
+    S.update=s.update;news();if(s.update.state||s.update.on&&!s.update.new&&--n>0)look();else newswatching=false}),700);look()}
 let rate=null,getwatch=false; // when this download began, to say how long is left
 function getting(){ // the row of the model: what the button does, and how far it is
   const g=S.getting||{},on=!!g.state,part=g.done>0&&g.done<g.all;if(!on)rate=null;
@@ -314,11 +314,11 @@ function getting(){ // the row of the model: what the button does, and how far i
   if(!rate||g.done<rate.n)rate={n:g.done,at:Date.now()};
   const s=(Date.now()-rate.at)/1000,left=s>5&&g.done>rate.n?Math.ceil(s/(g.done-rate.n)*(g.all-g.done)/60):0;
   $('getsaid').textContent=g.state==='checking'?'نزل كامل. أتأكد إنه سليم.':`نزل ${GB(g.done)} من ${GB(g.all)}.${left?` باقي ${left<2?'دقيقة أو أقل':left===2?'دقيقتين تقريبًا':left<11?`${left} دقايق تقريبًا`:`${left} دقيقة تقريبًا`}.`:''} تقدر تكمل شغلك.`}
-function getwatcher(){ // only this row is redrawn while the file comes
+function getwatcher(){ // only this row is redrawn while the file comes. In turn with the buttons: a late "stopped" must not end the watch of a new start
   if(getwatch||!S.getting?.state)return;getwatch=true;
-  const look=()=>setTimeout(async()=>{let s;try{s=await api().status()}catch{getwatch=false;return}
+  const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{getwatch=false;return}
     S.getting=s.getting;if(s.getting.state){getting();look();return}
-    getwatch=false;if(s.files.model&&!S.files.model){S.files.model=s.files.model;say('نزل النموذج وصار جاهز.')}draw()},700);look()}
+    getwatch=false;if(s.files.model&&!S.files.model){S.files.model=s.files.model;say('نزل النموذج وصار جاهز.')}draw()}),700);look()}
 let empty=null,more_open=false; // the course facts that were empty when their tab was opened
 let mode='',P=null; // P: the model's suggestions
 const PLACE={'Comment on Student Grades':'التعليق على الدرجات','Recommendations':'التوصيات','Improvement plan':'خطة التحسين'};

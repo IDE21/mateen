@@ -155,6 +155,6 @@ def run(app, window) -> None:
         page("document.getElementById('start').click()")
         result["second_model_pid"] = _until(model_pid, "the model did not start again")
     except Exception:
-        result["ok"], result["error"] = False, traceback.format_exc()
+        result["ok"], result["error"], result["getting"] = False, traceback.format_exc(), app.status()["getting"]
     save()
     window.destroy()
