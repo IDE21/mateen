@@ -422,3 +422,17 @@ def test_text_the_instructor_cannot_see_is_left_out_and_pointed_out(tmp_path, ho
     doc.save(tmp_path / "p.docx")
     q = read_questions(tmp_path / "p.docx", [], [])[0]
     assert "1.1" not in q.text and "hidden text" in q.note and q.marks == 5
+
+
+def test_one_file_with_a_title_line_above_each_assessment(paper):
+    """A title with its share, marks and week, written without a heading style."""
+    asked = [["Item", "Question", "Marks"], ["1", "Define a primary key in your own words.", "5"]]
+    got = paper("Questions of the course", "Quizzes: 10% of the course, week 4", asked, "Midterm exam: 40% of the course, 50 marks, week 7", asked,
+                "Final exam - 60 marks, week 16", "Q1 Define a key. (5 marks)", name="all.docx")  # fmt: skip
+    assert [q.assessment for q in got] == NAMES
+
+
+def test_words_about_another_exam_inside_a_question_change_nothing(paper):
+    got = paper("Midterm exam", "Q1 Write a plan for a course. (5 marks)", "Final exam: what would you put in it?", [["Week", "Topic"], ["1", ""]],
+                "Give your reasons.", "Q2 Define a key. (5 marks)", name="all.docx")  # fmt: skip
+    assert [q.assessment for q in got] == [NAMES[1]] * 2

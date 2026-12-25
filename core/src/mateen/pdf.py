@@ -227,13 +227,14 @@ def _in_order(cells: list[str], from_right: bool, mirrored: bool) -> str:
 
 
 def _sides(lines: list[tuple[float, float]], width: float) -> tuple[float, float]:
-    """The margins of the text. When few lines reach one, it is taken to be as wide as the other."""
+    """The margins of the text. When few lines reach one, it is taken to be as wide as the other. Short lines of one
+    length can look like a margin, so none is taken to be much wider than the other."""
     left, right = min(a for a, _ in lines), max(b for _, b in lines)
     if sum(b > right - 3 for _, b in lines) < 3:
         right = max(right, width - left)
     if sum(a < left + 3 for a, _ in lines) < 3:
         left = min(left, width - right)
-    return left, right
+    return min(left, width - right + 36), max(right, width - left - 36)
 
 
 def _cells(chars: list[dict]) -> tuple[list[str], list[dict]]:
@@ -282,6 +283,14 @@ def _group(chars: list[dict]) -> list[list[dict]]:
     return [own for _, _, own in sorted(lines, key=lambda x: x[0])]
 
 
+def _last_signs(text: str) -> str:
+    """Arabic typed in a left-to-right paragraph has its last signs on the far right, so they were read first."""
+    found = re.match(r"([.:؟?!،,؛;%)\]]+)\s*(?=[\u0621-\u064a])", text)
+    if not found or any(c in found[1] and text.count(o) < text.count(c) for o, c in ("()", "[]")):
+        return text
+    return text[found.end() :] + found[1][::-1]
+
+
 def _begins(x0: float, x1: float, box: tuple[float, float]) -> int:
     """1 when a line leans on the right side, -1 when on the left, 0 when it fills the width or stands in the middle."""
     left, right = x0 - box[0], box[1] - x1
@@ -316,7 +325,8 @@ def _lines(chars: list[dict], page: int, box: tuple[float, float], from_right: b
             first = b
         width = side[0]["x1"] - first["x0"] if back else first["x1"] - side[0]["x0"]
         strange = {"equation"} if any("math" in c["fontname"].lower() and not c["text"].isspace() for c in own) else set()
-        out.append(Line(_tidy(text).strip(), x0, x1, min(c["top"] for c in ink),
+        text = _tidy(text).strip()
+        out.append(Line(_last_signs(text) if rtl else text, x0, x1, min(c["top"] for c in ink),
                         max(c["bottom"] for c in ink), Counter(round(c["size"], 1) for c in ink).most_common(1)[0][0], width, rtl, page, strange))  # fmt: skip
     return [x for x in out if x.text]
 
@@ -490,8 +500,8 @@ def _drawings(page, tables) -> list[Mark]:
     return out
 
 
-def _read(path: Path) -> tuple[list[Line | Table | Mark], float]:
-    """What stands in the file from top to bottom, and the width of its pages."""
+def _read(path: Path) -> tuple[list[Line | Table | Mark], float, float]:
+    """What stands in the file from top to bottom, the width of its pages, and the size of most of its letters."""
     with pdfplumber.open(path) as pdf:
         if len(pdf.pages) > MOST_PAGES:
             raise Unreadable(f"it has more than {MOST_PAGES} pages")
@@ -558,7 +568,7 @@ def _read(path: Path) -> tuple[list[Line | Table | Mark], float]:
         if isinstance(x, Table) and isinstance(before, Table) and before.page == x.page - 1 and _put_together(before, x):
             continue
         out.append(x)
-    return out, float(raw[0][0].width)
+    return out, float(raw[0][0].width), Counter(round(c["size"], 1) for c in ink).most_common(1)[0][0]
 
 
 def _flag(element, kinds) -> None:
@@ -572,7 +582,7 @@ def read_pdf(path: Path):
     if Path(path).stat().st_size > MOST_BYTES:
         raise Unreadable("the file is too large")
     try:
-        items, width = _read(Path(path))
+        items, width, usual = _read(Path(path))
     except Unreadable:
         raise
     except Exception as e:  # the library raises many types for damaged files
@@ -583,7 +593,6 @@ def read_pdf(path: Path):
     doc = Document()
     lines = [x for x in items if isinstance(x, Line)]
     left, right = _sides([(x.x0, x.x1) for x in lines], width) if lines else (0, 0)
-    usual = Counter(x.size for x in lines for _ in x.text).most_common(1)[0][0] if lines else 0
 
     def write(block: list[Line]) -> None:
         for part in _paragraphs(block, left, right):

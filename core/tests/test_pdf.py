@@ -136,3 +136,29 @@ def test_a_damaged_file(tmp_path, data):
 
 def test_a_missing_file(tmp_path):
     assert "cannot be opened" in reason(tmp_path / "midterm.pdf")
+
+
+def test_a_pdf_with_every_assessment_is_read_like_its_word_file():
+    """Its large letters are titles even where most of the small ones stand in tables."""
+    from pathlib import Path
+
+    folder = Path(__file__).parents[2] / "examples" / "golden-course"
+    names = [a.name for a in read_specification(folder / "specification.docx").assessments]
+    word, pdf = (read_questions(folder / f, names, []) for f in ("questions.docx", "pdf/questions.pdf"))
+    assert [(q.assessment, q.marks, q.text) for q in pdf] == [(q.assessment, q.marks, q.text) for q in word]
+
+
+def test_arabic_typed_in_a_left_to_right_paragraph(tmp_path):
+    """Word puts its last sign on the far right, where the line begins."""
+    path = write(tmp_path / "midterm.pdf",
+        right(80, seen("السؤال الأول (5 درجات): عرف المكدس") + ".") + right(110, seen("السؤال الثاني: قارن بينهما (7 درجات") + ")"))  # fmt: skip
+    assert ask(path) == [("Q1", 5, "السؤال الأول (5 درجات): عرف المكدس."), ("Q2", 7, "السؤال الثاني: قارن بينهما (7 درجات)")]
+
+
+def test_a_title_below_short_lines_is_not_joined_to_them(tmp_path):
+    """Three lines of one length do not show where the page ends."""
+    same = "({} marks): Write a loop that adds the even numbers."
+    page = b"".join(text(72, 80 + 14 * n, t) for n, t in enumerate(
+        ["Midterm: 40%, week 7", "Question 1 " + same.format(5), "Question 2 " + same.format(6), "Question 3 " + same.format(7), "Final: 60%, week 9", "Question 1 (9 marks): Define a stack."]))  # fmt: skip
+    got = read_questions(write(tmp_path / "all.pdf", page), ["Midterm", "Final"], [])
+    assert [(q.assessment, q.marks) for q in got] == [("Midterm", 5), ("Midterm", 6), ("Midterm", 7), ("Final", 9)]

@@ -621,6 +621,13 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                 if not title and not from_name and len(text) < 80:
                     named = _assessment_in(text, assessments)
                     title = named if _is_title(text, named) else ""
+                if not title and not from_name and len(text) < 150 and following is not None:  # "Midterm exam: 25%, 50 marks, week 7"
+                    below, body = blocks[following]
+                    if starts[following] or below == "tbl" and _question_table(_rows(body), form=False):
+                        lead = re.split(r"\s*(?:[:(،,|]|\s[-–—]\s)", text, maxsplit=1)[0]
+                        named = _assessment_in(lead, assessments) if lead != text else ""
+                        title = named if _is_title(lead, named) else ""
+                        heading = heading or bool(title)
                 if title and (heading or len(text) < 80):
                     close()
                     section, automatic, last = title, 0, 0
