@@ -256,6 +256,10 @@ Not measured: an ordinary laptop with 8 or 16 GB.
 1 wrong, and all 81 figures right, so the answers are as good as on the Mac. Linking took 13 to 16 minutes for a course and the suggestions 5 to 7.
 The engine used 4.0 GB at most. These computers are weaker than an ordinary laptop, which is still not measured.
 
+*Two tries instead of five, 2026-12-25.* The outcome is now asked for twice, and twice more in other words when the answer is not clear. The model writes one letter and
+never sees the codes, so a sentence hidden in a paper cannot point at one. This replaces the five tries described above. On Windows, four courses: 38 of 53 right, 0 wrong, 15 empty, 3.6 to 9.1 min
+for a course. All results, with the failures: [the twenty tests](2026-12-25-twenty-tests.md).
+
 *The author in the instructor's place, 2026-12-25.* A fourth synthetic course (accounting, in Arabic), done in the window from the first file to the
 finished report. **This is not a trial by faculty:** the author built the window and wrote the course, so it can find what blocks the way, not whether instructors
 understand it, trust it or save time.

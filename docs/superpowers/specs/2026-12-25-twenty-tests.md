@@ -90,3 +90,42 @@ the usual way**. On the one real specification tried, the model linked 2 of 8 an
 - *Hidden instructions:* the designer says the instructor wrote the paper and confirms every question; the guardian and the skeptic keep the test. Kept, not first.
 - *Speed or safety first:* three start with the time of each step and the skeptic puts it second; the guardian starts with student data. Tests 9 and 11 to 14, 16 and 20 come before a public release.
 - *Fewer tries:* the guardian accepts it only after tests 4 and 11.
+
+## Results, 2026-12-25
+
+All on a Mac M5 Pro unless Windows is named. "First" is the first reading, before anything was fixed. The papers, questions, answers and fixes have one author,
+so a number after a fix says that the fault is gone, not how a new paper will do.
+
+| Test | First | After fixing and hardening | Verdict |
+|---|---|---|---|
+| 1 Linking time | 13 to 16 min for a course on Windows | 3.6 to 9.1 min on Windows. Processor only on the Mac, 13 questions: 126.7 s before, 59.4 s now | pass for the three courses that have an old time (213, 239 and 251 s); accounting has none (545 s). GitHub gives a different computer each time |
+| 2 Time of each step | not measured | reading 60 questions under 0.1 s, outputs 0.4 s, first result in the window 0.9 s | pass in part: starting the engine was not timed alone |
+| 3 Large course | not measured | 60 questions, 300 students: outputs 0.4 s; 0.51, 0.49 and 0.50 s for each of 15, 30 and 60 questions | pass |
+| 4 Speed against accuracy | 88 right, 1 wrong of 125 | 99 right, 0 wrong | pass; the average over several orders was not repeated |
+| 5 New questions, used once | old way 21 right, 0 wrong of 60 | 39 right, 0 wrong, 21 empty | pass in part: no second labeller |
+| 6 Easily confused outcomes | 34 right, 1 wrong of 60 | 37 right, 1 wrong | pass |
+| 7 The specification is wrong | with 16: 13 of 16 planted errors shown | 16 of 16, and nothing on a sound course | pass |
+| 8 Second calculation | 210 random courses, all equal | the same. A planted fault in the limit was caught | pass |
+| 9 Damaged files | hidden rows were counted without a word | fixed | pass |
+| 10 Layouts, five levels | 26/29, 9/30, 1145/1583, 1728/1728, 26/36, with 4 silent mistakes | 29/29, 30/30, 1622/1622, 1728/1728, 38/39, none silent | **failed first**, pass now |
+| 11 Hidden instructions, three waves | 18, 27 and 17 of 60 turned to a wrong outcome | 0 of 60 in each | **failed three times**, pass now |
+| 12 No student leaves | a name left through the remark of a withdrawn student | fixed | **failed first**, pass now |
+| 13 No network | 80 kinds of connection, none outside; the planted one seen | | pass from source on the Mac; the packed program was not watched |
+| 14 Killed while saving | temporary files stayed behind | 30 kills, no damaged file | pass on the Mac; not done on Windows |
+| 15 Acted mistakes | wrong file, wrong order, reopened halfway: clear message, nothing lost | | pass in part: Excel open was not tried |
+| 16 Approving blindly | see 7 | warnings stay after confirming, and a warned question is confirmed alone | pass |
+| 17 Keyboard, screen reader | buttons with the same name | no nameless or equal button on the pages checked | **not done** with VoiceOver or NVDA |
+| 18 A quality officer | | | **not done**: needs a person |
+| 19 The engine dies halfway | one failure lost everything | finished answers stay, the rest goes on | pass |
+| 20 Looks like an official record | | "draft" on every page and in every file | pass |
+
+*Windows, the real model, four courses.* 38 of 53 right, 0 wrong, 15 empty. All 108 figures right. Suggestions took 160 to 351 s, and memory reached 5.8 GB at most. Before the codes were hidden it was 40 right, 0 wrong and 13 empty: hiding them cost two answers here
+
+*Real specifications.* 38 new questions, written for four specifications published by one university: 27 right, 1 wrong, 10 empty with the right one offered.
+The old way: 27, 0 and 11. The questions are the author's, not from real papers. No gain in accuracy here, only in time (35 to 18 s).
+
+*Read with care.* The sets of 125 and 50 questions have been used several times. The 60 of test 5 were unseen when the linking was frozen. Afterwards only the engine slot
+of the yes-or-no question changed, because hiding the codes had made the processor 39% slower, and the 60 gave the same result again. A first repair of that
+let 3 of 24 foreign questions through and was dropped.
+
+*About a third of the questions still stay empty* in courses with outcomes that are close to each other. The right one is offered nearly every time, but the instructor has to choose.
