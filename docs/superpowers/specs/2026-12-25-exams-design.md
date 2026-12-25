@@ -243,5 +243,27 @@ Lectures and judging by the author, no real course. Each round found faults that
 | 4 fresh lectures, through the program | 34 of 36 | 3, all problems | A problem the lecture never taught, the formula given away, 208.33 pieces: fixed |
 | Problems again, 8 passages with a calculation | 14 of 24 | 1 gave the formula away | All 14 answers right; that wording is refused now |
 
-Eighteen questions take about 50 seconds on a Mac with an M chip. Questions stay close to the text: they ask for knowledge and simple use more than analysis.
-Not covered: pictures and drawn equations of the slides, the outcome each question measures (the course pages do that when the paper is read), real lectures.
+Eighteen questions take about 50 seconds on a Mac with an M chip. Not covered: pictures and drawn equations of the slides, the outcome each question measures (the course pages do that when the paper is read), real lectures.
+
+### Situations and comparisons (built 2026-12-25)
+
+Two more kinds, with their own places on the page, for questions that ask for more than remembering:
+
+- Situation: a short story that the lecture does not tell, and four options. It passes the checks of the options above. A story whose words are
+  mostly the lecture's, or that names the answer, is refused; a question that only repeats the definition becomes "Which of these fits this situation?".
+  The right option may be proved by what the lecture teaches, since the lecture cannot tell a new story.
+- Comparison: the model gives two things and their differences only; the question is put together by our code. Each side of a difference
+  is proved alone, and must not fit the other thing. What the lecture does not say of both is dropped. One proved difference is enough.
+  A pair is compared once.
+
+The checks of situations were chosen on 24 written and judged by hand: 12 of the 13 good ones pass, and 1 of the 11 bad ones. "Would an expert be sure?" was dropped,
+as it refused nearly every good Arabic one. Then on six fresh invented lectures (three Arabic, three English), through the program, judged by the author:
+
+| Kind | Offered | Faulty |
+|---|---|---|
+| Situations | 16 of 24 | 4: the best answer not among the options, a weak use of "generalisation", poisoning after one meal, a tester told to do what was already done |
+| Comparisons | 7 of 10 | 0 |
+
+So about one situation in four needs correcting, more than the plain questions. The page says beside each that the story is Mateen's own.
+The three missing comparisons were those of two Arabic lectures, each with one real difference only. One difference was then allowed, and the same lectures gave 6 of 6.
+Not covered: real lectures, and judging by an instructor.

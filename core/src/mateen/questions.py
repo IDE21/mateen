@@ -96,12 +96,13 @@ class Item:
     mark: Fraction
     source: str
     place: str
+    deep: bool = False  # it asks for use or analysis
     approved: bool = False
 
 
 def _item(n: int, w: Written) -> Item:
     mark = Fraction(len(w.points) if w.kind == "essay" else 2 if w.kind == "problem" else 1)
-    return Item(n, w.kind, w.question, w.options, w.options.index(w.answer) if w.options else None, "" if w.options else w.answer, w.points, mark, w.source, w.place)
+    return Item(n, w.kind, w.question, w.options, w.options.index(w.answer) if w.options else None, "" if w.options else w.answer, w.points, mark, w.source, w.place, w.deep)
 
 
 class Exam:
@@ -123,6 +124,7 @@ class Exam:
         self.short = 0  # asked for and not offered
         self.saved: dict[str, Path] = {}
         self._turn = 0  # of the problems
+        self._pairs: set[tuple[str, ...]] = set()  # what was compared already
         self._used: set[str] = set()  # sentences that were asked about, so that a second round asks about others
 
     def status(self) -> dict:
@@ -141,7 +143,7 @@ class Exam:
     @staticmethod
     def _told(i: Item) -> dict:
         return {"id": i.id, "kind": i.kind, "question": i.question, "options": i.options, "right": i.right, "answer": i.answer,
-                "points": i.points, "mark": told(i.mark), "source": i.source, "place": i.place, "approved": i.approved}  # fmt: skip
+                "points": i.points, "mark": told(i.mark), "source": i.source, "place": i.place, "deep": i.deep, "approved": i.approved}  # fmt: skip
 
     def take(self, paths: list[Path]) -> None:
         with self._lock:
@@ -175,12 +177,12 @@ class Exam:
     def write(self, model: Path, counts: dict) -> str:
         """counts: how many of each kind. True and false are one kind for the page: "judge"."""
         try:
-            wanted = {kind: int(counts.get(kind) or 0) for kind in ORDER}
+            wanted = {kind: int(counts.get(kind) or 0) for kind in (*ORDER, "case", "compare")}
         except (TypeError, ValueError, AttributeError):
             return "value"
         if min(wanted.values()) < 0 or not 0 < sum(wanted.values()) <= MOST - len(self.items):
             return "value"
-        kinds = [k for k in ("choice", "essay", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
+        kinds = [k for k in ("choice", "case", "essay", "compare", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
         with self._lock:
             if self.progress:
                 return "busy"
@@ -215,7 +217,7 @@ class Exam:
                 return found
 
         def one(writer: Writer, kind: str) -> None:
-            for turn in range(TRIES):
+            for turn in range(TRIES.get(kind, 4)):
                 if self._stopped:
                     break
                 if kind == "problem":  # about a way to calculate, not about one sentence
@@ -270,6 +272,9 @@ class Exam:
             same = {flat(i.question) for i in self.items} | {flat(i.options[i.right]) for i in self.items if i.options}
             if flat(w.question) in same or w.options and len(flat(w.answer).split()) > 1 and flat(w.answer) in same:
                 return False
+            if w.pair and w.pair in self._pairs:
+                return False
+            self._pairs.add(w.pair)
             self.items.append(_item(self._next, w))
             self._next += 1
         return True

@@ -27,7 +27,7 @@ class Model:
         self.written, self.true, self.sums, self.free = written, set(true), list(sums), free
         self.asked = []
 
-    def answer(self, prompt, schema, seed, system=None):
+    def answer(self, prompt, schema, seed, system=None, most=400):
         self.asked.append(prompt)
         fields = schema["properties"]
         if "expression" in fields:
@@ -37,7 +37,7 @@ class Model:
         if fields.get("answer", {}).get("enum") == ["yes", "no"]:
             if "say the same thing" in prompt:
                 return {"answer": "yes" if self.free is None else self.free}
-            if "makes this statement wrong" in prompt or "Do these points" in prompt:
+            if "of the same rank" in prompt or "makes this statement wrong" in prompt or "Do these points" in prompt:
                 return {"answer": "yes"}
             said = next(line for line in prompt.splitlines() if line.startswith(("Statement: ", "Answer: "))).split(": ", 1)[1]
             return {"answer": "yes" if said in self.true else "no"}
@@ -97,6 +97,64 @@ def test_every_point_of_an_essay_is_proved():
     points = ["Work needs a force.", "Work needs a distance."]
     assert write("essay", {"question": "Explain what work needs.", "points": points}, true=points).points == points
     assert refused("essay", {"question": "Explain what work needs.", "points": points}, true=points[:1]) == "not proved"
+
+
+CASE = {**{k: v for k, v in CHOICE.items() if k != "question"}, "situation": "Two pumps lift the same water to the same roof, and the old pump needs twice the minutes of the new one.",
+        "question": "In what do the pumps differ?", "correct": "Power", "wrong1": "Energy", "wrong2": "Height", "wrong3": "Weight"}  # fmt: skip
+
+
+def test_a_situation_is_new_and_does_not_tell():
+    made = write("case", CASE, true=["Power"])
+    assert made.kind == "choice" and made.deep and made.question == f"{CASE['situation']} {CASE['question']}" and made.answer == "Power"
+    retold = write("case", {**CASE, "question": "What is the rate of doing work, in watts, called?"}, true=["Power"])
+    assert retold.question.endswith("Which of these fits this situation?")
+    assert refused("case", {**CASE, "situation": "A force of 20 N moves a box 3 m, and it does 60 J of work."}, true=["Power"]) == "not a new situation"
+    assert refused("case", {**CASE, "question": "Which pump has more power?"}, true=["Power"]) == "the question tells the answer"
+
+
+def test_a_situation_is_judged_by_what_the_lecture_teaches():
+    class Strict(Model):  # says that the lecture does not tell the situation, as it does not
+        taught = "yes"
+
+        def answer(self, prompt, *a, **k):
+            if "Is this answer to the question correct" in prompt and "Answer: Power" in prompt:
+                return {"answer": "no"}
+            if "teaches what decides it" in prompt:
+                return {"answer": self.taught}
+            return super().answer(prompt, *a, **k)
+
+    model = Strict(CASE, true=["Power"])
+    assert Writer(model).write(f"{LECTURE} {FACT}", "case", FACT, 1).answer == "Power"
+    model.taught = "no"
+    with pytest.raises(Refused, match="not proved"):
+        Writer(model).write(f"{LECTURE} {FACT}", "case", FACT, 1)
+
+
+COMPARE = {"first": "Work", "second": "Power", "both_are": "quantities", "differences": [
+    {"aspect": "Unit", "first": "joules", "second": "watts"}, {"aspect": "Meaning", "first": "force × distance", "second": "rate of work"}]}  # fmt: skip
+
+
+def compare(true=("Work (Unit): joules", "Power (Unit): watts", "Work (Meaning): force × distance", "Power (Meaning): rate of work"), **new):
+    return Writer(Model({**COMPARE, **new}, true=true)).write(f"{LECTURE} {FACT}", "compare", FACT, 1)
+
+
+def test_a_comparison_is_put_together_from_proved_differences():
+    made = compare()
+    assert made.question == "Compare Work and Power in terms of: Unit, Meaning." and made.kind == "essay" and made.deep
+    assert made.points == ["Unit: Work: joules; Power: watts", "Meaning: Work: force × distance; Power: rate of work"]
+    more = [*COMPARE["differences"], {"aspect": "Use", "first": "Not mentioned", "second": "watts"}, {"aspect": "Kind", "first": "joules", "second": "joules"}]
+    assert len(compare(differences=more).points) == 2
+    one = compare(true=["Work (Unit): joules", "Power (Unit): watts"])
+    assert one.question == "Compare Work and Power in terms of: Unit." and one.points == ["Work: joules", "Power: watts"]
+    for wrong in ({"differences": more[2:]}, {"first": "Power"}, {"first": "Work is done when a force moves"}):
+        with pytest.raises(Refused):
+            compare(**wrong)
+    with pytest.raises(Refused, match="proved"):
+        compare(true=["Work (Unit): joules"])
+
+
+def test_a_text_that_was_cut_off_is_refused():
+    assert refused("choice", {**CHOICE, "wrong1": ("The amount of work " * 10)[:140]}, true=[CHOICE["correct"]]) == "cut off"
 
 
 def test_the_answer_of_a_problem_is_computed_here():
@@ -193,6 +251,9 @@ class Fake:
             raise Refused("x")
         if kind == "choice":
             return Written(kind, f"What of {about}", f"right {about}", [f"wrong {about}", f"right {about}", "c", "d"], source=about)
+        if kind in ("case", "compare"):
+            kind, about, deep = {"case": "true", "compare": "essay"}[kind], f"deep {about}", True
+            return Written(kind, about, "", points=["One"], source=about, deep=deep)
         return Written(kind, f"{kind} {about}", {"false": "The truth", "problem": "2 * 3 = 6"}.get(kind, ""), points=["One", "Two"] if kind == "essay" else [], source=about)
 
 
@@ -234,6 +295,11 @@ def test_a_fact_refused_for_one_kind_is_kept_for_another(exam, monkeypatch):
     run(exam, choice=6, judge=24)
     assert len(exam.items) == 24 and exam.short == 6
     assert exam.items[0].place in ("w1.pptx, slide 1", "w2.pptx, slide 1") or "slide" in exam.items[0].place and "-" not in exam.items[0].place
+
+
+def test_questions_of_analysis_are_asked_for_apart(exam):
+    run(exam, choice=1, case=2, compare=1)
+    assert [i["deep"] for i in exam.status()["items"]] == [False, True, True, True]
 
 
 def test_what_was_not_found_is_told(exam, tmp_path):

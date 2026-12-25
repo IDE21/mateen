@@ -249,14 +249,14 @@ class LocalModel:
         except OSError as e:
             raise EngineError(f"The model stopped answering ({e}).") from None
 
-    def answer(self, prompt: str, schema: dict, seed: int, system: str = SYSTEM, slot: int = -1) -> dict | None:
+    def answer(self, prompt: str, schema: dict, seed: int, system: str = SYSTEM, slot: int = -1, most: int = 400) -> dict | None:
         """The model's answer in the shape of schema, or None when it is not readable."""
         body = {
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "temperature": 0.2,
             "seed": seed,
             "id_slot": slot,  # -1: any that is free
-            "max_tokens": 400,
+            "max_tokens": most,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "answer", "strict": True, "schema": schema},
