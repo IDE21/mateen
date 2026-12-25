@@ -13,6 +13,17 @@ function Invoke-Setup([string]$name) {
     $run = Start-Process $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LANG=ar", "/LOG=`"$Results\$name.log`"" -PassThru -Wait
     $run.ExitCode
 }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace Win -Name Api -MemberDefinition @"
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+[DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool draw);
+"@
+function Save-Screen([string]$name) {
+    $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+    $image.Save("$Results\$name.png")
+}
 function Invoke-Get([string]$name) {
     $folder = Join-Path $env:RUNNER_TEMP $name
     New-Item -ItemType Directory -Force $folder | Out-Null
@@ -25,13 +36,9 @@ function Invoke-Get([string]$name) {
 }
 
 # 1. What the instructor sees first.
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $wizard = Start-Process $Setup -ArgumentList "/LANG=ar" -PassThru
 Start-Sleep 6
-$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$image = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-[System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-$image.Save("$Results\setup.png")
+Save-Screen "setup"
 Get-CimInstance Win32_Process -Filter "ParentProcessId=$($wizard.Id)" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Stop-Process -Id $wizard.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep 2
@@ -39,6 +46,24 @@ Start-Sleep 2
 # 2. Installed for this user only.
 if ($code = Invoke-Setup "install") { throw "the installer ended with $code" }
 foreach ($path in "$app\Mateen.exe", "$app\LICENSE.txt", $key, $menu, $desktop) { if (-not (Test-Path $path)) { throw "missing: $path" } }
+
+# Its icon on the desktop opens it. The pictures are for a person to look at.
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 3
+Save-Screen "desktop"
+Start-Process $desktop
+$end = (Get-Date).AddSeconds(40)
+while (-not ($shown = Get-Process Mateen -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0)) {
+    if ((Get-Date) -gt $end) { throw "the desktop icon did not open Mateen" }; Start-Sleep 1
+}
+Start-Sleep 8
+Save-Screen "opened"
+[Win.Api]::ShowWindow($shown.MainWindowHandle, 9) | Out-Null  # as a window, not the whole screen
+[Win.Api]::MoveWindow($shown.MainWindowHandle, 110, 40, 890, 640, $true) | Out-Null
+Start-Sleep 3
+Save-Screen "window"
+Get-Process Mateen | Stop-Process -Force
+Start-Sleep 3
 
 # 3. The button brings the real model, with a stop on the way, and the model starts.
 $got = Invoke-Get "get"
