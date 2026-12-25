@@ -17,6 +17,7 @@ function Get-Engines { @(Get-Process llama-server -ErrorAction SilentlyContinue)
 # Every connection seen while Mateen works, by program. Edge WebView2 draws the page: only the one that Mateen started counts.
 $seen = @{}
 $names = @{}
+$lines = @{}
 function Get-Name([int]$id) {
     if (-not $names.ContainsKey($id)) {
         $process = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
@@ -26,6 +27,7 @@ function Get-Name([int]$id) {
             if (-not $above -or $above.Name -eq "Mateen.exe") { break }
             $above = Get-CimInstance Win32_Process -Filter "ProcessId=$($above.ParentProcessId)" -ErrorAction SilentlyContinue
         }
+        if ($name -eq "msedgewebview2.exe" -and $above.Name -eq "Mateen.exe") { $lines["$($process.CommandLine)"] = $true }
         $names[$id] = if ($above.Name -eq "Mateen.exe") { "own $name" } else { "other $name" }
     }
     $names[$id]
@@ -89,6 +91,7 @@ $pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
 if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"
+$lines.Keys | Where-Object { $_ -notmatch "--type=" -or $_ -match "NetworkService" } | Out-File "$Results\page-program.txt"
 $seen.Keys | Sort-Object | Tee-Object "$Results\network.txt" | Write-Host
 foreach ($part in "own llama-server.exe reached 127.0.0.1", "own msedgewebview2.exe ran") {
     if (-not $seen.ContainsKey($part)) { throw "not seen: $part, so the network check proves nothing" }
