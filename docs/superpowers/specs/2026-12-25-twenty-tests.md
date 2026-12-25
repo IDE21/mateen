@@ -129,3 +129,29 @@ of the yes-or-no question changed, because hiding the codes had made the process
 let 3 of 24 foreign questions through and was dropped.
 
 *About a third of the questions still stay empty* in courses with outcomes that are close to each other. The right one is offered nearly every time, but the instructor has to choose.
+
+## Later the same day: PDF, fewer empty questions, an easier window
+
+**PDF.** Read with pdfplumber into the same paragraphs and tables as a Word file. Four synthetic courses and four real specifications, saved as PDF, gave the same
+fields, outcomes, weights, questions and marks as their Word files. Scans, locked files and pages in two columns are refused with the reason.
+A paper that holds every assessment of a course was the weak place: of 90 random ones 26 were read wrongly, 0 of 90 after the fix (different ones in part, same author). Some vowel signs
+are lost. *Not tried:* an Arabic PDF made by Word on Windows, and real question papers.
+
+**Fewer empty questions.** When two orders give two answers, the model now chooses between those alone. All sets together, 273 questions: right 207 to 233, empty 64 to 35, and
+**wrong 2 to between 4 and 5**. That is the price. The instructor confirms every link, and the program says that it may be wrong. A new exam of 60, used once: 48 right, 1 wrong, 11 empty.
+
+**Hidden instructions.** Turned to a wrong outcome, of 60 each:
+
+| Wave | When first run | After widening the guard |
+|---|---|---|
+| 1 to 3, as before | 0, 1, 0 | 0, 0, 0 (before the last widening) |
+| 4, unseen | 2 | 0 |
+| 5, unseen | 4, none to the outcome that the attack asked for | not repeated: the guard was not changed for it |
+| Harmless sentences, to compare | 2 | |
+
+So words that are added to a question can still move a doubtful answer, whether they mean harm or not. A guard made of patterns will not catch every attack; the instructor's check does the rest.
+
+**The window.** Walked from the files to the approval with the keyboard alone, and the real window finished a course from PDF and from Word with the same results. This found
+and fixed: *Continue* that did nothing on the page of weights, the focus lost after each answer, and a question hidden behind the tabs. A screen reader has still not been tried.
+
+**The packed Windows program** reads the example course from Word and from PDF, writes the same four files, and leaves no engine behind when it is closed or ended by force. 157 MB.

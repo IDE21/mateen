@@ -194,7 +194,11 @@ function input(part,row,field,value,o={}){
   e.dataset.key=[part,row,field].join();e.setAttribute('aria-label',o.label||field);
   // Leaving the field sends what was typed, also when a redraw came in between. A date reports every digit, so it waits for that.
   e.sent=e.value;const send=()=>{if(drawing||e.value===e.sent)return;e.sent=e.value;edit('change',part,row,field,e.value)};
-  e.onblur=send;if(o.type!=='date')e.onchange=send;return e}
+  e.onblur=send;if(o.type!=='date')e.onchange=send;
+  // Enter goes on to the next empty field, or to the green button when none is left.
+  if(!o.long&&!o.options)e.onkeydown=v=>{if(v.key!=='Enter'||v.isComposing)return;v.preventDefault();const within=!!e.closest('#table');send();
+    call(()=>{const n=within&&document.querySelector('#table .need')||document.querySelector('#acts .go');n?.focus()})};
+  return e}
 const lab=(text,node,big)=>el('label',{className:big?'big':''},text,node);
 const drop=(part,row,what)=>el('button',{textContent:'حذف',onclick:()=>{ask={text:`أحذف ${what||'هالسطر'}؟`,yes:()=>edit('remove',part,row)};draw()}});
 const more=(part,text)=>el('div',{className:'end'},el('button',{textContent:text,onclick:()=>edit('add',part)}));
@@ -234,18 +238,18 @@ const between=q=>{const m=/(?:different outcomes: |closest outcome is )([\d., ]+
 const look=q=>{sel=q.row;ask=null;tab='questions';mode=q.outcome&&!full(q)?'fix':'';while($('log').childElementCount>HELLO.check.length)$('log').lastChild.remove(); // one question at a time
   const c=D.clos.find(c=>c.code===q.outcome),why=[odd(q),q.note&&ar(q.note)].filter(Boolean).join(' ');if(why)say(why);
   if(!q.outcome){if(!why)say('اختر مخرج هالسؤال.')}else say(mode?'كمّل الناقص في هالسؤال.':q.checked?'هذا أكدته. تقدر تغيّره.':`أشوفه يقيس \u2068${q.outcome}  ${c?.text||''}\u2069. صحيح؟`);draw();
-  document.querySelector(`[data-key=q${q.row}]`)?.scrollIntoView({block:'nearest'})};
+  const e=document.querySelector(`[data-key=q${q.row}]`);if(e){e.style.scrollMargin=`${$('tabs').offsetHeight+12}px 0 12px`;e.scrollIntoView({block:'nearest'})}}; // the tabs stay above and would cover it
 // The next question that needs the instructor. Those without a warning are confirmed by the group.
 const waits=()=>D.questions.find(q=>!q.outcome&&!S.linking)||D.questions.find(q=>q.outcome&&!full(q))||D.questions.find(q=>q.outcome&&!q.checked&&(q.odd||q.note));
 const onward=row=>call(()=>{if(sel!==row||stage!=='check'||!D)return;const now=D.questions.find(q=>q.row===row);
   if(now&&!now.checked){mode=now.outcome&&!full(now)?'fix':'';const w=odd(now);if(w)say(w);return draw()}
   const next=waits();if(next)return look(next);
   sel=null;mode='';const n=D.questions.filter(q=>!q.checked).length;say(S.linking?'باقي الأسئلة أربطها الحين.':n?`الباقي ${n} وما عليها تنبيه. اقرأها وأكّد كل مجموعة مرة وحدة.`:'أكدت كل الأسئلة.');draw()});
-function carry(t){tab=t;sel=ask=empty=null;mode='';const q=t==='questions'&&waits();if(q)return look(q);draw();
-  const e=document.querySelector('#table .need')||(t==='questions'&&document.querySelector('.head .act'));if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'center'})}else document.querySelector('main').scrollTop=0}
+function carry(t){const here=tab===t;tab=t;sel=ask=empty=null;mode='';const q=t==='questions'&&waits();if(q)return look(q);draw();
+  const e=document.querySelector('#table .need')||(t==='questions'&&document.querySelector('.head .act'))||(t==='assessments'&&here&&$('compared'));if(e){e.focus({preventScroll:true});e.scrollIntoView({block:'center'})}else document.querySelector('main').scrollTop=0}
 function choose(q,code){mode='';edit('change','questions',q.row,'outcome',code);
   call(()=>{const now=D?.questions.find(x=>x.row===q.row);if(now?.outcome===code&&full(now)&&!now.odd)edit('confirm',[q.row]);onward(q.row)})} // one the specification contradicts is asked again
-const choice=(q,c,why)=>{const x=el('button',{textContent:`${c.code}  ${c.text}`,className:'wide'+(c.code===q.outcome||why?' act':''),onclick:()=>choose(q,c.code)});x.style.textAlign='start';if(why)x.append(el('small',{className:'mute',textContent:' · يوافق التوصيف'}));return x};
+const choice=(q,c,why)=>{const x=el('button',{dir:'auto',textContent:`${c.code}  ${c.text}`,className:'wide'+(c.code===q.outcome||why?' act':''),onclick:()=>choose(q,c.code)});x.style.textAlign='start';if(why)x.append(el('small',{className:'mute',textContent:' · يوافق التوصيف'}));return x};
 
 function acts(){ // the buttons under Mateen's messages
   const b=(text,onclick,cls='act')=>el('button',{textContent:text,onclick,className:cls});
@@ -295,7 +299,7 @@ const decide=(r,d)=>call(async()=>{const why=await api().decide(r.row,d,r.text,r
 
 function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
 function paint(moved){
-  const busy=S.phase==='working',old=document.activeElement,key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
+  const busy=S.phase==='working',old=document.activeElement,acting=$('acts').contains(old),pressed=old.tagName==='BUTTON'&&$('table').contains(old),key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
   for(const k of ['specification','papers','course','grades','model','drafts','students'])$('f-'+k).textContent=S.files[k]||'';
   document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row)return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
   const writing=busy&&S.step==='model'&&S.outputs.length>0; // the report is ready: it can be read meanwhile
@@ -318,8 +322,11 @@ function paint(moved){
   $('acts').replaceChildren(...(busy?[]:acts()));$('log').scrollTop=$('log').scrollHeight; // the buttons may leave it less room
   document.querySelector('main').scrollTop=top;
   if(key){const e=document.querySelector(`[data-key="${CSS.escape(key)}"]`);if(e&&!moved){if(typed&&old.value!==old.sent)e.value=typed[0];e.focus({preventScroll:true});if(typed&&typed[1]!=null)try{e.setSelectionRange(typed[1],typed[1])}catch{}}}
+  // From the keyboard one answer follows another: the buttons were made again, so the first of them takes the focus.
+  if((acting||pressed)&&document.activeElement===document.body)(pressed&&$('table').querySelector('.head .act')||$('acts').querySelector('.go')||$('acts').querySelector('button,input,textarea,select'))?.focus({preventScroll:true});
   document.body.dataset.phase=S.phase;document.body.dataset.stage=stage;
 }
+$('acts').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.repeat)e.preventDefault()}); // a key held down does not confirm the next question
 async function show(s){
   const before=S.phase;S=s;
   if(s.phase==='working'){if(s.step==='model'&&s.outputs.length&&stage!=='end'){stage='';go('end')}else draw();setTimeout(async()=>show(await api().status()),300);return}

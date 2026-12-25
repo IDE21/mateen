@@ -203,7 +203,7 @@ five times with the outcomes in another order. Five equal answers fill the cell;
 
 With the empty one filled by hand, the golden course's outcome figures equal its answers. Both sets are small and synthetic, the
 Arabic one was labelled by its author, and "no wrong link" is not a promise: every question still needs the instructor's yes.
-Not yet: PDF, a course spread over several tables, and the model file's SHA-256 in the audit.
+PDF came on 2026-12-25 (see the [twenty tests](2026-12-25-twenty-tests.md)). Not yet: a course spread over several tables, and the model file's SHA-256 in the audit.
 
 *The Files and Check stages in the window, 2026-12-24.* The window now goes from Word files to the report. The check workbook stays
 the only copy of the course: each change is written to it at once, whole or not at all, and an edit saved in Excel is noticed.

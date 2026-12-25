@@ -29,7 +29,7 @@ uv run --project core mateen build examples/data-structures/course.toml examples
 
 إذا ظهرت أرقام المصفوفة فاضية في المعاينة، افتح الملف في Excel واضغط Enable Editing (تفعيل التحرير) عشان يحسب المعادلات.
 
-لمقررك، أعطِ متين توصيف المقرر وأوراق الأسئلة (Word بصيغة `.docx`، ملف لكل اختبار أو ملف واحد للكل)، ويجهّز لك ملف مراجعة:
+لمقررك، أعطِ متين توصيف المقرر وأوراق الأسئلة (Word بصيغة `.docx` أو PDF، ملف لكل اختبار أو ملف واحد للكل)، ويجهّز لك ملف مراجعة:
 
 </div>
 
@@ -39,11 +39,11 @@ uv run --project core mateen read specification.docx midterm.docx final.docx --o
 
 <div dir="rtl">
 
-يقرأ متين المخرجات والأوزان والأسئلة ودرجاتها، ويكتب جنب كل قيمة مكانها في ملفك. إذا أضفت `--model model.gguf` يقترح النموذج المحلي مخرج كل سؤال: يسأله مرتين بترتيبين للمخرجات، ويعيد السؤال بصيغة ثانية إذا ما كان واضح. وإذا اختلفت إجاباته أو ما كانت واضحة يترك الخانة فاضية ويكتب لك الاحتمالات. وينبّهك إذا السؤال أو الورقة كلها تبان من مقرر ثاني. وإذا كان التوصيف يحدد التقييمات اللي تقيس كل مخرج، ينبّهك على السؤال اللي مخرجه ينقاس في تقييم ثاني. بدون النموذج تختار المخرج من القائمة.
+يقرأ متين المخرجات والأوزان والأسئلة ودرجاتها، ويكتب جنب كل قيمة مكانها في ملفك. إذا أضفت `--model model.gguf` يقترح النموذج المحلي مخرج كل سؤال: يسأله مرتين بترتيبين للمخرجات، ويعيد السؤال بصيغة ثانية إذا ما كان واضح. وإذا تردد بين مخرجين يسأله عنهما لحالهما، وإذا بقي متردد يترك الخانة فاضية ويكتب لك الاحتمالات. وينبّهك إذا السؤال أو الورقة كلها تبان من مقرر ثاني. وإذا كان التوصيف يحدد التقييمات اللي تقيس كل مخرج، ينبّهك على السؤال اللي مخرجه ينقاس في تقييم ثاني. بدون النموذج تختار المخرج من القائمة.
 
 افتح `course.xlsx` وعبّ الخانات الحمراء (ومنها المستهدف، لأن التوصيف ما يذكره)، وقارن كل ورقة بملفاتك، ثم اكتب `yes` جنب كل سؤال. متين يرفض الملف قبل ما تأكد كل سؤال. وبعدها استخدم `course.xlsx` مكان `course.toml` في كل الأوامر.
 
-القراءة للنص فقط: السؤال اللي فيه صورة أو معادلة ينبّهك متين عليه. ولا يقرأ PDF ولا الصور الممسوحة. جُرّب على أربع توصيفات حقيقية من قسم واحد، أما أوراق الأسئلة فكلها مصطنعة.
+القراءة للنص فقط: السؤال اللي فيه صورة أو معادلة ينبّهك متين عليه. وملف PDF لازم يكون نصه حقيقي (محفوظ من Word مثلًا): الورق الممسوح والملف المقفول والصفحة بعمودين يرفضها ويقول لك السبب. ممكن يسقط بعض التشكيل من PDF. جُرّب على أربع توصيفات حقيقية من قسم واحد، أما أوراق الأسئلة فكلها مصطنعة.
 
 وتقدر بدل هذا تنسخ `course.toml` من مجلد المثال وتعدّله بيدك. بعدها جهّز ملف درجات فاضي بعناوينه الصحيحة:
 
@@ -109,13 +109,14 @@ uv run --project core --extra app mateen-app
 
 <div dir="rtl">
 
-- تختار التوصيف وأوراق الأسئلة (Word)، ومتين يقرأها ويعرض كل سؤال تحت المخرج المقترح له. تصحّح الغلط، وتعبّي الناقص، وتأكّد الأسئلة مجموعة مجموعة. ما تنفتح المرحلة اللي بعدها إلا إذا ما بقي شي، ويقول لك وش الباقي.
+- تسحب ملفاتك كلها مرة وحدة أو تختارها (Word أو PDF)، ومتين يفرز التوصيف من أوراق الأسئلة، ويعرض كل سؤال تحت المخرج المقترح له. تصحّح الغلط، وتعبّي الناقص، وتأكّد الأسئلة مجموعة مجموعة، والسؤال اللي يخالف التوصيف لحاله. وزر «كمّل» يوديك لأقرب شي باقي. ما تنفتح المرحلة اللي بعدها إلا إذا ما بقي شي، ويقول لك وش الباقي.
 - النموذج يربط الأسئلة وأنت تكمل بيانات المقرر، ويقول لك كم باقي تقريبًا. وإذا تردد بين مخرجين يعرضهما كأزرار، وأولها اللي يوافق التوصيف.
 - كل تعديل ينحفظ في `course.xlsx` جنب التوصيف، فتقدر تكمل في Excel متى ما بغيت.
 - بعدها تختار كشف الدرجات، أو يجهّز لك متين كشفًا فاضيًا تعبّيه. ويطلع التقرير والمصفوفة في مجلد جديد جنب كشف الدرجات. كل تشغيل له مجلده، فما يستبدل ملفًا عدّلته.
 - النموذج المحلي اختياري، وبدونه تختار مخرج كل سؤال بنفسك. بعد التقرير تشوف نتيجة كل مخرج واقتراحات النموذج في نفس الشاشة: تعدّل، وتقبل أو ترفض، وما يدخل التقرير إلا اللي قبلته.
 - نسخة Windows تنبني في GitHub Actions، من `windows` ثم `Mateen-windows`. غير موقّعة، فممكن يحذّرك Windows منها.
-- إدخال الصور للحين من الأوامر فقط، وبعض رسائل الأغلاط بالإنجليزي.
+- يتذكر مكان النموذج ومعلومات آخر مقرر (مثل الفصل واسمك) في ملف إعدادات على جهازك، وما يعبّيها إلا إذا طلبت.
+- إدخال الصور للحين من الأوامر فقط.
 
 ## الدرجات من الصور (تجريبي)
 
@@ -145,7 +146,7 @@ uv run --project core mateen photos course.toml grades.xlsx photos/ --assessment
 
 نموذج صغير على جهازك يقترح توصيات وخطة تحسين لكل مخرج ما وصل المستهدف، بلغة المقرر. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف النتائج ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
 
-تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac فقط، وما تجرّب على Windows بعد.
+تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac وعلى جهاز Windows في GitHub Actions، وما تجرّب على جهاز عضو هيئة تدريس بعد.
 
 </div>
 
@@ -196,13 +197,13 @@ An open-source tool that runs on your computer and helps university faculty with
 
 ## Run it
 
-With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, let Mateen read your specification and question papers (Word `.docx`):
+With [uv](https://docs.astral.sh/uv/) installed, run the `mateen build` command shown above from the repository folder. For your own course, let Mateen read your specification and question papers (Word `.docx` or PDF):
 
 ```bash
 uv run --project core mateen read specification.docx midterm.docx final.docx --out course.xlsx
 ```
 
-It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked twice, with the outcomes in two orders, and again in other words when the answer is not clear. If the answers differ or stay unclear, the cell stays empty and shows the candidates, the likeliest first. It also warns you when a question or a whole paper seems to belong to another course. If your specification says which assessments measure each outcome, Mateen marks a question whose outcome it measures elsewhere. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation, and it does not read PDF. It has been tried on four real specifications from one department; the question papers were all synthetic.
+It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked twice, with the outcomes in two orders, and again in other words when the answer is not clear. If it hesitates between outcomes, it is asked about those alone; if it still hesitates, the cell stays empty and shows the candidates, the likeliest first. It also warns you when a question or a whole paper seems to belong to another course. If your specification says which assessments measure each outcome, Mateen marks a question whose outcome it measures elsewhere. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation. A PDF needs real text, such as one saved from Word: scans, locked files and pages in two columns are refused with the reason, and some Arabic vowel signs may be lost. It has been tried on four real specifications from one department; the question papers were all synthetic.
 
 You can also copy the example `course.toml` and edit it by hand. Then run the `mateen template` command above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
 
@@ -216,7 +217,7 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 ## The window (trial)
 
-`uv run --project core --extra app mateen-app` opens Mateen in a window, in Arabic, with four stages. Choose the specification and question papers; Mateen reads them and shows each question under its proposed outcome. Correct what is wrong, fill in what is missing and confirm the questions group by group: the next stage stays closed, and says why, until nothing is left. Then choose the grade sheet, or let Mateen make an empty one, and it writes the report and matrix to a new folder beside the grade sheet. Everything you change is saved in `course.xlsx`, so you can also go on in Excel. A local model is optional; without it you choose the outcomes yourself. It links the questions while you check the rest, and says about how long is left. Where it hesitates, the candidates are buttons, first the one that fits the specification. After the report the window shows the result of each outcome and the model's suggestions: edit, accept or reject each one, and only accepted text goes into the report. The window does not read marks from photos yet. The `windows` workflow builds an unsigned Windows program and runs it.
+`uv run --project core --extra app mateen-app` opens Mateen in a window, in Arabic, with four stages. Drop all your files at once, or choose them (Word or PDF); Mateen tells the specification from the papers and shows each question under its proposed outcome. Correct what is wrong, fill in what is missing and confirm the questions group by group, and one that contradicts the specification by itself: the next stage stays closed, and says why, until nothing is left. Then choose the grade sheet, or let Mateen make an empty one, and it writes the report and matrix to a new folder beside the grade sheet. Everything you change is saved in `course.xlsx`, so you can also go on in Excel. A local model is optional; without it you choose the outcomes yourself. It links the questions while you check the rest, and says about how long is left. Where it hesitates, the candidates are buttons, first the one that fits the specification. After the report the window shows the result of each outcome and the model's suggestions: edit, accept or reject each one, and only accepted text goes into the report. The window remembers, in a settings file on your computer, where the model is and the last course's facts (such as the semester and your name), and fills those in only when you ask. It does not read marks from photos yet. The `windows` workflow builds an unsigned Windows program and runs it.
 
 ## Marks from photos (experimental)
 
@@ -228,7 +229,7 @@ The reader file is not included, because the licence of part of its training dat
 
 `mateen draft` runs a small model on your computer to suggest next steps and an improvement plan for each outcome that missed its target, in the language of the course. Mateen writes every sentence about results itself; the model sees no results and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
 
-You supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac; not yet tried on Windows.
+You supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac and on a Windows machine of GitHub Actions; not yet on an instructor's computer.
 
 An optional `standard = "..."` on a CLO shows the code of the standard you link it to.
 
