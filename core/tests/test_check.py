@@ -189,27 +189,37 @@ def test_an_error_in_one_try_ends_the_others():
 @pytest.mark.parametrize("again, outcome", [("1.1", "1.1"), ("2.2", "")])
 def test_an_unsure_answer_is_asked_for_in_other_words(again, outcome):
     """It fills the outcome only if both tries say the same again."""
+
+    def doubtful(again):
+        def ask(outcomes, question, schema, seed):
+            if "answer" in schema["properties"]:
+                return YES
+            other = seed == 2 and (AGAIN in question or len(schema["properties"]["outcome"]["enum"]) == 2)
+            return {"outcome": again if other else "1.1", "sure": 0.6}
+
+        return ask
+
     spec = read_specification(GOLDEN / "specification.docx")
     found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
-    out = propose(found, spec.clos, lambda o, q, s, seed: YES | {"outcome": again if AGAIN in q and seed == 2 else "1.1", "sure": 0.6})
+    out = propose(found, spec.clos, doubtful(again))
     assert out[0].outcome == outcome
     assert out[0].note == ("" if outcome else "Mateen's tries gave different outcomes: 1.1, 2.2.")
 
 
-def test_only_an_unsure_question_costs_more_than_two_requests():
+def test_only_a_question_in_doubt_costs_more_than_two_requests():
     spec = read_specification(GOLDEN / "specification.docx")
     found = read_questions(GOLDEN / "questions.docx", [], [])[:4]
     asked = []
 
     def ask(outcomes, question, schema, seed):
         n = next(n for n, q in enumerate(found) if q.text in question)
-        asked.append((n, "belongs" if "answer" in schema["properties"] else "again" if AGAIN in question else "first"))
+        asked.append((n, "belongs" if "answer" in schema["properties"] else "again" if AGAIN in question else "between" if len(schema["properties"]["outcome"]["enum"]) == 2 else "first"))
         return YES | {"outcome": "2.2" if (n, seed) == (1, 1) else "1.1", "sure": 0.75 if n == 2 else 0.9}
 
     counted = []
     out = propose(found, spec.clos, ask, counted.append)
     assert [q.outcome for q in out] == ["1.1", "", "1.1", "1.1"]
-    assert sorted(asked) == sorted([(n, "first") for n in range(4)] * 2 + [(2, "again")] * 2 + [(2, "belongs")])
+    assert sorted(asked) == sorted([(n, "first") for n in range(4)] * 2 + [(2, "again")] * 2 + [(2, "belongs")] + [(1, "between")] * 2 + [(1, "belongs")])
     assert counted == [1, 2, 3, 4]
 
 
@@ -436,3 +446,32 @@ def test_the_likeliest_candidate_comes_first():
     q = read_questions(GOLDEN / "questions.docx", [], [])[0]
     out = propose([q], spec.clos, lambda o, t, schema, seed: YES | ({"outcome": "2.1", "sure": 0.9} if seed == 1 else {"outcome": "1.1", "sure": 0.4}))
     assert "different outcomes: 2.1, 1.1." in out[0].note
+
+
+@pytest.mark.parametrize("between, sure, fits, outcome", [
+    (("1.1", "1.1"), 0.8, "yes", "1.1"),
+    (("1.1", "2.2"), 0.8, "yes", ""),  # they still differ
+    (("2.2", "2.2"), 0.8, "yes", ""),  # not the one that was likelier before
+    (("1.1", "1.1"), 0.4, "yes", ""),  # a guess
+    (("1.1", "1.1"), 0.8, "no", ""),  # perhaps from another course
+])  # fmt: skip
+def test_different_answers_are_settled_between_those_two(between, sure, fits, outcome):
+    shown = []
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+
+    def ask(outcomes, question, schema, seed):
+        if "answer" in schema["properties"]:
+            return {"answer": fits}
+        codes = schema["properties"]["outcome"]["enum"]
+        if len(codes) == 2:
+            shown.append((outcomes.count("\n"), tuple(codes)))
+            return {"outcome": between[seed - 1], "sure": sure}
+        return {"outcome": ("1.1", "2.2")[seed - 1], "sure": (0.9, 0.6)[seed - 1]}
+
+    q = propose(found, spec.clos, ask)[0]
+    assert q.outcome == outcome
+    assert sorted(shown) == [(2, ("1.1", "2.2")), (2, ("2.2", "1.1"))]  # only these two, in both orders
+    assert bool(q.note) == (not outcome)
+    if not outcome:
+        assert "1.1, 2.2" in q.note

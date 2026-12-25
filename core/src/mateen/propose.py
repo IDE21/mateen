@@ -13,6 +13,7 @@ from .intake import DIGITS, FoundClo, Question, key_words
 SLOTS = 5  # requests the engine answers side by side
 TRIES = 2  # at each question: the outcomes in one order, then from the end
 CLEAR = 0.8  # how likely two equal answers must be to need no second look: measured, see the design
+LIKELY = 0.55  # how likely two equal answers must be when the model chooses between its own earlier answers
 LONGEST = 3000  # characters of one question shown to the model
 
 
@@ -79,7 +80,8 @@ def propose(
 
     When asked directly the model is always sure. Where it only guesses, its answer changes with the order
     or had little chance ("sure"). Equal answers with little chance are asked for again in other words, and
-    all four must be the same. The model can still send a question from another course to one outcome, so
+    all four must be the same. Different answers go to a last choice between those outcomes alone, in both
+    orders: it counts if both agree on the one that was likelier before. The model can still send a question from another course to one outcome, so
     those are also asked about separately and settled for the whole paper: one doubtful question keeps its
     outcome and gets a warning.
     """
@@ -88,6 +90,8 @@ def propose(
     answers: dict[int, list[tuple]] = {n: [] for n in asked}  # (outcome or None, how likely it was)
     belongs: dict[int, bool] = {}
     unsure: list[int] = []
+    torn: dict[int, list[str]] = {}  # different answers: the outcomes named
+    last: dict[int, list[tuple]] = {}  # the choice between those
     ready, lock, failed = len(questions) - len(asked), threading.Lock(), threading.Event()
     left = set(asked)
 
@@ -100,24 +104,46 @@ def propose(
         left.discard(n)
         done(ready)
 
-    def outcomes(seed: int) -> tuple[str, list[str]]:
-        order = list(texts)
-        random.Random(1).shuffle(order)
+    def chances(n: int) -> dict[str, float]:
+        """The outcomes named so far, the likeliest first."""
+        chance: dict[str, float] = {}
+        for code, sure in answers[n]:
+            if code:
+                chance[code] = chance.get(code, 0) + sure
+        return dict(sorted(chance.items(), key=lambda x: (-x[1], x[0])))
+
+    def settle(n: int) -> None:
+        """After its last ordinary answer a question is finished, or goes to the choice between its answers."""
+        named = [c for c in texts if c in chances(n)]
+        if len(named) > 1 and not _for_a_student(questions[n].text, list(texts.values()))[1]:
+            torn[n], last[n] = named, []
+        else:
+            count(n)
+
+    def outcomes(seed: int, among: list[str] | None = None) -> tuple[str, list[str]]:
+        order = among or list(texts)
+        if not among:
+            random.Random(1).shuffle(order)
         order = order[::-1] if seed % 2 == 0 else order
         return "Course learning outcomes:\n" + "\n".join(f"{code}: {texts[code]}" for code in order), order
 
     def show(n: int) -> str:
         return f"Question:\n{_for_a_student(questions[n].text, list(texts.values()))[0][:LONGEST]}\n\n"
 
-    def choose(n: int, seed: int, words: str) -> None:
-        text, order = outcomes(seed)
+    def choose(n: int, seed: int, words: str, to: list[tuple], among: list[str] | None = None) -> None:
+        text, order = outcomes(seed, among)
         answer = ask(text, show(n) + words, _one_of("outcome", order), seed)
         code = answer.get("outcome") if isinstance(answer, dict) else None
         with lock:
-            answers[n].append((code, answer.get("sure", 1)) if code in order else (None, 0))
+            to.append((code, answer.get("sure", 1)) if code in order else (None, 0))
+
+    def fits(n: int, seed: int) -> None:
+        text, _ = outcomes(seed)
+        answer = ask(text, show(n) + BELONGS, _one_of("answer", ["yes", "no"]), seed)
+        belongs[n] = isinstance(answer, dict) and answer.get("answer") == "yes"
 
     def first(n: int, seed: int) -> None:
-        choose(n, seed, ASK)
+        choose(n, seed, ASK, answers[n])
         with lock:
             if len(answers[n]) < TRIES:
                 return
@@ -126,16 +152,24 @@ def propose(
                 return
             if agreed(n):
                 belongs[n] = True  # no clear answer was ever given for a question from another field
-            count(n)
+                count(n)
+            else:
+                settle(n)
 
     def second(n: int, seed: int) -> None:
         if unsure.index(n) % TRIES == seed - 1:  # the tries share this work equally
-            text, _ = outcomes(seed)
-            fits = ask(text, show(n) + BELONGS, _one_of("answer", ["yes", "no"]), seed)
-            belongs[n] = isinstance(fits, dict) and fits.get("answer") == "yes"
-        choose(n, seed, AGAIN)
+            fits(n, seed)
+        choose(n, seed, AGAIN, answers[n])
         with lock:
             if len(answers[n]) == 2 * TRIES:
+                count(n) if agreed(n) else settle(n)
+
+    def third(n: int, seed: int) -> None:
+        if n not in known and list(torn).index(n) % TRIES == seed - 1:
+            fits(n, seed)
+        choose(n, seed, ASK, last[n], torn[n])
+        with lock:
+            if len(last[n]) == TRIES:
                 count(n)
 
     def side_by_side(step: Callable[[int, int], None], numbers: list[int]) -> None:
@@ -158,23 +192,24 @@ def propose(
     try:
         side_by_side(first, asked)
         side_by_side(second, unsure)
+        known = set(belongs)
+        side_by_side(third, list(torn))
     except Exception as e:
         error = e
     papers: dict[str, list[bool]] = {}
-    for n, fits in belongs.items():
-        papers.setdefault(_paper(questions[n]), []).append(fits)
-    foreign = {name for name, fits in papers.items() if 2 * sum(fits) < len(fits)}
+    for n, own in belongs.items():
+        papers.setdefault(_paper(questions[n]), []).append(own)
+    foreign = {name for name, own in papers.items() if 2 * sum(own) < len(own)}
     out = list(questions)
-    for n, found in answers.items():
+    for n in answers:
         if n in left:
             out[n] = replace(out[n], note=f"The model stopped before this question. {out[n].note}".strip())
             continue
-        chance: dict[str, float] = {}
-        for code, sure in found:
-            if code:
-                chance[code] = chance.get(code, 0) + sure
-        seen = ", ".join(sorted(chance, key=lambda c: (-chance[c], c)))  # the likeliest first: often one press is enough
-        if agreed(n) and _paper(out[n]) not in foreign:
+        named = list(chances(n))  # the likeliest first: often one press is enough
+        seen = ", ".join(named)
+        if n in torn and belongs[n] and _paper(out[n]) not in foreign and {code for code, _ in last[n]} == {named[0]} and math.prod(p for _, p in last[n]) >= LIKELY**TRIES:
+            out[n] = replace(out[n], outcome=named[0])
+        elif agreed(n) and _paper(out[n]) not in foreign:
             note = "" if belongs[n] else "This may not be a question of this course."
             out[n] = replace(out[n], outcome=seen, note=f"{note} {out[n].note}".strip())
         else:
