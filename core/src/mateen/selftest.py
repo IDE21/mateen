@@ -33,6 +33,8 @@ CHECK = """(async () => {
       await edit('change', 'questions', q.row, 'outcome', D.clos[i % D.clos.length].code);
     for (let i = 0; i < 50; i++) {
       const b = document.querySelector('.head .act'); if (!b) break; b.click(); await chain }
+    for (const {row} of D.questions.filter(q => !q.checked)) {  // the specification contradicts it: confirmed alone
+      look(D.questions.find(q => q.row === row)); document.querySelector('#acts .go').click(); await chain }
     window.leftOver = Object.values(left()).flat();
     document.getElementById('approve').click(); await chain;
     document.body.dataset.checked = stage;
