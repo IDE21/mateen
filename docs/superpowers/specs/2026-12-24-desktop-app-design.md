@@ -96,12 +96,71 @@ passes. The owner's grade sheet has no marks per question today, so one of the t
 In both ways, a whole assessment can be one item when it measures one outcome. Mateen never estimates marks.
 
 The first model accepts images with an extra vision file (`mmproj`, 676 MB in BF16, from the same Hugging Face
-repository, Apache-2.0). Reading handwritten marks with it has not been tried.
+repository, Apache-2.0). First results are below.
 
 *Trial before building this:* photos of papers with invented names and handwritten marks, in Western and Arabic-Indic
 digits, with halves, corrections and poor light. Record marks read correctly, wrong marks that pass every check, and
 the time per paper with confirmation against typing the same marks. If typing is faster or wrong marks get through,
 photos wait and version one ships with Excel.
+
+*First results, 2026-12-24.* 120 invented mark boxes (four questions and a total) built from real handwritten digits:
+MADBase for Arabic-Indic (700 writers) and MNIST for Western. A third were clean, a third made to look like tilted,
+badly lit photos, a third had one mark crossed out and rewritten. No real exam papers were used.
+
+| Reader | Digits | Marks read correctly | Wrong papers that passed the sum check |
+|---|---|---|---|
+| Qwen3.5-4B, whole box | Western | 294 of 300 | 0 of 60 |
+| Qwen3.5-4B, whole box | Arabic-Indic | 47 of 300 | 23 of 60 |
+| Small digit reader, clean boxes only | Arabic-Indic | 94 of 100, the other 6 left empty | 0 of 20 |
+
+- The model does not know Arabic-Indic digits: it read 5 or 6 of 10 single *printed* ones. It must not read them.
+- In those 23 papers the marks agreed with a wrong total read from the same photo. The check must therefore use the
+  total from the grade sheet, not only the total on the paper. All 23 differed from the true total.
+- One box took about 1.1 seconds on an M5 Pro. Asking cell by cell was slower and no better for Western digits.
+- The small reader is a trial: trained on MADBase in seconds, with digit splitting tuned to these boxes.
+
+*Second trial, same day: a reader made for marks.* A 5 MB network (1.2 million weights) reads a whole cell, in either
+script, after code finds the printed box and straightens the photo. It was trained on 150,000 drawn cells and tested
+once on 1,000 new papers whose digits came from writers it had not seen. A mark is kept only when the reader gives it at
+least 0.9; otherwise the cell stays empty and the instructor is asked.
+
+| 400 papers (2,000 marks) per script: clean, photo, crossed out, photo with crossed out | Right | Left empty | Wrong |
+|---|---|---|---|
+| Arabic-Indic | 1,987 | 9 | 4 |
+| Western | 1,975 | 20 | 5 |
+
+| 100 papers (500 marks) per script: scribbled out, new mark above, ruled paper (never trained on) | Right | Left empty | Wrong |
+|---|---|---|---|
+| Arabic-Indic | 432 | 61 | 7 |
+| Western | 405 | 82 | 13 |
+
+- No paper with a wrong mark passed the check against the grade sheet's total, in any of the 1,000.
+- About 0.03 seconds a paper without a graphics card. The language model and its 676 MB vision file are not needed for marks.
+- An unfamiliar way of crossing out costs a lot of empty cells, so instructors' real habits must be collected.
+- The papers were drawn by the same code family that drew the training cells. Real phone photos will do worse.
+
+*Third trial, same day: the whole chain in Mateen.* `mateen boxes` and `mateen photos` now exist. The reader was trained
+again with scribbles, ruled paper and empty cells. 250 drawn page photos of 1,000 boxes were read by Mateen's own code:
+
+| Papers | Digits | Right | Left empty | Wrong |
+|---|---|---|---|---|
+| 400: clean, line through, scribble, unanswered | Arabic-Indic | 1,965 of 1,995 | 24 | 6 |
+| 400: the same | Western | 1,972 of 2,000 | 19 | 9 |
+| 100: new mark written over the old (never trained on) | Arabic-Indic | 414 of 500 | 60 | 26 |
+| 100: the same | Western | 411 of 500 | 74 | 15 |
+
+One box of 1,000 was not found. No wrong paper passed the check against the true total. Instructors should cross out and
+write beside, not over. The owner chose not to supply handwriting, so real phone photos remain untested.
+MNIST is MIT; MADBase says only "available for research", so the reader file stays out of the repository.
+
+*Long exams.* The code shrinks as questions are added. On drawn A4 pages, boxes found after a fix: 60 of 60 at 4, 8, 10
+and 12 questions, 58 of 60 at 15 (36 of 60 before). Only finding the box was measured here, not reading its marks.
+
+**Proposed:** photos use this reader and the printed box only. The language model never reads marks.
+
+Still to try before it enters the app: real phone photos with invented names, one writer per paper, and the time against
+typing. Before the reader is published, confirm that the terms of MADBase and MNIST allow it, or train on digits
+collected with permission.
 
 ## Student data and exams
 

@@ -26,6 +26,8 @@ from .model import (
 )
 
 SHEET = "Grades"
+PHOTOS = "Photos"  # written by mateen photos; every paper in it must be checked
+CHECKED_COLUMN = 6
 HEADINGS = ("student_key", "status", "student_id", "name")  # the last two are optional
 COURSE_FIELDS = (
     "code", "title", "program", "department", "college", "institution",
@@ -220,7 +222,7 @@ def _total_problem(cell, assessment: Assessment, course: Course, scores: dict) -
     return None
 
 
-def _header(cells, course: Course, file: str) -> dict[str, int]:
+def header(cells, course: Course, file: str) -> dict[str, int]:
     """Map each expected column name to its position.
 
     An unexpected heading is reported by cell only: it may be a student's name or ID.
@@ -255,7 +257,7 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
     if SHEET not in wb.sheetnames:
         raise InputError([f'{path.name}: sheet "{SHEET}" is missing.'])
     rows = list(wb[SHEET].iter_rows())
-    columns = _header(rows[0] if rows else [], course, path.name)
+    columns = header(rows[0] if rows else [], course, path.name)
 
     problems: list[str] = []
     warnings: list[str] = []
@@ -325,6 +327,12 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     scores[item] = str(value).strip() if mark is None else mark
         students.append(Student(key, status, key_cell.row, scores))
 
+    if PHOTOS in wb.sheetnames:
+        problems += [
+            f'{path.name} {PHOTOS}!{c[CHECKED_COLUMN - 1].coordinate}: compare the marks with the picture, then type "yes".'
+            for c in wb[PHOTOS].iter_rows(min_row=2, max_col=CHECKED_COLUMN)
+            if not blank(c[0].value) and str(c[CHECKED_COLUMN - 1].value).strip().lower() != "yes"
+        ]
     if not students and not problems:
         problems.append(f"{path.name}: sheet {SHEET} has no students.")
     if problems:
@@ -336,3 +344,13 @@ def item_columns(path: Path) -> dict[str, str]:
     """Column letter of each heading in a grade file that already loaded cleanly."""
     ws = load_workbook(path)[SHEET]
     return {str(c.value).strip(): c.column_letter for c in ws[1] if not blank(c.value)}
+
+
+def photo_papers(path: Path) -> list[dict]:
+    """Which assessments were read from photos, how many papers, and by which reader."""
+    wb = load_workbook(path)
+    if PHOTOS not in wb.sheetnames:
+        return []
+    rows = wb[PHOTOS].iter_rows(min_row=2, max_col=7, values_only=True)
+    counts = Counter((a, reader) for _, a, reader in {(r[0], r[1], r[6]) for r in rows if not blank(r[0])})
+    return [{"assessment": a, "reader": reader, "papers": n} for (a, reader), n in sorted(counts.items())]

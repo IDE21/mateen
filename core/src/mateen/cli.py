@@ -1,4 +1,4 @@
-"""Command line: mateen template, mateen draft (optional), then mateen build."""
+"""Command line: mateen template, boxes and photos (optional), draft (optional), then build."""
 
 import argparse
 import os
@@ -97,16 +97,34 @@ def _template(args) -> None:
         print(f"note: {note}", file=sys.stderr)
 
 
-def _new_workbook(args) -> int:
-    """template and draft: each creates one workbook and never replaces a file."""
+def _boxes(args) -> None:
+    from .photos import write_boxes  # loads the image library, which the other commands do not need
+
+    count = write_boxes(args.out, args.grades, load_course(args.course), args.assessment)
+    print(f"note: {count} boxes. The file shows names: keep it, and give each student only their own.", file=sys.stderr)
+
+
+def _photos(args) -> None:
+    from .photos import Reader, read_photos
+
+    course = load_course(args.course)
+    reader = Reader(args.reader)
+    for note in read_photos(args.grades, course, args.assessment, args.photos, reader, args.digits, args.out):
+        print(f"note: {note}", file=sys.stderr)
+    print('Now compare each row of the Photos sheet with its picture, and type "yes" beside it.', file=sys.stderr)
+
+
+MAKERS = {"template": _template, "draft": _draft, "boxes": _boxes, "photos": _photos}
+
+
+def _new_file(args) -> int:
+    """template, boxes, photos and draft: each creates one file and never replaces one."""
     out = args.out
     try:
-        if out.suffix.lower() != ".xlsx":
-            raise InputError([f"{out.name}: the file name must end in .xlsx."])
-        if args.command == "draft":
-            _draft(args)
-        else:
-            _template(args)
+        ending = ".docx" if args.command == "boxes" else ".xlsx"
+        if out.suffix.lower() != ending:
+            raise InputError([f"{out.name}: the file name must end in {ending}."])
+        MAKERS[args.command](args)
     except InputError as e:
         return _report_problems(e)
     except FileExistsError:
@@ -134,6 +152,19 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("course", type=Path, help="course.toml")
     cmd.add_argument("--students", type=Path, help="your own student list (.xlsx), to fill in the rows")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to create")
+    cmd = commands.add_parser("boxes", help="print a mark box for each student's paper")
+    cmd.add_argument("course", type=Path, help="course.toml")
+    cmd.add_argument("grades", type=Path, help="grades.xlsx made by mateen template")
+    cmd.add_argument("--assessment", required=True, help="assessment id in the course file")
+    cmd.add_argument("--out", type=Path, required=True, help="new .docx file to create")
+    cmd = commands.add_parser("photos", help="read marks from photos of the printed boxes")
+    cmd.add_argument("course", type=Path, help="course.toml")
+    cmd.add_argument("grades", type=Path, help="grades.xlsx made by mateen template")
+    cmd.add_argument("photos", type=Path, help="folder of photos")
+    cmd.add_argument("--assessment", required=True, help="assessment id in the course file")
+    cmd.add_argument("--digits", required=True, choices=("arabic", "western"), help="arabic: ١٢٣, western: 123")
+    cmd.add_argument("--reader", type=Path, required=True, help="mark reader file (.onnx)")
+    cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to check")
     cmd = commands.add_parser("draft", help="suggest report wording with a model on this computer")
     cmd.add_argument("course", type=Path, help="course.toml")
     cmd.add_argument("grades", type=Path, help='grades.xlsx with a "Grades" sheet')
@@ -142,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to review")
     args = parser.parse_args(argv)
     if args.command != "build":
-        return _new_workbook(args)
+        return _new_file(args)
     try:
         written = build(args.course, args.grades, args.out, args.drafts)
     except InputError as e:
