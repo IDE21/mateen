@@ -101,3 +101,30 @@ The model that Mateen uses now, with its picture file (`mmproj-BF16.gguf`, 676 M
   (20%). So the words on which the models differ (over half) can be shown as doubtful.
 - Its paper does not name SAQR among its training sets, but part of its data came from other public sources, so an overlap is not ruled out.
 - Not tried: marks given to Arabic answers read from a picture, whole pages, phone photos, equations with Nuqta.
+
+## Reading handwritten answers in the program (built 2026-12-25)
+
+A page of its own, «خط اليد», apart from the course. Code: `hand.py`; the files come through `fetch.py` (1.75 GB, fixed versions).
+
+1. The instructor gives one picture for each answer, without the student's name or number. JPG, PNG, BMP, TIFF, WebP; not HEIC.
+2. Mateen's model reads every picture, then ends, then Nuqta reads them: the two are never in the memory together.
+3. The language is taken from what was read. Nuqta's text is shown for Arabic, Mateen's for the rest. A word (in code, a sign) that
+   the other model did not read is marked. A reading that was cut is never shown as whole.
+4. The picture stands above the text. The instructor corrects and approves; only approved text is saved, in `answers.xlsx` beside the
+   pictures. A file changed in Excel meanwhile is not written over.
+5. No mark is given or proposed.
+
+Measured with the program's own code on answers of 3 to 6 lines put together from the trial lines, and on the 37 practical answers:
+
+| What | Words | Wrong | Marked | Wrong but not marked |
+|---|---|---|---|---|
+| Arabic, 12 answers | 572 | 161 (28%) | 55% | 14 (5% of the unmarked) |
+| English, 12 answers | 419 | 12 (3%) | 11% | 1 |
+| Code and explanations in handwriting fonts, 37 | 690 | 3 | 13% | 1 |
+
+The marking was made finer in code afterwards (a sign, not everything up to the next space), so fewer places are marked there now.
+Of the two pictures without writing, one was told as empty, and in the other `1.` was read and marked.
+
+A missed sign is shown by marking the one after it. Not tried: real exam papers, phone photos, a computer without a graphics card
+(it will be slower), Windows. Questions about this page are answered by our code: as one more subject for the model, it made two of its
+other choices worse.

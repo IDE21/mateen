@@ -2,7 +2,7 @@
 
 import re
 
-from .cards import CARDS
+from .cards import CARDS, HANDWRITING
 
 SITE = "https://enadalruqi.sa"
 NAME = {
@@ -15,8 +15,8 @@ OTHER = {
     "en": "I cannot answer that. I help with course quality: outcomes, marks, the report and recommendations, and how to use this program.",
 }
 CANNOT = {
-    "ar": "كتابة أسئلة الاختبار وتصحيح الأوراق ما أقدر أسويها في هذي النسخة.",
-    "en": "I cannot write exam questions or mark papers in this version.",
+    "ar": "كتابة أسئلة الاختبار وتصحيح الأوراق ما أقدر أسويها في هذي النسخة. أقدر أقرأ لك الإجابات المكتوبة بخط اليد من صفحة «خط اليد».",
+    "en": "I cannot write exam questions or mark papers in this version. I can read handwritten answers into text on the handwriting page (خط اليد).",
 }
 BUSY = {
     "ar": "أشتغل على ملفاتك الحين. اسألني إذا خلصت.",
@@ -57,6 +57,9 @@ _ARABIC = {
     "name": r"(?:(?:وش|ما|ما هو|ايش|شنو) اسمك|(?:من|مين|منو) (?:انت|تكون)|عرفني (?:ب|على )نفسك|عرف (?:ب|عن )نفسك)",
     "maker": rf"{_WHO} (?:برمجك|سواك|صنعك|طورك|بناك|صممك|مبرمجك|مطورك|صانعك|(?:مبرمج|مطور|صاحب|برمج|سوى|طور|صمم) (?:متين|البرنامج|هالبرنامج|هذا البرنامج|التطبيق|هالتطبيق|هذا التطبيق))",
 }
+
+_HAND = r"\b(?:ب?خط (?:ال)?يد|(?:صور|صوره|اصور) .*(?:اجابات|اجابه|اوراق)|(?:read|scan) .*handwrit|handwritten (?:answer|text|page)|photos? of .*answers?)"
+_MARKING = r"\b(?:صحح|تصحح|اصحح|تصحيح|درجه|درجات|قيم|تقيم|mark|grade|score|poem|story)"
 
 ABOUT = {  # what a message can be about, in the order the model reads them
     "course_results": "the figures of this course: which outcomes were met or not, percentages, a summary, why an outcome was not met",
@@ -104,12 +107,14 @@ def _plain(text: str) -> str:
 
 
 def fixed(text: str) -> str | None:
-    """Who Mateen is, and who made it. From here and never from the model, so it is never wrong."""
+    """Who Mateen is, who made it, and how it reads handwriting. From here and never from the model, so it is never wrong."""
     said = _plain(text)
     for kinds, tongue in ((_ARABIC, "ar"), (_ENGLISH, "en")):
         for kind, asked in kinds.items():
             if re.fullmatch(rf"(?:(?:طيب|السلام عليكم|هلا|مرحبا|hi|hello|ok|so|and|و) )*{asked}(?: (?:يا متين|انت|اصلا|mateen|please))*", said):
                 return {"name": NAME, "maker": MAKER}[kind][tongue]
+    if re.search(_HAND, said) and not re.search(_MARKING, said):
+        return HANDWRITING[asked_in(text)]
     return None
 
 

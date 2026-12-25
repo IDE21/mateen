@@ -41,6 +41,7 @@ def test_the_page_can_call_only_these():
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
         "talk", "site",
+        "hand_paper", "hand_read", "hand_stop", "hand_approve", "hand_clear", "hand_get", "hand_stop_getting",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 

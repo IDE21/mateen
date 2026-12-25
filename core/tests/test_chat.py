@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 import mateen
-from mateen.cards import CARDS
+from mateen import chat
+from mateen.cards import CARDS, HANDWRITING
 from mateen.chat import CANNOT, FROM_MODEL, NO_RESULTS, OTHER, SITE, UNSURE, fixed, talk
 
 RESULTS = [
@@ -148,3 +149,24 @@ def test_the_cards_name_only_what_is_on_the_screen():
     screen = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
     named = {n for _, ar, en in CARDS.values() for n in re.findall("«(.+?)»", ar + en)}
     assert named and not [n for n in named if n not in screen]
+
+
+@pytest.mark.parametrize("text", [
+    "كيف أخليك تقرأ إجابات الطلاب المكتوبة بخط اليد؟", "تقدر تقرأ خط اليد؟", "عندي صور لإجابات الطلاب أبيها نص",
+    "Can you read handwritten answers from photos?", "How do I turn a photo of a student's answer into text?",
+])  # fmt: skip
+def test_handwriting_is_answered_without_the_model(text):
+    assert chat.fixed(text) == HANDWRITING[chat.asked_in(text)]
+
+
+@pytest.mark.parametrize("text", [
+    "صحح لي الإجابات المكتوبة بخط اليد", "Mark this handwritten answer", "write a poem about handwriting", "وش صورة المصفوفة؟", "كيف أشوف الدرجات؟",
+])  # fmt: skip
+def test_marking_and_other_subjects_are_not_about_reading(text):
+    assert chat.fixed(text) is None
+
+
+def test_the_answer_on_handwriting_names_what_is_on_the_screen():
+    screen = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
+    for text in HANDWRITING.values():
+        assert all(name in screen for name in re.findall("«(.+?)»", text))

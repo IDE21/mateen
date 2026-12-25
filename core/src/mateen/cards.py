@@ -100,3 +100,9 @@ CARDS = {
         "For each weak outcome an improvement plan says what will be done, who does it, when, and how you will know that it worked. Keep each action specific enough to check next term.",
     ),
 }
+
+# Found by our own code: offered to the model as one more subject, it made two of its other choices worse.
+HANDWRITING = {
+    "ar": "من صفحة «خط اليد» اختر صور الإجابات واضغط «اقرأ الصور». أكتب لك النص وأعلّم الكلمات المشكوك فيها، وأنت تقارنه بالصورة وتصحّحه ثم تضغط «اعتمد النص». أقرأ فقط، وما أحط درجات.",
+    "en": "On the handwriting page («خط اليد») choose the photos of the answers and press «اقرأ الصور». I write the text and mark the doubtful words; you compare it with the picture, correct it and press «اعتمد النص». I only read: I give no marks.",
+}

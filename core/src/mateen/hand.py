@@ -1,0 +1,336 @@
+"""Read handwritten answers from pictures with two models on this computer. A reading is a draft: only the instructor's text is kept.
+
+The model made for Arabic leads on Arabic, Mateen's own on English and code. Where the two differ, the word is marked.
+Measured in docs/superpowers/specs/2026-12-25-exams-design.md.
+"""
+
+import re
+import threading
+from base64 import b64encode
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from io import BytesIO
+from pathlib import Path
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment
+from PIL import Image, ImageOps
+
+from .engine import AT_ONCE, EngineError, LocalModel
+from .fetch import Bundle, FetchError, readers
+from .files import new_file, save_new, save_over, stamp
+from .matrix import fit_page, put
+
+WIDTH = 1400  # the readers were measured with pictures of this width
+AREA = WIDTH * 2000  # a whole page: more would not fit in what the model reads at once
+MARGIN = 20
+KINDS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+MOST_TEXT = 32_000  # what one Excel cell holds
+# One for all languages: what is on the page is not known before it is read.
+MATEEN = "Copy the student's handwritten answer (text or program code) exactly as it is written. Keep every mistake: do not correct, complete or add anything. Where a word is unclear write [?]. Write the text only."
+NUQTA = "Transcribe the Arabic text in this image exactly as written. Include only the diacritics (tashkeel) that are visible in the image."
+
+Reading = tuple[str, bool]  # the text, and whether the model came to its end
+Pieces = list[tuple[str, bool]]  # the text in order, and whether each piece is in doubt
+
+
+class TooLong(Exception):
+    """Neither model came to the end of the page."""
+
+
+def prepare(path: Path) -> bytes:
+    """The picture as the models get it and as the page shows it: upright, grey, small, and without where it was taken."""
+    try:
+        with Image.open(path) as photo:
+            photo.draft("L", (WIDTH * 2, WIDTH * 2))  # a large photo is read small at once
+            grey = ImageOps.exif_transpose(photo).convert("L")
+    except (Image.DecompressionBombError, ValueError, SyntaxError) as e:
+        raise OSError(str(e)) from None
+    sheet = Image.new("L", (grey.width + 2 * MARGIN, grey.height + 2 * MARGIN), 255)
+    sheet.paste(grey, (MARGIN, MARGIN))
+    scale = min(1, WIDTH / sheet.width, (AREA / (sheet.width * sheet.height)) ** 0.5)
+    if scale < 1:
+        sheet = sheet.resize((max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))), Image.LANCZOS)
+    out = BytesIO()
+    sheet.save(out, "PNG")
+    return out.getvalue()
+
+
+def clean(text: str) -> str:
+    """Without the fence that models put around code."""
+    fence = re.fullmatch(r"\s*```[\w+-]*\n(.*?)\n?```\s*", text, re.DOTALL)
+    return fence[1] if fence else text
+
+
+def _plain(word: str) -> str:
+    """Letter forms that people write differently are not a difference in reading."""
+    word = re.sub("[\u064b-\u0652\u0640]", "", word.lower())
+    return re.sub("[أإآٱ]", "ا", word).replace("ى", "ي").replace("ة", "ه").replace("’", "'").replace("“", '"').replace("”", '"')
+
+
+_WORD = r"[\w\u064b-\u0652\u0640]+"
+
+
+def _tokens(text: str, signs: bool) -> tuple[list[re.Match], list[str]]:
+    found = list(re.finditer(_WORD + r"|[<>=!&|]+|[^\w\s]" if signs else _WORD, text))
+    return found, [_plain(t[0]) for t in found]
+
+
+def compare(main: str, other: str, signs: bool = False) -> Pieces:
+    """main cut into pieces, with the words the other reading does not confirm. signs: commas and brackets count too."""
+    found, mine = _tokens(main, signs)
+    _, theirs = _tokens(other, signs)
+    doubt = set()
+    for kind, a, b, _, _ in SequenceMatcher(None, mine, theirs, False).get_opcodes():
+        if kind == "insert" and mine:  # something here that main does not have
+            doubt.add(min(a, len(mine) - 1))
+        elif kind != "equal":
+            doubt.update(range(a, b))
+    pieces: Pieces = []
+    at = 0
+    for n in sorted(doubt):
+        start, end = found[n].span()
+        if start > at:
+            pieces.append((main[at:start], False))
+        pieces.append((main[start:end], True))
+        at = end
+    if main[at:]:
+        pieces.append((main[at:], False))
+    return pieces
+
+
+def _arabic(text: str) -> bool:
+    return len(re.findall(r"[\u0621-\u064a]", text)) >= max(1, len(re.findall(r"[a-zA-Z]", text)))
+
+
+def join(mateen: Reading, nuqta: Reading) -> tuple[str, Pieces]:
+    """Which reader leads, and its text. Nothing: there is no writing on the page."""
+    said = {"mateen": (clean(mateen[0]), mateen[1]), "nuqta": (clean(nuqta[0]), nuqta[1])}
+    found = [name for name, (text, _) in said.items() if re.search(r"\w", text)]
+    if not found:
+        return "", []
+    arabic = _arabic(" ".join(text for text, _ in said.values()))
+    order = ("nuqta", "mateen") if arabic else ("mateen", "nuqta")
+    whole = [name for name in order if name in found and said[name][1]]
+    if not whole:
+        raise TooLong
+    lead, other = whole[0], next(name for name in order if name != whole[0])
+    # A reading that was cut confirms nothing: it often repeats one line without end.
+    against = said[other][0] if said[other][1] else ""
+    return lead, compare(said[lead][0], against, signs=not arabic)
+
+
+@dataclass
+class Paper:
+    id: int
+    path: Path
+    state: str = "new"  # new, read, blank, long, broken, kind (a file type that is not read), approved
+    mateen: Reading | None = None
+    pieces: Pieces | None = None
+    text: str | None = None  # the instructor's
+
+
+class Desk:
+    """The pictures of one sitting. The page is given names and ids, never places."""
+
+    def __init__(self, engine: str, folder: Path):
+        self.engine, self.folder = engine, folder
+        self.papers: list[Paper] = []
+        self.progress: list[int] | None = None  # while the models read
+        self.trouble = ""
+        self._next = 1
+        self._local: LocalModel | None = None
+        self._stopped = False
+        self._thread: threading.Thread | None = None
+        self._saved: tuple[Path, tuple[int, int]] | None = None
+        self.fetch: Bundle = readers(folder)
+        self.getting, self.get_trouble = False, ""
+        self._lock = threading.Lock()
+
+    def status(self) -> dict:
+        return {
+            "papers": [{"id": p.id, "name": p.path.name, "state": p.state} for p in self.papers],
+            "reading": self.progress,
+            "ready": self.fetch.ready(),
+            "trouble": self.trouble,
+            "saved": self._saved[0].name if self._saved else "",
+            "getting": {
+                "state": "" if not self.getting else "checking" if self.fetch.checking else "getting",
+                "done": self.fetch.done,
+                "all": self.fetch.size,
+                "trouble": self.get_trouble,
+            },
+        }
+
+    # --- The pictures
+
+    def take(self, paths: list[Path]) -> None:
+        with self._lock:
+            if self.progress:
+                return
+            here = {p.path for p in self.papers}
+            for path in dict.fromkeys(paths):
+                if path not in here:
+                    self.papers.append(Paper(self._next, path, "new" if path.suffix.lower() in KINDS else "kind"))
+                    self._next += 1
+
+    def clear(self) -> None:
+        """The file of approved answers stays where it is."""
+        with self._lock:
+            if not self.progress:
+                self.papers, self._saved, self.trouble = [], None, ""
+
+    def paper(self, n: int) -> dict | None:
+        found = next((p for p in self.papers if p.id == n), None)
+        if found is None:
+            return None
+        try:
+            picture = "data:image/png;base64," + b64encode(prepare(found.path)).decode() if found.state != "kind" else ""
+        except OSError:
+            picture = ""
+        return {"id": n, "name": found.path.name, "state": found.state, "picture": picture, "pieces": found.pieces or [], "text": found.text}
+
+    # --- Reading: one model after the other, because both together would need 5 GB of memory
+
+    def read(self, model: Path) -> None:
+        with self._lock:
+            waiting = [p for p in self.papers if p.state == "new"]
+            if self.progress or not waiting or not self.fetch.ready():
+                return
+            self.progress, self.trouble, self._stopped = [0, 2 * len(waiting)], "", False
+            self._thread = threading.Thread(target=self._read, args=(model, waiting))
+            self._thread.start()
+
+    def _read(self, model: Path, papers: list[Paper]) -> None:
+        try:
+            eyes, nuqta, nuqta_eyes = (part.path for part in self.fetch.parts)
+            self._with(model, eyes, [p for p in papers if not p.mateen], self._first)
+            self.progress = [len(papers), 2 * len(papers)]
+            self._with(nuqta, nuqta_eyes, [p for p in papers if p.state == "new"], self._second)
+        except EngineError as e:
+            if not self._stopped:
+                self.trouble = str(e)
+        except Exception as e:  # there is no console to show it
+            self.trouble = f"{type(e).__name__}: {e}"
+        finally:
+            self.progress = None
+
+    def _with(self, model: Path, eyes: Path, papers: list[Paper], work: Callable[[LocalModel, Paper], None]) -> None:
+        if not papers or self._stopped:
+            return
+        self._local = local = LocalModel(model, self.engine, eyes)
+        if self._stopped:  # asked to stop just before the model existed
+            return
+        try:
+            with local, ThreadPoolExecutor(AT_ONCE) as pool:
+                tasks = [pool.submit(work, local, p) for p in papers]
+                try:
+                    for task in tasks:
+                        task.result()
+                        self.progress = [self.progress[0] + 1, self.progress[1]]
+                except BaseException:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise
+        finally:
+            self._local = None
+
+    def _first(self, local: LocalModel, paper: Paper) -> None:
+        try:
+            paper.mateen = local.read(prepare(paper.path), MATEEN)
+        except OSError:
+            paper.state = "broken"
+
+    def _second(self, local: LocalModel, paper: Paper) -> None:
+        try:
+            nuqta = local.read(prepare(paper.path), NUQTA)
+            lead, paper.pieces = join(paper.mateen, nuqta)
+            paper.state = "read" if lead else "blank"
+        except TooLong:
+            paper.state = "long"
+        except OSError:
+            paper.state = "broken"
+
+    def stop(self) -> None:
+        self._stopped = True
+        if local := self._local:
+            local.stop()
+
+    def close(self) -> None:
+        self.stop()
+        self.stop_getting()
+        if self._thread:
+            self._thread.join()
+
+    # --- The instructor's yes
+
+    def approve(self, n: int, text: str) -> str:
+        """Saved at once. Returns why it was not, as in a review."""
+        text = re.sub(r"[\x00-\x08\x0b-\x1f]", "", str(text).replace("\r\n", "\n")).strip()
+        with self._lock:
+            paper = next((p for p in self.papers if p.id == n), None)
+            if paper is None or paper.state not in ("read", "approved", "blank", "long") or not text or len(text) > MOST_TEXT:
+                return "value"
+            before = paper.text, paper.state
+            paper.text, paper.state = text, "approved"
+            try:
+                self._save()
+            except OSError:
+                paper.text, paper.state = before
+                return "locked"
+        return ""
+
+    def _save(self) -> None:
+        kept = [p for p in self.papers if p.state == "approved"]
+        path, seen = self._saved or (None, None)
+        if path and (path.parent / f"~${path.name}").exists():
+            raise PermissionError
+        if not path or path.exists() and stamp(path) != seen:  # changed in Excel meanwhile: that file stays as it is
+            path = new_file(kept[0].path.parent, "answers")
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Answers"
+        for col, title in enumerate(("Picture", "Text approved by the instructor"), 1):
+            put(sheet, 1, col, title, head=True)
+        for row, paper in enumerate(kept, 2):
+            put(sheet, row, 1, paper.path.name)
+            put(sheet, row, 2, paper.text)
+            for col in (1, 2):
+                sheet.cell(row, col).alignment = Alignment(wrap_text=True, vertical="top")
+        sheet.column_dimensions["A"].width, sheet.column_dimensions["B"].width = 28, 100
+        sheet.freeze_panes = "A2"
+        fit_page(sheet)
+        (save_over if path.exists() else save_new)(path, book.save)
+        self._saved = path, stamp(path)
+
+    @property
+    def saved(self) -> Path | None:
+        return self._saved[0] if self._saved else None
+
+    # --- The files of the readers, from the internet, when the instructor asks for them
+
+    def get(self) -> None:
+        with self._lock:
+            if not self.getting and not self.fetch.ready():
+                self.fetch, self.get_trouble, self.getting = readers(self.folder), "", True
+                threading.Thread(target=self._get, args=(self.fetch,), daemon=True).start()
+
+    def _get(self, fetch: Bundle) -> None:
+        trouble = ""
+        try:
+            fetch.run()
+        except FetchError as e:
+            trouble = str(e)
+        except Exception as e:
+            trouble = f"{type(e).__name__}: {e}"
+        with self._lock:
+            if self.fetch is fetch and not fetch.stopped:
+                self.getting, self.get_trouble = False, trouble
+
+    def stop_getting(self) -> None:
+        """What came is kept, for the next time."""
+        with self._lock:
+            if self.getting:
+                self.fetch.stop()
+                self.getting = False

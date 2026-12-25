@@ -7,7 +7,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI","SF Arabic","Noto Sans Arabic",system-ui,sans-serif;display:grid;grid-template-columns:190px 330px minmax(0,1fr)}
 nav{background:var(--side);border-inline-end:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
 nav img{height:44px;display:block;margin:0 8px 16px}
-nav button{border:0;background:none;text-align:start;padding:8px 12px}nav button[aria-current=step]{background:var(--tint);font-weight:600}nav .done::after{content:"✓";color:var(--teal);margin-inline-start:8px}
+nav button{border:0;background:none;text-align:start;padding:8px 12px}nav button[aria-current=step]{background:var(--tint);font-weight:600}nav .apart{margin-top:14px;border-top:1px solid var(--line);border-radius:0;padding-top:14px}nav .done::after{content:"✓";color:var(--teal);margin-inline-start:8px}
 aside{border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #log{flex:1;overflow:auto;padding:18px 18px 8px}#log p{margin:0 0 12px}
 #log .me{background:var(--tint);border-radius:10px;padding:6px 14px;width:fit-content;max-width:90%}
@@ -40,9 +40,12 @@ ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-si
 progress{width:100%;accent-color:var(--teal)}
 @media(max-width:1000px){body{grid-template-columns:140px 270px minmax(0,1fr)}.f{grid-template-columns:1fr}.f small{grid-column:1}main{padding:16px}#tabs{margin-top:-16px;padding-top:16px;top:-16px}}
 @media(max-width:700px){html,body{height:auto}body{display:block}nav{flex-direction:row;align-items:center;padding:6px 8px;border:0;border-bottom:1px solid var(--line)}nav img{height:26px;margin:4px 6px}nav button{padding:6px 8px;white-space:nowrap}aside{border:0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;max-height:50vh}#log{padding:12px 16px 4px}#acts{padding:10px 16px}main{overflow:visible}#tabs{position:static;margin-top:0;padding-top:0}}
+#h-paper img{display:block;max-width:100%;max-height:60vh;margin:0 auto;background:#fff}#h-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);line-height:2}mark{background:var(--warnbg);color:var(--warn);border-bottom:2px solid var(--warn);border-radius:3px;cursor:pointer}mark:focus-visible{outline:2px solid var(--teal)}#h-text{line-height:1.8}
+.paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
+@media(max-width:700px){nav .apart{margin:0;border:0;padding-top:6px}}
 </style></head><body>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
-<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button></nav>
+<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="hand" class="apart">خط اليد</button></nav>
 <aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
 <main>
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
@@ -75,6 +78,14 @@ progress{width:100%;accent-color:var(--teal)}
 <p class="mute">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
 <div id="suggest"></div>
 <div class="end"><button id="again">ابدأ مقرر ثاني</button></div>
+</section>
+<section id="s-hand" hidden>
+<h2>قراءة الإجابات المكتوبة بخط اليد</h2>
+<div class="card" id="h-need" hidden><div class="row"><div><b id="h-needsaid"></b><span class="mute" id="h-needwhy"></span><progress id="h-needbar" hidden></progress></div><button id="h-needstop" hidden>إيقاف التنزيل</button><button id="h-needgo" class="act"></button></div></div>
+<div class="all"><p><b>عطني صور الإجابات</b><br><span class="mute">صورة لكل إجابة، بدون اسم الطالب ورقمه. عربي أو إنجليزي أو كود، بصيغة JPG أو PNG</span></p><button class="go" id="h-pick">اختر الصور</button></div>
+<div class="card" id="h-list" hidden></div>
+<div class="end" style="margin:0 0 18px"><button class="go" id="h-read">اقرأ الصور</button><button id="h-stop" hidden>إيقاف</button><button id="h-open" hidden>افتح ملف الإجابات</button><button id="h-clear" hidden>ابدأ صور جديدة</button><span class="mute" id="h-said" role="status"></span></div><progress id="h-bar" hidden></progress>
+<div id="h-paper"></div>
 </section>
 <section><div class="warn" id="notes" style="margin-top:16px" hidden><b>انتبه لهذي:</b><ul></ul></div></section>
 </main>
@@ -171,7 +182,8 @@ const REMIND='تذكير: أنا مساعد وممكن أغلط. لازم ترا
 const HELLO={
   files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
   check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الناقص، ثم أكّد كل سؤال مع مخرجه.','اضغط «كمّل» وآخذك للي بعده. كل تعديل ينحفظ على طول.'],
-  work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج والملفات، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في تقرير جديد، ثم افتح الملفات ودقّقها.',REMIND]};
+  work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج والملفات، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في تقرير جديد، ثم افتح الملفات ودقّقها.',REMIND],
+  hand:['أقرأ لك الإجابات المكتوبة بخط اليد وأكتبها نص. نموذجين يقرؤون كل صورة، والكلمة اللي يختلفون عليها أعلّمها لك.','القراءة مسودة وممكن أغلط فيها، حتى في كلمة ما علّمتها، خصوصًا بالعربي. قارن النص بالصورة وصحّحه، وما أحفظ إلا اللي تعتمده.']};
 function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:HELLO[to]).forEach(t=>say(t));draw()}
 
 // A redraw between press and release would take the button away from under the click, so it waits.
@@ -344,22 +356,72 @@ function suggest(){
     el('div',{className:'end'},el('button',{id:'finish',className:'go',disabled:!n,textContent:`حط المقبول في التقرير (${n})`,onclick:()=>call(async()=>{await show(await api().finish())})}),el('span',{className:'mute',textContent:wait?`باقي ${wait} بدون قرار، وما تدخل التقرير.`:''})))}
 const decide=(r,d)=>call(async()=>{const why=await api().decide(r.row,d,r.text,r.actions,r.support);await held;if(why)say(why==='locked'?NOTICE.locked:'ما قدرت أقبله. تأكد إن كل خاناته مكتوبة.');else r.decision=d;draw()});
 
+// Handwritten answers. The open paper is built once: what is typed in it stays while the rest is redrawn.
+let open_paper=null,paper_key='',typedText={},handwatch=false;
+const HSTATE={new:'تنتظر القراءة',read:'تنتظر اعتمادك',approved:'معتمدة ✓',blank:'ما لقيت فيها كتابة',long:'الكتابة أطول من اللي أقدر أقرأه. قسّمها على صورتين، أو اكتبها بنفسك',broken:'ما قدرت أفتح الصورة',kind:'نوع الصورة ما أقرأه. احفظها JPG'};
+function hand(){
+  const h=S.hand;if(!h||stage!=='hand')return;
+  const g=h.getting,on=!!g.state,wait=h.papers.filter(p=>p.state==='new').length,able=h.ready&&S.files.model&&!on;
+  $('h-need').hidden=!!able;$('h-needbar').hidden=!on;$('h-needstop').hidden=g.state!=='getting';$('h-needgo').hidden=on;
+  $('h-needsaid').textContent=!S.files.model&&!on&&h.ready?'أحتاج النموذج المحلي أول':'ملفات قراءة خط اليد';
+  $('h-needwhy').textContent=on?(g.state==='checking'?'نزل كامل. أتأكد إنه سليم.':`نزل ${GB(g.done)} من ${GB(g.all)}. تقدر تكمل شغلك.`):g.trouble?told(g.trouble):h.ready?'اختره أو نزّله من صفحة الملفات.':`تنزل مرة وحدة من موقع Hugging Face، وما ينرسل شي من ملفاتك. بعدها تشتغل بدون إنترنت.${S.files.model?'':' وتحتاج معها النموذج المحلي من صفحة الملفات.'}`;
+  $('h-needwhy').classList.toggle('miss',!on&&!!g.trouble);$('h-needgo').textContent=h.ready?'صفحة الملفات':g.done>0?`كمّل التنزيل (باقي ${GB(g.all-g.done)})`:`نزّلها لي (${GB(g.all)})`;
+  if(on){$('h-needbar').max=g.all;$('h-needbar').value=g.done}
+  $('h-pick').disabled=!!h.reading;$('h-pick').textContent=h.papers.length?'أضف صور':'اختر الصور';$('h-pick').className=h.papers.length?'':'go';
+  $('h-list').hidden=!h.papers.length;
+  $('h-list').replaceChildren(...h.papers.map(p=>el('button',{className:'paper','aria-pressed':String(p.id===open_paper),'data-key':'h'+p.id,onclick:()=>{open_paper=p.id;handpaper(true)}},el('bdi',{textContent:p.name}),el('span',{className:p.state==='approved'?'met':p.state==='read'||p.state==='new'?'mute':'miss',textContent:HSTATE[p.state]}))));
+  $('h-read').hidden=!!h.reading||!wait;$('h-read').disabled=!able||!!S.linking;$('h-read').textContent=`اقرأ الصور (${wait})`;$('h-stop').hidden=!h.reading;
+  $('h-open').hidden=!h.saved;$('h-clear').hidden=!!h.reading||!h.papers.length;$('h-bar').hidden=!h.reading;
+  if(h.reading){$('h-bar').max=h.reading[1];$('h-bar').value=h.reading[0]}
+  $('h-said').textContent=h.reading?(h.reading[0]*2<h.reading[1]?'النموذج الأول يقرأ.':'نموذج العربي يقرأ.'):h.trouble?told(h.trouble):S.linking&&wait?'أربط أسئلة المقرر الحين. انتظرني أخلص.':h.saved?`المعتمد محفوظ في ${h.saved} جنب الصور.`:'';
+  if(!h.papers.some(p=>p.id===open_paper))open_paper=null;handpaper()}
+async function handpaper(move){
+  const p=S.hand.papers.find(p=>p.id===open_paper),key=p?p.id+p.state:'';
+  document.querySelectorAll('.paper').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==='h'+open_paper)));
+  if(key===paper_key){if(move)$('h-paper').scrollIntoView({block:'start'});return}paper_key=key;
+  if(!p){$('h-paper').replaceChildren();return}
+  const x=await api().hand_paper(p.id);if(key!==paper_key||!x)return;
+  const whole=x.pieces.map(([t])=>t).join(''),marked=x.pieces.filter(([,d])=>d).length,can=['read','approved','blank','long'].includes(x.state);
+  const text=el('textarea',{id:'h-text',dir:'auto',rows:Math.min(16,Math.max(4,whole.split('\n').reduce((n,l)=>n+1+Math.floor(l.length/60),1))),value:typedText[p.id]??x.text??whole,oninput:()=>{typedText[p.id]=text.value}});
+  let at=0;const read=el('div',{className:'read',dir:'auto'},...x.pieces.map(([t,d])=>{const from=at;at+=t.length;if(!d)return t;
+    const find=()=>{let best=-1;for(let i=text.value.indexOf(t);i>=0;i=text.value.indexOf(t,i+1))if(best<0||Math.abs(i-from)<Math.abs(best-from))best=i;text.focus();if(best>=0)text.setSelectionRange(best,best+t.length)};
+    return el('mark',{textContent:t,tabIndex:0,role:'button',title:'النموذجين اختلفوا هنا',onclick:find,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();find()}}})}));
+  $('h-paper').replaceChildren(el('div',{className:'card'},el('div',{className:'head'},el('span',{},el('bdi',{textContent:x.name}))),
+    ...(x.picture?[el('img',{src:x.picture,alt:`صورة الإجابة ${x.name}`})]:[]),...(whole?[read]:[]),
+    ...(can?[el('div',{className:'edit'},el('span',{className:'mute big',textContent:!whole?'اكتب الإجابة بنفسك إذا فيها كتابة.':marked?`علّمت المواضع اللي يختلف فيها النموذجين (${marked}). اضغط الموضع ويتحدد لك في النص تحت.`:'النموذجين اتفقوا على النص كله. قارنه بالصورة برضه.'}),
+      el('label',{className:'big'},'النص بعد تصحيحك',text),el('button',{className:'go',id:'h-yes',textContent:x.state==='approved'?'احفظ التعديل':'اعتمد النص',onclick:()=>call(async()=>{
+        const why=await api().hand_approve(p.id,text.value);if(why){say(why==='locked'?'ما حفظت النص. إذا ملف الإجابات مفتوح في Excel سكّره وحاول مرة ثانية.':'ما أقدر أعتمد نص فاضي أو طويل جدًا.');return}
+        delete typedText[p.id];S=await api().status();if(!S.hand.reading){const next=S.hand.papers.find(q=>q.state==='read');if(next)open_paper=next.id;else say('اعتمدت كل الإجابات المقروءة.')}draw();if(open_paper!==p.id)$('h-paper').scrollIntoView({block:'start'})})}))]:[])));
+  if(move)$('h-paper').scrollIntoView({block:'start'})}
+function handwatcher(){
+  if(handwatch||!(S.hand?.reading||S.hand?.getting.state))return;handwatch=true;
+  const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{handwatch=false;return}
+    const was=S.hand;S.hand=s.hand;if(s.hand.reading||s.hand.getting.state){hand();look();return}
+    handwatch=false;if(was.getting.state&&s.hand.ready)say('نزلت ملفات قراءة خط اليد وصارت جاهزة.');
+    if(was.reading&&stage==='hand'){const n=s.hand.papers.filter(p=>p.state==='read');if(n.length){say(`قرأت الصور، وباقي ${n.length} تنتظر اعتمادك.`);say(REMIND);open_paper??=n[0].id}}S=s;draw()}),600);look()}
+$('h-pick').onclick=()=>call(async()=>{S=await api().pick('pictures');draw()});
+$('h-read').onclick=()=>call(async()=>{S=await api().hand_read();draw()});
+$('h-stop').onclick=()=>{api().hand_stop()};
+$('h-open').onclick=()=>api().open_file('answers');
+$('h-clear').onclick=()=>call(async()=>{const left=S.hand.papers.filter(p=>p.state==='read').length;if(left&&!confirm(`باقي ${left} إجابات ما اعتمدتها، وبتضيع قراءتها. أكمل؟`))return;S=await api().hand_clear();open_paper=null;typedText={};draw()});
+$('h-needgo').onclick=()=>S.hand.ready?go('files'):call(async()=>{S=await api().hand_get();draw()});
+$('h-needstop').onclick=()=>call(async()=>{S=await api().hand_stop_getting();draw()});
 function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
 function paint(moved){
   const busy=S.phase==='working',old=document.activeElement,acting=$('acts').contains(old),pressed=old.tagName==='BUTTON'&&$('table').contains(old),key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
   for(const k of ['specification','papers','course','grades','model','drafts','students'])$('f-'+k).textContent=S.files[k]||'';
   document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row)return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
   const writing=busy&&S.step==='model'&&S.outputs.length>0; // the report is ready: it can be read meanwhile
-  const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0};
-  document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
-  for(const x of ['files','check','work','end'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
-  getting();getwatcher();news();
+  const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true};
+  document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false,hand:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
+  for(const x of ['files','check','work','end','hand'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
+  getting();getwatcher();news();hand();handwatcher();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
-  list('problems',busy?[]:S.problems);list('notes',busy?[]:S.notes);
+  list('problems',busy||stage==='hand'?[]:S.problems);list('notes',busy||stage==='hand'?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${OUT[n]||'مسودة تقرير المقرر'}`,onclick:()=>api().open_file(n)}))));
   $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')})),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))));
   suggest();

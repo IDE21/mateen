@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+from base64 import b64encode
 from pathlib import Path
 from string import ascii_uppercase
 
@@ -21,6 +22,7 @@ from .propose import SLOTS
 
 HOST = "127.0.0.1"
 START_LIMIT = 180  # seconds; a slow disk can take a while to load 3 GB
+AT_ONCE = 2  # pictures read at the same time
 ANSWER_LIMIT = 300  # seconds for one answer on a computer without a graphics card
 IDENTITY = (
     "Your name is Mateen (متين). If anyone asks who or what you are, say you are Mateen, an assistant "
@@ -89,8 +91,9 @@ def _letters(outcomes: str, codes: list[str]) -> dict[str, str]:
 class LocalModel:
     """Use with "with": the model is stopped on the way out, whatever happened inside."""
 
-    def __init__(self, model: Path, engine: str = "llama-server"):
-        self.model, self.engine = Path(model), engine
+    def __init__(self, model: Path, engine: str = "llama-server", eyes: Path | None = None):
+        """eyes: the model's second file, for reading pictures."""
+        self.model, self.engine, self.eyes = Path(model), engine, eyes and Path(eyes)
         self.key = secrets.token_hex(24)
         self.process: subprocess.Popen | None = None
         self.job = None
@@ -105,13 +108,17 @@ class LocalModel:
             raise EngineError(
                 f"llama-server was not found ({self.engine}). Install llama.cpp, or give its path with --engine."
             )
-        if not self.model.is_file():
-            raise EngineError(f"{self.model.name}: the model file was not found.")
+        for file in (self.model, self.eyes):
+            if file and not file.is_file():
+                raise EngineError(f"{file.name}: the model file was not found.")
         with socket.socket() as s:
             s.bind((HOST, 0))
             self.port = s.getsockname()[1]
+        # A page takes up to 3,000 tokens as a picture and 2,000 as text.
+        room, slots = (8192, AT_ONCE) if self.eyes else (4096, SLOTS)
         command = [program, "--model", str(self.model), "--host", HOST, "--port", str(self.port),
-                   "--ctx-size", str(4096 * SLOTS), "--parallel", str(SLOTS), "--cache-ram", "0", "--reasoning", "off", "--offline", "--no-ui"]  # fmt: skip
+                   "--ctx-size", str(room * slots), "--parallel", str(slots), "--cache-ram", "0", "--reasoning", "off", "--offline", "--no-ui",
+                   *(["--mmproj", str(self.eyes)] if self.eyes else [])]  # fmt: skip
         self.log = tempfile.TemporaryFile()
         try:
             self.process = subprocess.Popen(
@@ -260,3 +267,20 @@ class LocalModel:
             return json.loads(json.loads(reply)["choices"][0]["message"]["content"])
         except (ValueError, KeyError, IndexError, TypeError):
             return None
+
+    def read(self, png: bytes, prompt: str) -> tuple[str, bool]:
+        """The writing in a picture, and whether the model came to its end."""
+        body = {
+            "messages": [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b64encode(png).decode()}},
+                {"type": "text", "text": prompt},
+            ]}],
+            "temperature": 0,
+            "max_tokens": 2000,
+        }  # fmt: skip
+        reply = self._reply(body)
+        try:
+            choice = json.loads(reply)["choices"][0]
+            return str(choice["message"]["content"] or "").strip(), choice.get("finish_reason") != "length"
+        except (ValueError, KeyError, IndexError, TypeError):
+            return "", True

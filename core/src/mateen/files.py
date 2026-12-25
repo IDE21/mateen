@@ -46,6 +46,21 @@ def sheet_names(path: Path) -> set[str]:
         book.close()
 
 
+def new_file(beside: Path, name: str) -> Path:
+    """name.xlsx, or name 2.xlsx: an earlier file is never replaced."""
+    n, path = 1, beside / f"{name}.xlsx"
+    while path.exists():
+        n += 1
+        path = beside / f"{name} {n}.xlsx"
+    return path
+
+
+def stamp(path: Path) -> tuple[int, int]:
+    """Changes when the file is saved again."""
+    s = path.stat()
+    return s.st_mtime_ns, s.st_size
+
+
 def _whole(path: Path, write: Callable[[Path], None], put: Callable[[Path], None]) -> None:
     for left in path.parent.glob(".mateen-*.*"):  # by a Mateen that was killed while saving; it may hold names
         try:
