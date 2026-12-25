@@ -41,6 +41,7 @@ progress{width:100%;accent-color:var(--teal)}
 @media(max-width:1000px){body{grid-template-columns:140px 270px minmax(0,1fr)}.f{grid-template-columns:1fr}.f small{grid-column:1}main{padding:16px}#tabs{margin-top:-16px;padding-top:16px;top:-16px}}
 @media(max-width:700px){html,body{height:auto}body{display:block}nav{flex-direction:row;align-items:center;padding:6px 8px;border:0;border-bottom:1px solid var(--line)}nav img{height:26px;margin:4px 6px}nav button{padding:6px 8px;white-space:nowrap}aside{border:0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;max-height:50vh}#log{padding:12px 16px 4px}#acts{padding:10px 16px}main{overflow:visible}#tabs{position:static;margin-top:0;padding-top:0}}
 #h-paper .photo{overflow:auto;max-height:60vh;background:#fff;border:0;padding:0;border-radius:0;display:block;width:100%;cursor:zoom-in}#h-paper img{display:block;max-width:100%;max-height:60vh;margin:0 auto}#h-paper .photo.near{cursor:zoom-out}#h-paper .near img{max-width:none;max-height:none;width:250%}#h-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);line-height:2}mark{background:var(--warnbg);color:var(--warn);border-bottom:2px solid var(--warn);border-radius:3px;cursor:pointer}mark.now{outline:2px solid var(--warn)}mark:focus-visible{outline:2px solid var(--teal)}#h-text{line-height:1.8}
+.pt{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;margin-top:8px}.mark{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:4px 14px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}.mark b{overflow-wrap:anywhere}.mark small{color:var(--mute);overflow-wrap:anywhere}.mark .n{display:flex;gap:8px;align-items:center;grid-row:span 2}.mark .n span{white-space:nowrap}.mark input.need{border-color:var(--warn)}#m-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
 @media(max-width:700px){nav .apart{margin:0;border:0;padding-top:6px}}
 </style></head><body>
@@ -86,6 +87,16 @@ progress{width:100%;accent-color:var(--teal)}
 <div class="card" id="h-list" hidden></div>
 <div class="end" style="margin:0 0 18px"><button class="go" id="h-read">اقرأ الصور</button><button id="h-stop" hidden>إيقاف</button><button id="h-open" hidden>افتح ملف الإجابات</button><button id="h-clear" hidden>ابدأ صور جديدة</button><span class="mute" id="h-said" role="status"></span></div><progress id="h-bar" hidden></progress>
 <div id="h-paper"></div>
+<div id="m-all" hidden><h2 style="margin-top:26px">تصحيح الإجابات المعتمدة</h2>
+<div class="card"><div class="edit">
+<span class="mute big">كل الإجابات اللي فوق لازم تكون لسؤال واحد. للسؤال الثاني ابدأ صور جديدة.</span>
+<label class="big">السؤال<textarea id="m-question" dir="auto" rows="2"></textarea></label>
+<label class="big">الإجابة النموذجية<textarea id="m-answer" dir="auto" rows="4"></textarea></label>
+<div class="big"><span class="mute">بنود الدرجة: وش لازم يكون في الإجابة، وكم درجته</span><div id="m-points"></div><div class="end" style="margin-top:8px"><button id="m-add" type="button">أضف بند</button><button id="m-suggest" type="button">اقترح البنود من الإجابة النموذجية</button></div></div>
+<details class="big" id="m-more"><summary>من شرائح المحاضرة (إذا السؤال يعتمد عليها)</summary><textarea id="m-slides" dir="auto" rows="3" aria-label="نص الشرائح" placeholder="الصق هنا كلام الشريحة اللي تخص السؤال"></textarea><label id="m-withoutrow" style="display:flex;gap:8px;margin-top:8px" hidden><input type="checkbox" id="m-without" style="width:auto">الإجابة النموذجية تكفي بدون الشرائح</label></details>
+</div></div>
+<div class="end" style="margin:0 0 18px"><button class="go" id="m-start"></button><button id="m-stop" hidden>إيقاف</button><button id="m-open" hidden>افتح ملف الدرجات</button><span class="mute" id="m-said" role="status"></span></div><progress id="m-bar" hidden></progress>
+<div class="card" id="m-list" hidden></div><div id="m-paper"></div></div>
 </section>
 <section><div class="warn" id="notes" style="margin-top:16px" hidden><b>انتبه لهذي:</b><ul></ul></div></section>
 </main>
@@ -183,7 +194,7 @@ const HELLO={
   files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
   check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الناقص، ثم أكّد كل سؤال مع مخرجه.','اضغط «كمّل» وآخذك للي بعده. كل تعديل ينحفظ على طول.'],
   work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج والملفات، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في تقرير جديد، ثم افتح الملفات ودقّقها.',REMIND],
-  hand:['أقرأ لك الإجابات المكتوبة بخط اليد وأكتبها نص. نموذجين يقرؤون كل صورة، والكلمة اللي يختلفون عليها أعلّمها لك.','القراءة مسودة وممكن أغلط فيها، حتى في كلمة ما علّمتها، خصوصًا بالعربي. قارن النص بالصورة وصحّحه، وما أحفظ إلا اللي تعتمده.']};
+  hand:['أقرأ لك الإجابات المكتوبة بخط اليد وأكتبها نص. نموذجين يقرؤون كل صورة، والكلمة اللي يختلفون عليها أعلّمها لك.','القراءة مسودة وممكن أغلط فيها، حتى في كلمة ما علّمتها، خصوصًا بالعربي. قارن النص بالصورة وصحّحه، وما أحفظ إلا اللي تعتمده.','إذا اعتمدت النصوص أقدر أقترح درجاتها على إجابتك النموذجية، بند بند. الدرجة لك أنت.']};
 function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:HELLO[to]).forEach(t=>say(t));draw()}
 
 // A redraw between press and release would take the button away from under the click, so it waits.
@@ -367,14 +378,14 @@ function hand(){
   $('h-needwhy').textContent=on?(g.state==='checking'?'نزل كامل. أتأكد إنه سليم.':`نزل ${GB(g.done)} من ${GB(g.all)}. تقدر تكمل شغلك.`):g.trouble?told(g.trouble):h.ready?'اختره أو نزّله من صفحة الملفات.':`تنزل مرة وحدة من موقع Hugging Face، وما ينرسل شي من ملفاتك. بعدها تشتغل بدون إنترنت.${S.files.model?'':' وتحتاج معها النموذج المحلي من صفحة الملفات.'}`;
   $('h-needwhy').classList.toggle('miss',!on&&!!g.trouble);$('h-needgo').textContent=h.ready?'صفحة الملفات':g.done>0?`كمّل التنزيل (باقي ${GB(g.all-g.done)})`:`نزّلها لي (${GB(g.all)})`;
   if(on){$('h-needbar').max=g.all;$('h-needbar').value=g.done}
-  $('h-pick').disabled=!!h.reading;$('h-pick').textContent=h.papers.length?'أضف صور':'اختر الصور';$('h-pick').className=h.papers.length?'':'go';
+  $('h-pick').disabled=!!h.reading;$('h-clear').disabled=!!S.marking.progress;$('h-pick').textContent=h.papers.length?'أضف صور':'اختر الصور';$('h-pick').className=h.papers.length?'':'go';
   $('h-list').hidden=!h.papers.length;
   $('h-list').replaceChildren(...h.papers.map(p=>el('button',{className:'paper','aria-pressed':String(p.id===open_paper),'data-key':'h'+p.id,onclick:()=>{open_paper=p.id;handpaper(true)}},el('bdi',{textContent:p.name}),el('span',{className:p.state==='approved'?'met':p.state==='read'&&!p.weak||p.state==='new'?'mute':'miss',textContent:p.state==='read'&&p.weak?'قراءة ضعيفة':HSTATE[p.state]}))));
-  $('h-read').hidden=!!h.reading||!wait;$('h-read').disabled=!able||!!S.linking;$('h-read').textContent=`اقرأ الصور (${wait})`;$('h-stop').hidden=!h.reading;
+  $('h-read').hidden=!!h.reading||!wait;$('h-read').disabled=!able||!!S.linking||!!S.marking.progress;$('h-read').textContent=`اقرأ الصور (${wait})`;$('h-stop').hidden=!h.reading;
   $('h-open').hidden=!h.saved;$('h-clear').hidden=!!h.reading||!h.papers.length;$('h-bar').hidden=!h.reading;
   if(h.reading){$('h-bar').max=h.reading[1];$('h-bar').value=h.reading[0]}
   $('h-said').textContent=h.reading?(h.reading[0]*2<h.reading[1]?'النموذج الأول يقرأ.':'نموذج العربي يقرأ.'):h.trouble?told(h.trouble):S.linking&&wait?'أربط أسئلة المقرر الحين. انتظرني أخلص.':h.saved?`المعتمد محفوظ في ${h.saved} جنب الصور.`:'';
-  if(!h.papers.some(p=>p.id===open_paper))open_paper=null;handpaper()}
+  if(!h.papers.some(p=>p.id===open_paper))open_paper=null;handpaper();marking()}
 async function handpaper(move){
   const p=S.hand.papers.find(p=>p.id===open_paper),key=p?p.id+p.state:'';
   document.querySelectorAll('.paper').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==='h'+open_paper)));
@@ -398,15 +409,61 @@ async function handpaper(move){
     ...(photo?[photo]:[]),...(whole?[read]:[]),
     ...(can?[el('div',{className:'edit'},...(p.weak&&x.state==='read'?[el('span',{className:'miss big',textContent:'أكثر الكلام مشكوك فيه. إذا الصورة مايلة أو مظللة صوّرها مرة ثانية من قرب، أو اكتب الإجابة بنفسك.'})]:[]),el('span',{className:'mute big',textContent:!whole?'اكتب الإجابة بنفسك إذا فيها كتابة.':marked?`علّمت المواضع اللي اختلفت فيها القراءات (${marked}). اضغط الموضع ويتحدد لك في النص تحت.`:'النموذجين اتفقوا على النص كله. قارنه بالصورة برضه.'}),
       next,el('label',{className:'big'},'النص بعد تصحيحك',text),el('button',{className:'go',id:'h-yes',textContent:x.state==='approved'?'احفظ التعديل':'اعتمد النص',onclick:()=>call(async()=>{
-        const why=await api().hand_approve(p.id,text.value);if(why){say(why==='locked'?'ما حفظت النص. إذا ملف الإجابات مفتوح في Excel سكّره وحاول مرة ثانية.':'ما أقدر أعتمد نص فاضي أو طويل جدًا.');return}
+        const why=await api().hand_approve(p.id,text.value);if(why){say(why==='busy'?'أصحّح الحين. انتظرني أخلص ثم اعتمد النص.':why==='locked'?'ما حفظت النص. إذا ملف الإجابات أو ملف الدرجات مفتوح في Excel سكّره وحاول مرة ثانية.':'ما أقدر أعتمد نص فاضي أو طويل جدًا.');return}
         delete typedText[p.id];S=await api().status();if(!S.hand.reading){const next=S.hand.papers.find(q=>q.state==='read');if(next)open_paper=next.id;else say('اعتمدت كل الإجابات المقروءة.')}draw();if(open_paper!==p.id)$('h-paper').scrollIntoView({block:'start'})})}))]:[])));
   if(move)$('h-paper').scrollIntoView({block:'start'})}
+
+// Marks. The key is typed once and stays; the model proposes, and only what the instructor approves is kept.
+let open_mark=null,mark_key='',typedMarks={},suggesting=false;
+const MSTATE={old:'تغيّر النص، صحّحها من جديد',proposed:'تنتظر اعتمادك',approved:'معتمدة ✓',long:'أطول من اللي أقدر أصحّحه. حط درجتها بنفسك',speaks:'فيها كلام موجّه للمصحح، حط درجتها بنفسك'};
+const MWHY={question:'اكتب السؤال أول.',answer:'اكتب الإجابة النموذجية أول.',points:'اكتب بنود الدرجة، من بند واحد إلى 12.',mark:'كل بند يحتاج درجة، رقم أكبر من صفر مثل 1 أو 0.5.',long:'السؤال مع الإجابة النموذجية والشرائح أطول من اللي أقدر أقرأه. اختصرها.',slides:'السؤال يعتمد على المحاضرة. الصق كلام الشريحة، أو علّم إن الإجابة النموذجية تكفي.',busy:'أشتغل الحين. انتظرني أخلص.'};
+const num=t=>{const x=String(t).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫،,]/,'.');return/^\d{1,3}(\.\d{1,2})?$/.test(x)?+x:NaN},sum=a=>+a.reduce((x,y)=>x+y,0).toFixed(2);
+function point(text='',most=''){const row=el('div',{className:'pt'},el('input',{value:text,dir:'auto','aria-label':'البند',maxLength:300}),el('input',{value:most,inputMode:'decimal','aria-label':'درجة البند',placeholder:'الدرجة'}),el('button',{type:'button',textContent:'احذف',onclick:()=>{row.remove();if(!$('m-points').children.length)point()}}));$('m-points').append(row);return row}
+const points=()=>[...$('m-points').children].map(r=>[...r.querySelectorAll('input')].map(i=>i.value.trim())).filter(([t,m])=>t||m);
+function marking(){
+  const m=S.marking,h=S.hand,ok=h.papers.filter(p=>p.state==='approved'),wait=ok.filter(p=>!m.papers[p.id]||m.papers[p.id]==='old').length,busy=!!m.progress;
+  $('m-all').hidden=!ok.length;if(!ok.length){open_mark=null;mark_key='';typedMarks={};$('m-paper').replaceChildren();return}
+  if(!$('m-points').children.length)point();
+  const able=S.files.model&&!h.reading&&!S.linking&&!busy;
+  $('m-start').hidden=busy;$('m-start').disabled=!able;$('m-start').textContent=wait?`صحّح الإجابات (${wait})`:'صحّح بعد تعديل النموذج';$('m-start').className=wait?'go':'';$('m-suggest').disabled=!able;
+  $('m-stop').hidden=$('m-bar').hidden=!busy;$('m-open').hidden=!m.saved;if(busy){$('m-bar').max=m.progress[1];$('m-bar').value=m.progress[0]}
+  $('m-said').textContent=busy?`أصحّح ${m.progress[0]} من ${m.progress[1]}.`:m.trouble?told(m.trouble):!S.files.model?'أحتاج النموذج المحلي من صفحة الملفات.':m.saved?`الدرجات المعتمدة محفوظة في ${m.saved} جنب الصور.`:'';
+  const rows=ok.filter(p=>m.papers[p.id]);$('m-list').hidden=!rows.length;
+  $('m-list').replaceChildren(...rows.map(p=>el('button',{className:'paper','aria-pressed':String(p.id===open_mark),'data-key':'m'+p.id,onclick:()=>{open_mark=p.id;markpaper(true)}},el('bdi',{textContent:p.name}),el('span',{className:{approved:'met',proposed:'mute'}[m.papers[p.id]]||'miss',textContent:MSTATE[m.papers[p.id]]}))));
+  if(!rows.some(p=>p.id===open_mark))open_mark=null;markpaper()}
+async function markpaper(move){
+  const state=S.marking.papers[open_mark],p=S.hand.papers.find(p=>p.id===open_mark),key=p?`${p.id} ${state}`:'';
+  document.querySelectorAll('#m-list .paper').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==='m'+open_mark)));
+  if(key===mark_key){if(move)$('m-paper').scrollIntoView({block:'start'});return}mark_key=key;
+  const x=p&&await api().mark_paper(p.id);if(key!==mark_key)return;if(!x){$('m-paper').replaceChildren();return}
+  const most=sum(x.points.map(q=>+q.most)),kept=typedMarks[p.id]??x.points.map(q=>q.mark),yes=el('button',{className:'go',id:'m-yes'});
+  const fields=x.points.map((q,i)=>el('input',{value:kept[i],inputMode:'decimal','aria-label':`درجة: ${q.text}`,oninput:()=>{typedMarks[p.id]=fields.map(f=>f.value);total()}}));
+  const total=()=>{const n=fields.map((f,i)=>{const v=num(f.value),good=v>=0&&v<=+x.points[i].most;f.classList.toggle('need',!good);return good?v:NaN}),left=n.filter(Number.isNaN).length;yes.disabled=!!left;yes.textContent=left?`باقي ${left} بدون درجة صحيحة`:`${x.state==='approved'?'احفظ التعديل':'اعتمد الدرجة'} (${sum(n)} من ${most})`};
+  yes.onclick=()=>call(async()=>{const why=await api().mark_approve(p.id,fields.map(f=>f.value));if(why){say(why==='locked'?'ما حفظت الدرجة. إذا ملف الدرجات مفتوح في Excel سكّره وحاول مرة ثانية.':why==='busy'?MWHY.busy:'ما قدرت أحفظ الدرجة. شيك على الأرقام، وإذا تغيّر النص صحّحه من جديد.');return}
+    delete typedMarks[p.id];S=await api().status();const next=S.hand.papers.find(q=>['proposed','long','speaks'].includes(S.marking.papers[q.id]));if(next)open_mark=next.id;else say('اعتمدت كل الدرجات.');draw();if(next&&next.id!==p.id)$('m-paper').scrollIntoView({block:'start'})});
+  total();
+  $('m-paper').replaceChildren(el('div',{className:'card'},el('div',{className:'head'},el('span',{},el('bdi',{textContent:x.name??p.name}))),el('div',{className:'read',dir:'auto',textContent:x.answer}),
+    ...x.points.map((q,i)=>el('div',{className:'mark'},el('b',{dir:'auto',textContent:q.text}),el('div',{className:'n'},fields[i],el('span',{textContent:`من ${q.most}`})),
+      el('small',{className:q.proposed===''?'miss':''},q.proposed===''?(!['proposed','approved'].includes(x.state)?'':'مو متأكد من هذا البند. احكم عليه أنت.'):+q.proposed?'أشوف إنه ناله.':'أشوف إنه ما ناله.',...(q.proposed!==''&&q.why?[el('div',{dir:'auto',textContent:q.why})]:[])))),
+    el('div',{className:'edit'},el('span',{className:'mute big',textContent:'هذي درجات مقترحة وممكن أغلط فيها. اقرأ الإجابة وعدّل اللي تشوفه، وتقدر تعطي جزء من الدرجة.'}),...(/[;{}]|\bselect\b.+\bfrom\b|\bdef \w+\(/i.test(x.answer)?[el('span',{className:'miss big',textContent:'هذي إجابة كود: دقّق أكثر على ترتيب الأسطر وشروط المقارنة مثل < و <=، لأني أغلط فيها أكثر من غيرها.'})]:[]),yes)));
+  if(move)$('m-paper').scrollIntoView({block:'start'})}
+$('m-add').onclick=()=>point().querySelector('input').focus();
+$('m-suggest').onclick=()=>call(async()=>{if(!$('m-answer').value.trim()){say(MWHY.answer);return}S=await api().mark_suggest($('m-question').value,$('m-answer').value,$('m-slides').value);suggesting=!!S.marking.progress;if(!suggesting)say(MWHY.long);draw()});
+$('m-start').onclick=()=>call(async()=>{
+  const args=[$('m-question').value,$('m-answer').value,points(),$('m-slides').value,$('m-without').checked],k=S.marking.key,same=k&&k.question===args[0].trim()&&k.answer===args[1].trim()&&k.slides===args[3].trim()&&JSON.stringify(k.points.map(([t,m])=>[t,+m]))===JSON.stringify(args[2].map(([t,m])=>[t.replace(/\s+/g,' '),num(m)]));
+  if(k&&!same&&Object.values(S.marking.papers).includes('approved')&&!confirm('غيّرت نموذج الإجابة، فبيبدأ التصحيح من جديد في ملف جديد. الملف الأول يبقى مثل ما هو. أكمل؟'))return;
+  const why=await api().mark_key(...args);if(why){say(MWHY[why]);if(why==='slides'){$('m-more').open=true;$('m-withoutrow').hidden=false;$('m-slides').focus()}return}
+  if(!same){open_mark=null;mark_key='';typedMarks={}}
+  S=await api().mark_start();if(!S.marking.progress&&same)say('كل الإجابات مصحّحة على هذا النموذج. إذا غيّرت السؤال أو البنود أصحّحها من جديد.');draw()});
+$('m-stop').onclick=()=>{api().mark_stop()};$('m-open').onclick=()=>api().open_file('marks');
 function handwatcher(){
-  if(handwatch||!(S.hand?.reading||S.hand?.getting.state))return;handwatch=true;
+  if(handwatch||!(S.hand?.reading||S.hand?.getting.state||S.marking?.progress))return;handwatch=true;
   const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{handwatch=false;return}
-    const was=S.hand;S.hand=s.hand;if(s.hand.reading||s.hand.getting.state){hand();look();return}
+    const was=S.hand,marked=S.marking;S.hand=s.hand;S.marking=s.marking;if(s.hand.reading||s.hand.getting.state||s.marking.progress){hand();look();return}
     handwatch=false;if(was.getting.state&&s.hand.ready)say('نزلت ملفات قراءة خط اليد وصارت جاهزة.');
-    if(was.reading&&stage==='hand'){const n=s.hand.papers.filter(p=>p.state==='read');if(n.length){say(`قرأت الصور، وباقي ${n.length} تنتظر اعتمادك.`);say(REMIND);open_paper??=n[0].id}}S=s;draw()}),600);look()}
+    if(was.reading&&stage==='hand'){const n=s.hand.papers.filter(p=>p.state==='read');if(n.length){say(`قرأت الصور، وباقي ${n.length} تنتظر اعتمادك.`);say(REMIND);open_paper??=n[0].id}}
+    if(marked.progress&&!s.marking.trouble){if(suggesting){suggesting=false;if(!points().length)$('m-points').replaceChildren();s.marking.suggested.forEach(t=>point(t));if(!$('m-points').children.length)point();say(s.marking.suggested.length?'اقترحت لك البنود. عدّلها مثل ما تبي، وحط درجة لكل بند.':'ما طلع لي بنود مناسبة. اكتبها بنفسك.')}
+      else if(Object.values(s.marking.papers).some(x=>['proposed','long','speaks'].includes(x))){say('خلصت التصحيح. راجع كل درجة واعتمدها.');say(REMIND);open_mark??=s.hand.papers.find(p=>['proposed','long','speaks'].includes(s.marking.papers[p.id]))?.id??null}}S=s;draw()}),600);look()}
 $('h-pick').onclick=()=>call(async()=>{S=await api().pick('pictures');draw()});
 $('h-read').onclick=()=>call(async()=>{S=await api().hand_read();draw()});
 $('h-stop').onclick=()=>{api().hand_stop()};

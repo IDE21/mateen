@@ -268,6 +268,13 @@ class LocalModel:
         except (ValueError, KeyError, IndexError, TypeError):
             return None
 
+    def fits(self, text: str) -> bool:
+        """Whether a whole question has room beside its answer. More than that would end the work with an error."""
+        try:
+            return len(json.loads(self._send("/tokenize", {"content": text}))["tokens"]) <= 3500
+        except OSError as e:
+            raise EngineError(f"The model stopped answering ({e}).") from None
+
     def read(self, png: bytes, prompt: str) -> tuple[str, bool]:
         """The writing in a picture, and whether the model came to its end."""
         body = {

@@ -27,6 +27,7 @@ from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
 from .intake import read_specification
+from .marking import Marker
 from .model import InputError
 from .propose import Interrupted, propose
 from .report import percent
@@ -108,6 +109,7 @@ class App:
         self._talking = threading.Lock()  # one message at a time
         self._quiet: threading.Timer | None = None
         self._hand = Desk(self._engine, (memory or _memory()).parent / "model")  # handwritten answers
+        self._marker = Marker(self._engine, self._hand)
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -150,7 +152,7 @@ class App:
         return {
             "phase": self._phase,
             "step": self._step,
-            "ready": {"course", "grades"} <= set(self._files) and self._phase != "working" and not self._hand.progress,
+            "ready": {"course", "grades"} <= set(self._files) and self._phase != "working" and not self._at_hand(),
             "linking": self._linking["progress"] if self._linking else None,
             "approved": self._approved,
             "check": self._checkable() is not None,
@@ -168,6 +170,7 @@ class App:
             },
             "update": self._update_status(),
             "hand": self._hand.status(),
+            "marking": self._marker.status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -192,7 +195,7 @@ class App:
 
     def hand_read(self) -> dict:
         with self._lock:
-            if "model" in self._files and self._phase != "working" and not self._linking:
+            if "model" in self._files and self._phase != "working" and not self._linking and not self._at_hand():
                 self._end_talk()
                 self._hand.read(self._files["model"])
         return self.status()
@@ -201,14 +204,55 @@ class App:
         return self._hand.paper(n)
 
     def hand_approve(self, n: int, text: str) -> str:
-        return self._hand.approve(n, text)
+        if self._marker.progress:
+            return "busy"
+        before = next((p.text for p in self._hand.papers if p.id == n), None)
+        why = self._hand.approve(n, text)
+        if not why and self._marker.text_changed(n):
+            self._hand.approve(n, before)
+            return "locked"
+        return why
 
     def hand_stop(self) -> dict:
         self._hand.stop()
         return self.status()
 
     def hand_clear(self) -> dict:
-        self._hand.clear()
+        if not self._at_hand():
+            self._hand.clear()
+            self._marker.clear()
+        return self.status()
+
+    def _at_hand(self) -> bool:
+        """A model reads or marks handwritten answers now."""
+        return bool(self._hand.progress or self._marker.progress)
+
+    # --- Marks for the approved texts. All of them answer one question
+
+    def mark_key(self, question: str, answer: str, points: list, slides: str, without: bool) -> str:
+        return self._marker.set_key(question, answer, points, slides, without is True)
+
+    def _marks(self, work, *about) -> dict:
+        with self._lock:
+            if "model" in self._files and self._phase != "working" and not self._linking and not self._at_hand():
+                self._end_talk()
+                work(self._files["model"], *about)
+        return self.status()
+
+    def mark_suggest(self, question: str, answer: str, slides: str) -> dict:
+        return self._marks(self._marker.suggest, question, answer, slides)
+
+    def mark_start(self) -> dict:
+        return self._marks(self._marker.start)
+
+    def mark_paper(self, n: int) -> dict | None:
+        return self._marker.paper(n)
+
+    def mark_approve(self, n: int, marks: list) -> str:
+        return self._marker.approve(n, marks)
+
+    def mark_stop(self) -> dict:
+        self._marker.stop()
         return self.status()
 
     def hand_get(self) -> dict:
@@ -265,7 +309,7 @@ class App:
         return self.status()
 
     def _busy(self) -> bool:
-        return self._phase == "working" or self._linking is not None or self._getting or self._hand.getting or self._hand.progress is not None
+        return self._phase == "working" or self._linking is not None or self._getting or self._hand.getting or self._at_hand()
 
     def _get_update(self, fetch: Fetch) -> None:
         try:
@@ -397,7 +441,7 @@ class App:
 
     def read(self) -> dict:
         with self._lock:
-            if "specification" in self._files and self._phase != "working" and not self._hand.progress:
+            if "specification" in self._files and self._phase != "working" and not self._at_hand():
                 self._approved = False
                 self._stop_linking()
                 self._go(self._read)
@@ -453,7 +497,7 @@ class App:
         with self._talking:
             if self._quiet:
                 self._quiet.cancel()
-            if self._phase == "working" or self._linking or self._hand.progress:
+            if self._phase == "working" or self._linking or self._at_hand():
                 return chat.BUSY[tongue]
             if "model" not in self._files:
                 return chat.NO_MODEL[tongue]
@@ -671,6 +715,8 @@ class App:
             _open(self._out / name)
         elif name == "answers" and self._hand.saved:
             _open(self._hand.saved)
+        elif name == "marks" and self._marker.saved:
+            _open(self._marker.saved)
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
 
@@ -681,6 +727,7 @@ class App:
         self.cancel()
         self._end_talk()
         self._hand.close()
+        self._marker.close()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()
@@ -746,7 +793,7 @@ class App:
     def finish(self) -> dict:
         """The report again, with the accepted suggestions, in a folder of its own."""
         with self._lock:
-            if self._drafts and self._phase == "done" and not self._hand.progress:
+            if self._drafts and self._phase == "done" and not self._at_hand():
                 before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out")}
                 self._go(lambda files: self._finish(before))
         return self.status()

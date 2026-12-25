@@ -1,6 +1,9 @@
 """What the window can ask for. The window itself is tested by Mateen's own self-test."""
 
 import os
+import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -42,8 +45,18 @@ def test_the_page_can_call_only_these():
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
         "talk", "site",
         "hand_paper", "hand_read", "hand_stop", "hand_approve", "hand_clear", "hand_get", "hand_stop_getting",
+        "mark_key", "mark_suggest", "mark_start", "mark_paper", "mark_approve", "mark_stop",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_script_of_the_page_can_be_read(tmp_path):
+    """One lost bracket leaves an empty window, and nothing else here would notice."""
+    script = tmp_path / "page.js"
+    script.write_text(re.search(r"<script>(.*)</script>", page(), re.DOTALL)[1], encoding="utf-8")
+    done = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr[-300:]
 
 
 def test_start_waits_for_both_files(files):

@@ -23,7 +23,7 @@ from PIL import Image, ImageOps
 
 from .engine import AT_ONCE, EngineError, LocalModel
 from .fetch import Bundle, FetchError, readers
-from .files import new_file, save_new, save_over, stamp
+from .files import keep
 from .matrix import fit_page, put
 from .sheet import rows, sheet
 
@@ -358,11 +358,6 @@ class Desk:
 
     def _save(self) -> None:
         kept = [p for p in self.papers if p.state == "approved"]
-        path, seen = self._saved or (None, None)
-        if path and (path.parent / f"~${path.name}").exists():
-            raise PermissionError
-        if not path or path.exists() and stamp(path) != seen:  # changed in Excel meanwhile: that file stays as it is
-            path = new_file(kept[0].path.parent, "answers")
         book = Workbook()
         sheet = book.active
         sheet.title = "Answers"
@@ -376,8 +371,7 @@ class Desk:
         sheet.column_dimensions["A"].width, sheet.column_dimensions["B"].width = 28, 100
         sheet.freeze_panes = "A2"
         fit_page(sheet)
-        (save_over if path.exists() else save_new)(path, book.save)
-        self._saved = path, stamp(path)
+        self._saved = keep(self._saved, kept[0].path.parent, "answers", book.save)
 
     @property
     def saved(self) -> Path | None:
