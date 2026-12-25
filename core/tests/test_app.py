@@ -691,9 +691,10 @@ def test_a_new_course_begins_empty_but_keeps_the_model(reading, tmp_path):
     assert (folder / "course.xlsx").exists()
 
 
-def test_the_page_cannot_look_up_other_computers(monkeypatch):
-    from mateen.app import _stay_here
+def test_the_page_cannot_reach_other_computers():
+    from mateen.app import _offline
 
-    monkeypatch.setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--lang=ar")
-    _stay_here()
-    assert os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] == '--lang=ar --host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'
+    arguments = _offline("--disable-features=ElasticOverscroll --allow-file-access-from-files")
+    assert '--host-resolver-rules="MAP * ~NOTFOUND"' in arguments and "--allow-file-access-from-files" in arguments
+    assert arguments.count("--disable-features=") == 1  # of two, only the last would count
+    assert "--disable-features=ElasticOverscroll,msOneAuthWAM" in arguments

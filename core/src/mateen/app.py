@@ -6,6 +6,7 @@ The page can call the public methods of App and nothing else. It is given file n
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -569,17 +570,38 @@ def page() -> str:
     return text
 
 
+def _offline(arguments: str) -> str:
+    """What Edge WebView2 is started with, so that it reaches no other computer. msOneAuthWAM: it would call Microsoft's sign-in by a way of its own."""
+    features = [f for part in re.findall(r"--disable-features=(\S+)", arguments) for f in part.split(",")] + ["msOneAuthWAM"]
+    rest = re.sub(r"\s*--disable-features=\S+", "", arguments).split()
+    return " ".join([*rest, f"--disable-features={','.join(features)}", '--host-resolver-rules="MAP * ~NOTFOUND"', "--proxy-server=http://127.0.0.1:9",
+                     "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--no-pings"])  # fmt: skip
+
+
 def _stay_here() -> None:
-    """Edge WebView2 draws the page on Windows, and by itself it calls Microsoft. The page needs no other computer, so no name is looked up."""
-    key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
-    os.environ[key] = f'{os.environ.get(key, "")} --host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'.strip()
+    """Edge WebView2 draws the page on Windows, and by itself it calls Microsoft. The page needs no other computer.
+
+    The arguments are given in code: from the environment they are not read when Mateen runs as an administrator."""
+    from webview.platforms import edgechromium
+
+    class Offline(edgechromium.EdgeChrome):
+        def __init__(self, form, window, cache_dir):
+            def added(_, event):  # after the library has set its own arguments, and before the page's program starts
+                if made := getattr(event.Control, "CreationProperties", None):
+                    made.AdditionalBrowserArguments = _offline(made.AdditionalBrowserArguments or "")
+
+            form.ControlAdded += added
+            super().__init__(form, window, cache_dir)
+
+    edgechromium.EdgeChrome = Offline
 
 
 def main() -> None:
-    _stay_here()
     import webview
     from webview.dom import DOMEventHandler
 
+    if os.name == "nt":
+        _stay_here()
     app = App(memory=None if "--self-test" in sys.argv else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
