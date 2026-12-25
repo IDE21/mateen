@@ -728,12 +728,13 @@ def _show_running():
 
 
 def main() -> None:
+    if os.name == "nt":
+        _show_running()  # before the slow imports: an installer may be looking
     import webview
     from webview.dom import DOMEventHandler
 
     if os.name == "nt":
         _stay_here()
-        _show_running()
     app = App(memory=None if "--self-test" in sys.argv and not {"--get", "--update"} & set(sys.argv) else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),

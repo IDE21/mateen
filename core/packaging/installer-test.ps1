@@ -24,6 +24,13 @@ function Save-Screen([string]$name) {
     [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
     $image.Save("$Results\$name.png")
 }
+function Wait-Window {
+    $end = (Get-Date).AddSeconds(60)
+    while (-not ($shown = Get-Process Mateen -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0)) {
+        if ((Get-Date) -gt $end) { throw "Mateen did not show its window" }; Start-Sleep 1
+    }
+    $shown
+}
 function Invoke-Get([string]$name) {
     $folder = Join-Path $env:RUNNER_TEMP $name
     New-Item -ItemType Directory -Force $folder | Out-Null
@@ -52,10 +59,7 @@ foreach ($path in "$app\Mateen.exe", "$app\LICENSE.txt", $key, $menu, $desktop) 
 Start-Sleep 3
 Save-Screen "desktop"
 Start-Process $desktop
-$end = (Get-Date).AddSeconds(40)
-while (-not ($shown = Get-Process Mateen -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0)) {
-    if ((Get-Date) -gt $end) { throw "the desktop icon did not open Mateen" }; Start-Sleep 1
-}
+$shown = Wait-Window
 Start-Sleep 8
 Save-Screen "opened"
 [Win.Api]::ShowWindow($shown.MainWindowHandle, 9) | Out-Null  # as a window, not the whole screen
@@ -74,7 +78,7 @@ if ($got.kept -lt 50000000) { throw "the stop lost what had come" }
 $folder = Join-Path $env:RUNNER_TEMP "open"
 New-Item -ItemType Directory -Force $folder | Out-Null
 $open = Start-Process "$app\Mateen.exe" -PassThru
-Start-Sleep 8
+Wait-Window | Out-Null
 $code = Invoke-Setup "while-open"
 if ($open.HasExited) { throw "Mateen did not stay open, so this proves nothing" }
 Stop-Process -Id $open.Id -Force
@@ -100,7 +104,8 @@ $told = Get-Content "$Results\update.json" -Raw -Encoding UTF8 | ConvertFrom-Jso
 if (-not $told.ok) { throw "update: $($told.error) $($told.trouble)" }
 $end = (Get-Date).AddSeconds(180)
 while (-not ($after = Get-Process Mateen -ErrorAction SilentlyContinue)) { if ((Get-Date) -gt $end) { throw "the new Mateen did not open" }; Start-Sleep 1 }
-Start-Sleep 8
+Wait-Window | Out-Null
+Start-Sleep 3
 $number = (Get-ItemProperty $key).DisplayVersion
 Write-Host "updated itself to $number"
 if ($number -ne "9.9.9") { throw "still version $number" }
