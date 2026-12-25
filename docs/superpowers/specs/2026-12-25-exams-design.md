@@ -62,7 +62,25 @@ The photos and handwriting come from public research collections (Wild-OMR and S
 HMBD, CC BY-NC-SA; IAM, for research). They are outside this repository. A reader trained on HMBD or IAM must not be
 shipped before its licence is checked.
 
-## Not tried yet
+## Reading whole answers from pictures, 2026-12-25
 
-Reading whole handwritten answers and equations. That needs the model's picture file (0.7 GB), which is not on this
-computer. Arabic-Indic digits were read badly by the model in an earlier trial, so numbers stay with the small reader.
+The model that Mateen uses now, with its picture file (`mmproj-BF16.gguf`, 676 MB). Each picture was read twice, at two sizes.
+
+| What | Tried on | Result |
+|---|---|---|
+| English handwriting (IAM) | 60 lines, 474 words | 95% of the words right, 1.3% of the letters wrong |
+| Arabic handwriting (SAQR, test part) | 60 lines, 676 words | 36% of the words right, 34% of the letters wrong |
+| Equations (MathWriting) | 60 | 17 right as written, 23 with those that mean the same |
+| Code in fonts that look like handwriting | 20 answers | 14 letter for letter |
+| Explanations and solutions in the same fonts | 17 answers | 17 letter for letter |
+
+- **Arabic cannot be used.** The model makes up fluent words that are not on the paper, and size does not help (900 to 3,000
+  points wide: 41% to 48% wrong on 20 lines). The true texts of SAQR hold some mistakes of their own, so the figure is a little too hard.
+- **Two readings that agree prove nothing** for Arabic (31% of the agreed words wrong) or equations (about half wrong). In
+  English 2% of the agreed words were wrong.
+- **Mistakes in code were kept**, not repaired: a wrong starting value, `<=` for `<`, a division by 2. The reader's own slips were a
+  lost bracket, `5` read as `s`, `i` as `j`. Fonts are easier than a hand, so this is the best case.
+- The instructor always sees the picture beside the text that was read, before anything is marked.
+
+Next for Arabic: a model made for it. `SalahALHaismawi/Nuqta-Arabic-OCR-0.8B` (Apache-2.0, 1.1 GB with its picture file) runs in the same
+engine; its authors report 12.5% of the letters wrong on handwritten lines of another collection. Not tried here.
