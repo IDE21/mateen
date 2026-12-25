@@ -19,7 +19,7 @@ from pathlib import Path
 RELEASES = "https://github.com/IDE21/mateen/releases"
 FEED = f"{RELEASES}/latest/download/update.json"
 # Made by "packaging/release.py key". Empty: this Mateen looks for no updates.
-KEY = ""
+KEY = "PiBmu+JZeCi0P8aTPqfpYNP3e4DgN+IrQ0xY4HvgHHs="
 LIMIT = 100_000  # characters in the file that tells of a new version
 
 try:
