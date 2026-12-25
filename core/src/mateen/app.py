@@ -27,8 +27,8 @@ from .template import write_template
 HERE = Path(__file__).parent
 EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
-    "specification": ("Word (*.docx)",),
-    "papers": ("Word (*.docx)",),  # one or more
+    "specification": ("Word and PDF (*.docx;*.pdf)",),
+    "papers": ("Word and PDF (*.docx;*.pdf)",),  # one or more
     "students": ("Excel (*.xlsx)",),
     "course": ("Course file (*.toml;*.xlsx)",),
     "grades": ("Excel (*.xlsx)",),

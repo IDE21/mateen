@@ -1,4 +1,4 @@
-"""Read a course specification and question papers from Word files, by code alone.
+"""Read a course specification and question papers from Word and PDF files, by code alone.
 
 Nothing is guessed: what is not found, or is found twice, stays empty for the instructor.
 """
@@ -14,7 +14,7 @@ from .files import TooLarge, check_size
 from .model import InputError
 
 LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٪", "01234567890123456789.%")
-DIGITS = {**LATIN, **str.maketrans("أإآ", "ااا")}  # for comparing only: "السؤال الاول" is found too
+DIGITS = {**LATIN, **str.maketrans("أإآ", "ااا"), **dict.fromkeys(range(0x64B, 0x653))}  # for comparing only: "السؤال الاول" is found too
 LABELS = {
     "course title": "title", "اسم المقرر": "title", "عنوان المقرر": "title",
     "course code": "code", "رمز المقرر": "code",
@@ -219,8 +219,17 @@ def _rows(tbl) -> list[list[str]]:
 
 def _open(path: Path):
     path = Path(path)
-    if path.suffix.lower() != ".docx":
+    if path.suffix.lower() not in (".docx", ".pdf"):
         raise InputError([f"{path.name}: open the file in Word and save it as .docx."])
+    if path.suffix.lower() == ".pdf":
+        from .pdf import Unreadable, read_pdf  # only when needed: it takes a while to load
+
+        try:
+            return read_pdf(path)
+        except Unreadable as e:
+            raise InputError([f"{path.name}: {e}. Open the original in Word and choose that."]) from None
+        except OSError:
+            raise InputError([f"{path.name}: the file cannot be opened."]) from None
     try:
         check_size(path)
         return Document(str(path))
@@ -228,6 +237,14 @@ def _open(path: Path):
         raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # python-docx and lxml raise many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as a Word file."]) from None
+
+
+def _at(path: Path, block, place: str) -> str:
+    """Where a block stands. A PDF has pages, and its paragraphs cannot be counted by eye."""
+    page = block.get("page")
+    if page is None:
+        return f"{path.name}, {place}"
+    return f"{path.name}, page {page}" + ("" if place.startswith("paragraph") else f", {place}")
 
 
 # --- The specification
@@ -314,10 +331,10 @@ def read_specification(path: Path) -> Specification:
         if kind == "p":
             paragraphs += 1
             for field, value in _identity(_text(block)):
-                keep(field, value, f"{path.name}, paragraph {paragraphs}")
+                keep(field, value, _at(path, block, f"paragraph {paragraphs}"))
             continue
         tables += 1
-        source, rows = f"{path.name}, table {tables}", _rows(block)
+        source, rows = _at(path, block, f"table {tables}"), _rows(block)
         clos = clos or _clo_rows(rows, source)
         assessments = assessments or _assessment_rows(rows, source)
         for r, row in enumerate(rows, 1):
@@ -615,7 +632,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                 missed = f"Question {last + 1} was not found before this one. Compare with the paper." if number > last + 1 else ""
                 last = number
                 current = {"label": label, "assessment": section, "lines": [], "unread": set(),
-                           "source": f"{path.name}, paragraph {paragraphs}", "note": missed, "each": each, "items": 0}  # fmt: skip
+                           "source": _at(path, block, f"paragraph {paragraphs}"), "note": missed, "each": each, "items": 0}  # fmt: skip
             if (total := _total(text)) is not None:
                 totals.append((len(out) + bool(current), total))
             if current:
@@ -636,7 +653,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                         close()
                         label, last = _label(number)
                         current = {"label": label, "assessment": section, "lines": [], "unread": set(),
-                                   "source": f"{path.name}, table {tables}, row {r}", "note": "", "each": each, "items": 0}  # fmt: skip
+                                   "source": _at(path, block, f"table {tables}, row {r}"), "note": "", "each": each, "items": 0}  # fmt: skip
                     current["lines"].append(" ".join(c for i, c in enumerate(row) if i == 0 or c != row[i - 1]))
                 current["unread"] |= {_unread(block)} - {""}
                 continue
@@ -659,7 +676,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             number = NAMED.fullmatch(name.translate(DIGITS).rstrip(".):")) or re.fullmatch(r"(\d+)", name.rstrip(".):"))
             if number:
                 name = _label(number)[0]
-            out.append(_question(name, section, [row[at]], f"{path.name}, table {tables}, row {r}", codes, _unread(tr),
+            out.append(_question(name, section, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
                                  row[marks], row[clo] if clo is not None else ""))  # fmt: skip
     close()
     if not out:

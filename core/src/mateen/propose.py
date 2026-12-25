@@ -68,7 +68,7 @@ def _one_of(name: str, values: list[str]) -> dict:
 
 
 def _paper(q: Question) -> str:
-    return re.split(r", (?:paragraph|table) \d+", q.source)[0]
+    return re.split(r", (?:page|paragraph|table) \d+", q.source)[0]
 
 
 def propose(

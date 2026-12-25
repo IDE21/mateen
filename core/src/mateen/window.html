@@ -43,8 +43,8 @@ progress{width:100%;accent-color:var(--teal)}
 <section id="working" aria-live="polite" hidden><div class="card row"><div><p id="step"></p><progress id="bar" hidden></progress></div><button id="cancel">إيقاف النموذج</button></div></section>
 <section id="s-files" hidden>
 <h2>ملفات المقرر</h2><div class="card">
-<div class="row"><div><b>توصيف المقرر</b><span class="mute">Word، آخذ منه المخرجات والأوزان</span><br><bdi dir="ltr" class="name" id="f-specification"></bdi></div><button data-pick="specification">اختيار</button></div>
-<div class="row"><div><b>أوراق الأسئلة</b><span class="mute">Word، ملف لكل اختبار أو ملف واحد للكل. اخترها مرة وحدة</span><br><bdi dir="auto" class="name" id="f-papers"></bdi></div><button data-pick="papers">اختيار</button></div>
+<div class="row"><div><b>توصيف المقرر</b><span class="mute">Word أو PDF، آخذ منه المخرجات والأوزان</span><br><bdi dir="ltr" class="name" id="f-specification"></bdi></div><button data-pick="specification">اختيار</button></div>
+<div class="row"><div><b>أوراق الأسئلة</b><span class="mute">Word أو PDF، ملف لكل اختبار أو ملف واحد للكل. اخترها مرة وحدة</span><br><bdi dir="auto" class="name" id="f-papers"></bdi></div><button data-pick="papers">اختيار</button></div>
 <div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح مخرج كل سؤال ونصوص التقرير، ويشتغل على جهازك فقط</span><br><bdi dir="ltr" class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div></div>
 <div class="end"><button class="go" id="read" disabled>اقرأ الملفات</button><span class="mute" id="readwhy">اختر توصيف المقرر أول.</span></div>
 <h2 style="margin-top:32px">عندك ملف مقرر من قبل؟</h2><div class="card">
@@ -96,6 +96,14 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^(.+?) Grades!(\w+): must be (?:a number )?between 0 and ([\d.]+).*$/,F+': الخانة $2 لازم تكون من 0 إلى $3.'],
   [/^(.+?) Grades!(\w+): must be a number, .*$/,F+': الخانة $2 لازم تكون رقم، أو absent للغايب، أو excused للمعذور.'],
   [/^(.+?) Grades!(\w+): contains a formula\..*$/,F+': الخانة $2 فيها معادلة. الصق القيمة بدلها.'],
+  ...Object.entries({'it is a picture of the pages, without text':'صورة بدون نص، وأنا أقرأ النص بس','it is a scan: its text was put in by a machine and may be wrong':'ممسوح ضوئيًا، ونصه كتبه برنامج وممكن يكون غلط','the letters in it are stored in a way that cannot be read':'حروفه محفوظة بطريقة ما تنقرأ صح',
+    'its text stands in two columns, which would be read in the wrong order':'مكتوب على عمودين، وممكن أخلط ترتيبه','its pages are turned on their side':'صفحاته مقلوبة على جنبها','it is locked with a password':'مقفل بكلمة مرور','the file is too large':'حجمه كبير','the file cannot be opened as a PDF':'ما ينفتح، ممكن يكون خربان'})
+    .map(([a,b])=>[new RegExp(`^(.+?): ${a}\\. Open the original in Word and choose that\\.$`),`${F}: ${b}. إذا عندك ملف Word الأصلي اختره بداله.`]),
+  [/^(.+?): it has more than (\d+) pages\. Open.*$/,F+': فيه أكثر من $2 صفحة. اختر الملف اللي فيه الأسئلة أو التوصيف بس.'],
+  [/^(.+?): no questions were found\..*$/,F+': ما لقيت فيه أسئلة. ابدأ كل سؤال برقم، مثل Q1 أو السؤال الأول.'],
+  [/^(.+?): the file is too large\.$/,F+' حجمه كبير وما أقدر أفتحه.'],
+  [/^(.+?): this is not a course file made by mateen read.*$/,F+' مو ملف مقرر من ملفاتي. اختر course.xlsx اللي جهزته لك.'],
+  [/^(.+?): open the file in Word and save it as \.docx\.$/,F+': افتحه في Word واحفظه بصيغة docx، ثم اختره.'],
   [/^(.+?): the file cannot be opened.*$/,F+' ما قدرت أفتحه. احفظه من Excel أو Word من جديد وحاول مرة ثانية.'],
   [/^(.+?) Grades!(\w+): this student_key looks like a name or a university number\. .*$/,F+': الخانة $2 فيها اسم أو رقم جامعي. ما حطيته في المصفوفة، وكتبت رقم السطر بداله.'],
   [/^(.+?) Grades: hidden rows are counted too: ([\d, ]+)\.$/,F+': فيه صفوف مخفية وحسبتها مع الباقي: $2. إذا ما تبيها، احذفها.'],
@@ -105,7 +113,7 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^No usable suggestion for: (.+)\.$/,'ما طلع لي اقتراح مناسب لـ: $1.'],
 ];
 const told=t=>PROBLEM.reduce((s,[a,b])=>s.replace(a,b),t);
-const place=t=>t.replace(', table ','، جدول ').replace(', row ','، سطر ').replace(', paragraph ','، فقرة ');
+const place=t=>t.replace(', page ','، صفحة ').replace(', table ','، جدول ').replace(', row ','، سطر ').replace(', paragraph ','، فقرة ');
 
 const odd=q=>q.odd?`التوصيف ما يذكر \u2068${q.assessment}\u2069 مع المخرج \u2068${q.outcome}\u2069. تأكد من اختيارك أو من السؤال.`:'';
 
