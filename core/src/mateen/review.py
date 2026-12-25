@@ -15,8 +15,7 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, POLICY, REPORT, formulas, open_check
-from .drafts import CONTROL
+from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, formulas, open_check
 from .intake import LATIN
 from .matrix import put
 from .model import DOMAINS
@@ -28,6 +27,7 @@ PARTS = {  # sheet, then the field in each column; None holds a formula
     "actions": ("Last offering", ("action", "achieved", "comment")),
 }
 SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections"}
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
 SETTLED = {  # what a choice answers, so its note can go
@@ -106,10 +106,14 @@ def view(path: Path) -> dict:
 
 
 def _edit(path: Path, work: Callable) -> None:
-    """Change the workbook and put the whole new file in place, or leave the old one."""
     path = Path(path)
     wb = open_check(path)
     work(wb)
+    save_over(path, wb)
+
+
+def save_over(path: Path, wb) -> None:
+    """Put the whole new file in place, or leave the old one."""
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=".mateen-", suffix=".xlsx")
     os.close(handle)
     try:
@@ -326,6 +330,32 @@ def remove(path: Path, part: str, row: int) -> None:
             _compare_again(wb)
         ws = wb[PARTS[part][0]]
         _rewrite(ws, part, [_plain_row(part, r) for r in _rows(ws, part) if r[0].row != row])
+
+    _edit(path, work)
+
+
+def link(path: Path, found: list[tuple[str, str, str, str]], outcomes: dict[str, str], model: str) -> None:
+    """The outcomes the model proposed while the check was open: (source, text, outcome, note) of each question.
+
+    Filled only where the instructor chose nothing, for a question and an outcome that still read as the model saw them.
+    """
+
+    def work(wb):
+        now = {_shown("code", r[0]): _shown("text", r[2]) for r in _rows(wb["Outcomes"], "clos")}
+        rows: dict[tuple[str, str], list] = {}
+        for r in _rows(wb["Questions"], "questions"):
+            rows.setdefault((_shown("source", r[8]), _shown("text", r[3])), []).append(r)
+        for source, text, outcome, note in found:
+            same = rows.get((source, text), [])
+            if len(same) != 1 or _shown("outcome", same[0][4]) or (outcome and now.get(outcome) != outcomes.get(outcome)):
+                continue
+            r = same[0]
+            _set(r[4], outcome or None)
+            _set(r[6], f"{note} {re.sub(SETTLED['outcome'], '', _shown('note', r[6])).strip()}".strip() or None)
+            _set(r[7], None)
+        for cells in wb["Guide"].iter_rows(max_col=1):
+            if str(cells[0].value or "").startswith(PROPOSED):
+                _set(cells[0], f"{PROPOSED} {model}.")
 
     _edit(path, work)
 

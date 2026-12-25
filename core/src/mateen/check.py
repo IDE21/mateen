@@ -56,6 +56,8 @@ NOTES = (
     "Next: mateen template THIS-FILE --out grades.xlsx, fill in the marks, then mateen build THIS-FILE grades.xlsx --out out.",
 )
 
+PROPOSED = "Outcomes proposed by:"
+
 
 def short_name(name: str) -> str:
     return "_".join(key_words(name, LATIN) or re.findall(r"\w+", name.lower()))
@@ -175,7 +177,7 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
 
     guide = wb.create_sheet("Guide")
     put(guide, 1, 1, "How to check this file").font = Font(bold=True, size=14)
-    for n, note in enumerate((*NOTES, f"Outcomes proposed by: {model or 'nobody. Choose each one yourself'}."), 2):
+    for n, note in enumerate((*NOTES, f"{PROPOSED} {model or 'nobody. Choose each one yourself'}."), 2):
         put(guide, n, 1, note).alignment = Alignment(wrap_text=True)
     guide.column_dimensions["A"].width = 120
     fit_page(guide)

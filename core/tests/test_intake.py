@@ -399,3 +399,8 @@ def test_parts_that_do_not_add_up_are_not_split(paper):
 def test_choices_are_not_parts(paper):
     got = paper("Q1) Choose. (2 marks)", "a) One", "b) Two", "Q2) Choose. (2 marks)", "a) 5 marks", "b) Two")
     assert [q.label for q in got] == ["Q1", "Q2"]
+
+
+@pytest.mark.parametrize("words, marks", [("(درجتان)", 2), ("(درجتين)", 2), ("(درجة واحدة)", 1), ("(علامتان)", 2), ("بفارق درجتين", None)])
+def test_marks_written_in_words(paper, words, marks):
+    assert paper(f"س1/ عرّف الأصل {words}")[0].marks == marks

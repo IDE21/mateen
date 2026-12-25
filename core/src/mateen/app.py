@@ -8,21 +8,24 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from base64 import b64encode
 from pathlib import Path
 
 from . import review
 from .check import write_check
 from .cli import build, load, read_files
-from .drafts import fingerprint, places, suggest, write_drafts
+from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
 from .inputs import load_course
 from .model import InputError
 from .propose import propose
+from .report import percent
 from .roster import load_roster
 from .template import write_template
 
 HERE = Path(__file__).parent
+EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
     "specification": ("Word (*.docx)",),
     "papers": ("Word (*.docx)",),  # one or more
@@ -83,6 +86,8 @@ class App:
         self._thread: threading.Thread | None = None
         self._local: LocalModel | None = None
         self._stopped = False
+        self._linking: dict | None = None  # the model at work while the instructor checks
+        self._linker: threading.Thread | None = None
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -94,14 +99,15 @@ class App:
         self._problems: list[str] = []
         self._notes: list[str] = []
         self._outputs: list[str] = []
-        self._progress = [0, 0]
+        self._results: list[dict] = []
+        self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
 
     def status(self) -> dict:
         return {
             "phase": self._phase,
             "step": self._step,
             "ready": {"course", "grades"} <= set(self._files) and self._phase != "working",
-            "progress": self._progress,
+            "linking": self._linking["progress"] if self._linking else None,
             "approved": self._approved,
             "check": self._checkable() is not None,
             "files": {k: p.name for k, p in self._files.items()}
@@ -109,6 +115,7 @@ class App:
             "problems": self._problems,
             "notes": self._notes,
             "outputs": self._outputs,
+            "results": self._results,
             "folder": self._out.name if self._out else "",
         }
 
@@ -142,6 +149,7 @@ class App:
 
     def _new_course(self, path: Path) -> None:
         """Marks of another course can have the same item names, so nothing of the last course stays."""
+        self._stop_linking()
         for kind in ("grades", "drafts", "students"):
             self._files.pop(kind, None)
         self._files["course"], self._seen, self._approved = path, None, False
@@ -152,6 +160,7 @@ class App:
         with self._lock:
             if "specification" in self._files and self._phase != "working":
                 self._approved = False
+                self._stop_linking()
                 self._go(self._read)
         return self.status()
 
@@ -160,17 +169,14 @@ class App:
         try:
             self._step = "read"
             spec, questions = read_files(files["specification"], self._papers)
-            model = None
-            if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
-                self._step, self._progress = "link", [0, len(questions)]
-                try:
-                    questions, model = self._link(files["model"], spec, questions), files["model"].name
-                except EngineError as e:  # what was read is still useful
-                    if not self._stopped:
-                        self._notes.append(str(e))
             path = _new_file(files["specification"].parent, "course")
-            write_check(path, spec, questions, model)
+            write_check(path, spec, questions, None)
             self._new_course(path)
+            if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
+                # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
+                self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": None}
+                self._linker = threading.Thread(target=self._link, args=(run, path, files["model"], spec, questions))
+                self._linker.start()
             phase = "review"
         except InputError as e:
             self._problems = e.problems
@@ -179,18 +185,54 @@ class App:
         finally:
             self._phase = phase
 
-    def _link(self, model: Path, spec, questions):
+    def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
         def done(n: int) -> None:
-            self._progress = [n, len(questions)]
+            run["progress"] = [n, len(questions)]
 
-        self._local = LocalModel(model, self._engine)
         try:
-            if self._stopped:
-                raise EngineError("Stopped.")
-            with self._local as local:
-                return propose(questions, spec.clos, local.link, done)
+            run["local"] = LocalModel(model, self._engine)
+            if run["stopped"]:
+                return
+            with run["local"] as local:
+                linked = propose(questions, spec.clos, local.link, done)
+            found = [
+                (q.source, q.text, new.outcome, new.note.removesuffix(q.note).strip())
+                for q, new in zip(questions, linked, strict=True) if not q.outcome
+            ]  # fmt: skip
+            while not self._linked(run, path, found, {c.code: c.text for c in spec.clos}, model.name):
+                time.sleep(EXCEL_WAIT)
+        except EngineError as e:  # what was read is still useful
+            if not run["stopped"]:
+                self._notes.append(str(e))
+        except Exception as e:
+            self._notes.append(f"{type(e).__name__}: {e}")
         finally:
-            self._local = None
+            if self._linking is run:
+                self._linking = None
+
+    def _linked(self, run: dict, path: Path, *found) -> bool:
+        """Put the outcomes in the workbook. False: Excel has it open, so try again later."""
+        with self._lock:
+            if self._linking is not run:
+                return True  # stopped, or another course is open
+            if (path.parent / f"~${path.name}").exists():
+                return False
+            try:
+                shown = self._seen == _stamp(path)
+                review.link(path, *found)
+                if shown:  # the page has every change made in Excel, and no row has moved
+                    self._seen = _stamp(path)
+            except OSError:
+                return False
+            self._linking = None
+            return True
+
+    def _stop_linking(self) -> None:
+        run, self._linking = self._linking, None
+        if run:
+            run["stopped"] = True
+            if run["local"]:
+                run["local"].stop()
 
     def _checkable(self) -> Path | None:
         course = self._files.get("course")
@@ -256,6 +298,7 @@ class App:
             try:
                 load_course(self._files["course"])
                 self._approved = True
+                self._stop_linking()  # every question has its outcome
             except InputError as e:
                 self._problems = e.problems
         return self.status()
@@ -269,7 +312,8 @@ class App:
                 students, notes = load_roster(self._files["students"], course) if "students" in self._files else ([], [])
                 path = _new_file(self._files["course"].parent, "grades")
                 write_template(path, course, students)
-                self._files["grades"], self._notes = path, list(notes)
+                self._files["grades"] = path
+                self._notes = [n for n in notes if "no column is headed" not in n]  # most lists hold names only
             except InputError as e:
                 self._problems = e.problems
             except OSError as e:
@@ -279,6 +323,7 @@ class App:
     def cancel(self) -> dict:
         """Stops the model. A report that is already finished stays."""
         self._stopped = True
+        self._stop_linking()
         if self._local:
             self._local.stop()
         return self.status()
@@ -292,19 +337,23 @@ class App:
 
     def _close(self) -> None:
         self.cancel()
-        if self._thread:
-            self._thread.join()
+        for thread in (self._thread, self._linker):
+            if thread:
+                thread.join()
 
     def _work(self, files: dict[str, Path]) -> None:
         phase = "failed"
         try:
             self._step = "report"
-            load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            course, _, results = load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            self._results = [
+                {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
+                for c, r in zip(facts(course, results)["clos"], results.clos, strict=True)
+            ]
             self._out = _new_folder(files["grades"].parent)
-            made = build(files["course"], files["grades"], self._out, files.get("drafts"), self._notes.append)
-            self._outputs = [p.name for p in made]
+            self._build(files, files.get("drafts"))
             phase = "done"
-            if "model" in files and not self._stopped:
+            if "model" in files and "drafts" not in files and not self._stopped:
                 self._step = "model"
                 self._suggest(files)
         except InputError as e:
@@ -320,6 +369,60 @@ class App:
                 self._out.rmdir()
             self._phase = phase
 
+    def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
+        self._outputs = [p.name for p in build(files["course"], files["grades"], self._out, drafts, self._notes.append)]
+
+    # --- The model's suggestions, decided one by one, then the report with the accepted ones
+
+    def suggestions(self) -> list[dict] | None:
+        try:
+            return view_drafts(self._drafts[0]) if self._drafts else None
+        except Exception:  # moved, or damaged in Excel
+            return None
+
+    def decide(self, row: int, decision: str, text: str, actions: str, support: str) -> str:
+        """Saved at once. Returns why it was not, as in a review."""
+        with self._lock:
+            if not self._drafts or self._phase == "working":
+                return "value"
+            path = self._drafts[0]
+            try:
+                if (path.parent / f"~${path.name}").exists():
+                    return "locked"
+                decide(path, row, decision, text, actions, support)
+            except review.Refused:
+                return "value"
+            except OSError:
+                return "locked"
+        return ""
+
+    def finish(self) -> dict:
+        """The report again, with the accepted suggestions, in a folder of its own."""
+        with self._lock:
+            if self._drafts and self._phase == "done":
+                before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out")}
+                self._go(lambda files: self._finish(before))
+        return self.status()
+
+    def _finish(self, before: dict) -> None:
+        drafts, files = before["_drafts"]
+        self._step, made = "report", None
+        try:
+            load(files["course"], files["grades"], lambda text: None)
+            self._out = made = _new_folder(files["grades"].parent)
+            self._build(files, drafts)
+        except InputError as e:
+            self._problems = e.problems
+        except Exception as e:
+            self._problems = [f"{type(e).__name__}: {e}"]
+        finally:
+            if self._problems and made and not any(made.iterdir()):
+                made.rmdir()
+            for name, value in before.items():
+                if self._problems or name in ("_results", "_drafts"):
+                    setattr(self, name, value)
+            self._phase = "done"
+
     def _suggest(self, files: dict[str, Path]) -> None:
         course, _, results = load(files["course"], files["grades"], lambda text: None)
         self._local = LocalModel(files["model"], self._engine)
@@ -332,6 +435,7 @@ class App:
             self._local = None
         write_drafts(self._out / "drafts.xlsx", rows, fingerprint(course, results), files["model"].name)
         self._outputs = [*self._outputs, "drafts.xlsx"]
+        self._drafts = self._out / "drafts.xlsx", files
         if dropped:
             self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
 

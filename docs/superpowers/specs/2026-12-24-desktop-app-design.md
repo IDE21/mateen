@@ -250,10 +250,33 @@ if it says no for most of a paper, the whole paper stays empty; a single doubt o
 The new questions were written before the change and the author labelled them. The rule about whole papers was chosen after seeing them, so the zero for
 foreign questions needs new papers to confirm it. llama-server's own cache of old requests (`--cache-ram`) reached 7.5 GB in this trial and is
 now off, with the same speed and answers. Shorter answers (one letter, or the bare code) were faster and clearly less accurate, so they were not used.
-Not measured: an ordinary laptop with 8 or 16 GB, or this model on Windows.
+Not measured: an ordinary laptop with 8 or 16 GB.
 
-Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
-model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in
+*The real model on Windows, 2026-12-25.* Three synthetic courses on GitHub's computers (one core, 8 GB, no graphics card): 30 of 40 right, 9 empty,
+1 wrong, and all 81 figures right, so the answers are as good as on the Mac. Linking took 13 to 16 minutes for a course and the suggestions 5 to 7.
+The engine used 4.0 GB at most. These computers are weaker than an ordinary laptop, which is still not measured.
+
+*The author in the instructor's place, 2026-12-25.* A fourth synthetic course (accounting, in Arabic), done in the window from the first file to the
+finished report. **This is not a trial by faculty:** the author built the window and wrote the course, so it can find what blocks the way, not whether instructors
+understand it, trust it or save time.
+
+| What got in the way | Now |
+|---|---|
+| Linking kept the instructor waiting, 13 minutes or more on a weak computer | The check opens at once and the model links meanwhile, with the time left |
+| 3 clicks for each question the model hesitated on, 21 for 7 questions | The candidates are buttons and the next question opens: 8 clicks |
+| Accepting a suggestion meant Excel, typing "accept" and a second run | Edited and accepted in the window; the report is remade without the model |
+| The last page showed files, not results | Each outcome with its actual share and target |
+| The instructor's own mark sheet gave `sheet "Grades" is missing` | Arabic, and says what to do. The common messages about marks too |
+| Approved without any target, and nothing said so | A reminder beside the approval |
+| "(درجتان)" was not read as 2 marks | Read |
+
+Among candidates, the first is one that the specification measures by the question's assessment. In this course that alone settled 5 of 7, all right;
+the author wrote both, so this needs real courses. It only orders the buttons: the outcome is never filled from it.
+
+Tried and not used: three tries instead of five (40% less work; about 98 instead of 88 right of 125 and 2.5 instead of 1 wrong), and letting the model write only
+the code (9% faster on the processor, 85 right instead of 89, 0 wrong instead of 1).
+
+Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, the final "I reviewed" tick, the list of corrections to make in
 the original files, undo, and marks from photos.
 
 ## Building it: options

@@ -17,6 +17,7 @@ from .matrix import fit_page, put
 from .model import Course, InputError, Row
 from .propose import TRIES
 from .report import GRADES, PLAN, RECOMMENDATIONS, percent
+from .review import CONTROL, Refused, save_over
 
 SHEET = "Drafts"
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
@@ -28,7 +29,6 @@ NOTES = (
     "Question for you is for your own thinking. It never goes into the report.",
     "If grades or the course file change the results, run mateen draft again.",
 )
-CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 # Mateen states the results. A model that restates them gets them wrong, so any such wording is refused.
 CLAIM = re.compile(
     r"\d|\b(majority|minority|(most|many|few|some|half)( of the)? students|percent(age)?"
@@ -239,6 +239,32 @@ def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "xb") as f:  # "x" refuses an existing file: it may hold the instructor's edits
         wb.save(f)
+
+
+def view_drafts(path: Path) -> list[dict]:
+    """The suggestions for the page. All values are texts."""
+    names = ("place", "results", "text", "actions", "support", "question", "decision")
+    ws = load_workbook(path)[SHEET]
+    return [
+        {"row": r[0].row, **{n: str(c.value or "") for n, c in zip(names, r, strict=True)}}
+        for r in ws.iter_rows(min_row=2, max_col=len(names)) if r[0].value
+    ]  # fmt: skip
+
+
+def decide(path: Path, row: int, decision: str, text: str, actions: str, support: str) -> None:
+    """Write the instructor's wording and decision for one suggestion."""
+    wb = load_workbook(path)
+    ws = wb[SHEET]
+    if type(row) is not int or not 2 <= row <= ws.max_row or decision not in ("", "accept", "reject"):
+        raise Refused
+    words = [str(t or "").strip() for t in (text, actions, support)]
+    used = words if ws.cell(row, 1).value == PLAN else words[:1]
+    if any(CONTROL.search(w) for w in words) or (decision == "accept" and not all(used)):
+        raise Refused
+    for col, value in zip((3, 4, 5, 7), (*words, decision), strict=True):
+        put(ws, row, col, None)  # put leaves an empty value alone
+        put(ws, row, col, value or None)
+    save_over(path, wb)
 
 
 def read_drafts(path: Path, course: Course, results: Results) -> Drafts:

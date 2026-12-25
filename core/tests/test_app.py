@@ -1,7 +1,9 @@
 """What the window can ask for. The window itself is tested by Mateen's own self-test."""
 
 import os
+import threading
 import time
+from dataclasses import replace
 
 import pytest
 from conftest import gone
@@ -10,6 +12,7 @@ from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
 from mateen.app import App
+from mateen.engine import EngineError
 from mateen.inputs import load_course
 
 
@@ -23,7 +26,7 @@ def app(files):
 
 def finish(app):
     end = time.monotonic() + 30
-    while app.status()["phase"] == "working":
+    while app.status()["phase"] == "working" or app.status()["linking"]:
         assert time.monotonic() < end, "still working"
         time.sleep(0.02)
     return app.status()
@@ -33,6 +36,7 @@ def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
         "status", "pick", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
+        "suggestions", "decide", "finish",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 
@@ -243,7 +247,7 @@ def test_the_reading_survives_the_model(reading, fake, mode):
         while not (model.parent / "log.json.asked").exists():
             assert time.monotonic() < end
             time.sleep(0.02)
-        assert app.status()["step"] == "link" and app.status()["progress"] == [0, 14]
+        assert app.status()["phase"] == "review" and app.status()["linking"] == [0, 14]
         app.cancel()
     status = finish(app)
     assert status["phase"] == "review" and len(app.review()["questions"]) == 14
@@ -344,3 +348,180 @@ def test_a_new_course_drops_the_files_of_the_last_one(reading):
     app._ask = lambda kind: str(GOLDEN / "course.toml") if kind == "course" else str(GOLDEN / "grades.xlsx")
     app.pick("grades")
     assert "grades" not in app.pick("course")["files"]
+
+
+@pytest.fixture
+def suggested(app, fake, monkeypatch):
+    """The window after a run with suggestions."""
+    monkeypatch.setattr("mateen.engine.LocalModel.ask", lambda self, place, n: {k: "Use more cases." for k in place.schema["properties"]})
+    exe, model, log = fake()
+    app._engine, app._files["model"] = str(exe), model
+    app.start()
+    assert "drafts.xlsx" in finish(app)["outputs"]
+    return app, log
+
+
+def report_text(app, files):
+    status = app.status()
+    path = files.grades.parent / status["folder"] / next(n for n in status["outputs"] if n.endswith(".docx"))
+    doc = Document(path)
+    return "\n".join([p.text for p in doc.paragraphs] + [c.text for t in doc.tables for r in t.rows for c in r.cells])
+
+
+def test_results_are_on_the_page(app):
+    app.start()
+    results = finish(app)["results"]
+    assert [r["code"] for r in results][:2] == ["1.1", "2.1"]
+    assert set(results[0]) == {"code", "text", "target", "actual", "met"} and results[0]["actual"].endswith("%")
+
+
+def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
+    app, log = suggested
+    rows = app.suggestions()
+    clo = next(r for r in rows if r["place"] == "CLO 1.1")
+    assert clo["decision"] == "" and clo["results"] and clo["question"]
+    first, asked = report_text(app, files), log()[0]
+    assert app.decide(clo["row"], "accept", "=My own wording.", "", "") == ""
+    other = next(r for r in rows if r["place"] == "CLO 2.1")
+    assert app.decide(other["row"], "reject", "Not this one.", "", "") == ""
+    app.finish()
+    done = finish(app)
+    assert done["phase"] == "done" and not done["problems"], done
+    assert done["folder"] == "Mateen output 2"  # the first draft stays as it was
+    text = report_text(app, files)
+    assert "=My own wording." in text and "Not this one." not in text and "=My own wording." not in first
+    assert log()[0] == asked  # the model was not asked again
+    assert [r["decision"] for r in app.suggestions() if r["place"] == "CLO 1.1"] == ["accept"]
+
+
+def test_decisions_that_cannot_be_kept(suggested, files):
+    app, _ = suggested
+    row = next(r for r in app.suggestions() if r["place"] == "CLO 1.1")["row"]
+    assert app.decide(row, "accept", " ", "", "") == "value"
+    assert app.decide(row, "maybe", "Text", "", "") == "value"
+    assert app.decide(999, "accept", "Text", "", "") == "value"
+    drafts = files.grades.parent / "Mateen output" / "drafts.xlsx"
+    (drafts.parent / "~$drafts.xlsx").touch()
+    assert app.decide(row, "accept", "Text", "", "") == "locked"
+    assert not any(r["decision"] for r in app.suggestions())
+
+
+def test_a_report_that_cannot_be_finished_leaves_the_first(suggested, files):
+    app, _ = suggested
+    before = app.status()
+    row = next(r for r in app.suggestions() if r["place"] == "CLO 1.1")["row"]
+    app.decide(row, "accept", "Text", "", "")
+    files.grades.unlink()
+    app.finish()
+    after = finish(app)
+    assert after["problems"] and after["outputs"] == before["outputs"] and after["folder"] == before["folder"]
+    assert app.suggestions()
+
+
+def test_no_suggestions_without_a_model(app):
+    assert app.suggestions() is None and app.decide(2, "accept", "Text", "", "") == "value"
+    app.start()
+    finish(app)
+    assert app.suggestions() is None
+    assert app.finish()["phase"] == "done"
+
+
+def test_reviewed_suggestions_are_not_asked_for_again(suggested, files):
+    app, log = suggested
+    app._files["drafts"] = files.grades.parent / "Mateen output" / "drafts.xlsx"
+    asked = log()[0]
+    app.start()
+    assert "drafts.xlsx" not in finish(app)["outputs"] and log()[0] == asked
+
+
+@pytest.fixture
+def linking(reading, monkeypatch):
+    """The window while the model links: it goes on when the test says so, and gives the golden outcomes."""
+    app, folder = reading
+    ready, asked, ended = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(questions, clos, ask, done):
+        asked.set()
+        assert ready.wait(20)
+        if ended.is_set():
+            raise EngineError("The model was stopped.")
+        done(len(questions))
+        return [replace(q, outcome="1.1", note=f"This may not be a question of this course. {q.note}".strip()) for q in questions]
+
+    class Local:
+        link = None
+        stop = lambda self: (ended.set(), ready.set())
+        __init__ = lambda self, *a: None
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *a: None
+
+    monkeypatch.setattr("mateen.app.propose", slow)
+    monkeypatch.setattr("mateen.app.LocalModel", Local)
+    app._files["model"] = folder / "m.gguf"
+    app.read()
+    assert asked.wait(20)
+    app._thread.join()
+    yield app, folder, ready
+    ready.set()
+
+
+def test_the_check_opens_while_the_model_links(linking):
+    app, _, ready = linking
+    status = app.status()
+    assert status["phase"] == "review" and status["linking"] == [0, 14]
+    assert app.change("course", 0, "instructor", "Example")["notice"] == ""
+    ready.set()
+    finish(app)
+    assert app.status()["linking"] is None
+    seen = app.review()
+    assert {q["outcome"] for q in seen["questions"]} == {"1.1"} and not any(q["checked"] for q in seen["questions"])
+    assert "Choose the outcome" not in repr(seen) and "may not be" in seen["questions"][0]["note"]
+    assert seen["course"]["instructor"]["value"] == "Example"
+    assert app.change("course", 0, "semester", "First")["notice"] == ""  # not taken for a change made in Excel
+
+
+def test_linking_leaves_what_the_instructor_did(linking):
+    app, _, ready = linking
+    rows = app.review()["questions"]
+    app.change("questions", rows[0]["row"], "outcome", "2.1")
+    app.change("questions", rows[1]["row"], "text", "Another question")
+    app.change("questions", rows[2]["row"], "marks", "7")
+    app.remove("questions", rows[3]["row"])
+    ready.set()
+    finish(app)
+    now = app.review()["questions"]
+    assert [q["outcome"] for q in now[:4]] == ["2.1", "", "1.1", "1.1"] and now[2]["marks"] == "7" and len(now) == 13
+
+
+def test_an_outcome_reworded_meanwhile_is_not_filled(linking):
+    app, _, ready = linking
+    app.change("clos", next(c for c in app.review()["clos"] if c["code"] == "1.1")["row"], "text", "Something else")
+    ready.set()
+    finish(app)
+    assert not any(q["outcome"] for q in app.review()["questions"])
+
+
+def test_linking_waits_until_excel_is_closed(linking, monkeypatch):
+    app, folder, ready = linking
+    monkeypatch.setattr("mateen.app.EXCEL_WAIT", 0.05)
+    lock = folder / "~$course.xlsx"
+    lock.touch()
+    ready.set()
+    time.sleep(0.3)
+    assert app.status()["linking"] and not any(q["outcome"] for q in app.review()["questions"])
+    lock.unlink()
+    finish(app)
+    assert all(q["outcome"] for q in app.review()["questions"])
+
+
+@pytest.mark.parametrize("how", ["cancel", "read", "_close", "approve"])
+def test_linking_ends_when_it_is_no_longer_wanted(linking, monkeypatch, how):
+    app, folder, _ = linking
+    first = (folder / "course.xlsx").read_bytes()
+    monkeypatch.setattr("mateen.app.load_course", lambda path: None)
+    monkeypatch.setattr("mateen.app.propose", lambda questions, *a: questions)  # for the second reading
+    getattr(app, how)()
+    if how != "read":
+        assert app.status()["linking"] is None
+    finish(app)
+    assert (folder / "course.xlsx").read_bytes() == first  # nothing is filled in afterwards

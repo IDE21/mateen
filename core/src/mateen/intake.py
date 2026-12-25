@@ -50,6 +50,7 @@ PLAIN = re.compile(r"\s*(\d{1,2})\s*[.):\-]\s*(?=\D)")
 _UNIT = r"(?:marks?(?!\w)|(?:points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))(?=\s*(?:[)\]:]|\.?\s*$)))"
 MARKS = re.compile(rf"(?<![\d./])(\d+(?:\.\d+)?)\s*{_UNIT}|(?<!\w)(?:marks?|points?|الدرجة)\s*[:=]\s*(\d+(?:\.\d+)?)(?![\d./])",
                    re.IGNORECASE | re.MULTILINE)  # fmt: skip
+MARK_WORDS = re.compile(r"(?<=[(\[])\s*(?:(درجت[اي]ن|علامت[اي]ن)|(?:درجة|علامة)\s+واحدة)\s*(?=[)\]])")  # "(درجتان)"
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
 QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECASE)
 FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
@@ -350,9 +351,14 @@ def measured_by(methods: str, names: list[str]) -> set[str] | None:
     return found or None
 
 
+def _digits(text: str) -> str:
+    """The text with 0-9 for every numeral, and for marks written in words."""
+    return MARK_WORDS.sub(lambda m: f"{2 if m[1] else 1} درجة", text.translate(DIGITS))
+
+
 def _is_title(text: str, name: str) -> bool:
     """A line that says nothing but the assessment's name, whole or short, with or without its share: "Final exam (40%)"."""
-    rest = re.sub(r"\d+(?:\.\d+)?\s*%", "", MARKS.sub("", text.translate(DIGITS)))
+    rest = re.sub(r"\d+(?:\.\d+)?\s*%", "", MARKS.sub("", _digits(text)))
     words = key_words(rest)
     return bool(name and words) and all(any(_same(w, o) for o in key_words(name)) for w in words)
 
@@ -386,7 +392,7 @@ def _style(p, doc) -> str:
 def _question(label: str, assessment: str, lines: list[str], source: str, known: list[str], unread: str,
               marks: str | None = None, codes: str = "", note: str = "") -> Question:  # fmt: skip
     text = "\n".join(line.strip() for line in lines if line.strip())
-    latin, notes = text.translate(DIGITS), [note] if note else []
+    latin, notes = _digits(text), [note] if note else []
     if marks is not None:
         value = _amount(marks)
         notes += [] if value is not None else ["No marks found."]
@@ -412,7 +418,7 @@ def _question(label: str, assessment: str, lines: list[str], source: str, known:
 
 
 def _marks(lines: list[str], bare: bool) -> list[str]:
-    text = "\n".join(lines).translate(DIGITS)
+    text = _digits("\n".join(lines))
     return [a or b for a, b in MARKS.findall(text)] or (BARE.findall(text) if bare else [])
 
 

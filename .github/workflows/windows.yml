@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        course: [management-ar, networks-en, nursing-en]
+        course: [management-ar, networks-en, nursing-en, accounting-ar]
     runs-on: windows-latest
     timeout-minutes: 35
     env:
@@ -61,10 +61,10 @@ jobs:
       - name: From files to report, compared with the answers
         run: |
           $watch = Start-Job {
-            $most = 0; $own = 0
+            [long]$most = 0; [long]$own = 0
             while ($true) {
               foreach ($p in Get-Process llama-server -ErrorAction SilentlyContinue) {
-                $most = [Math]::Max($most, $p.PeakWorkingSet64); $own = [Math]::Max($own, $p.PrivateMemorySize64)
+                $most = [Math]::Max($most, [long]$p.PeakWorkingSet64); $own = [Math]::Max($own, [long]$p.PrivateMemorySize64)
                 '{0:N1} GB in memory at most, {1:N1} GB of it beside the model file' -f ($most / 1GB), ($own / 1GB)
               }
               Start-Sleep 2
@@ -72,7 +72,7 @@ jobs:
           }
           uv run --no-sync python ../examples/synthetic-courses/run.py model.gguf trial ${{ matrix.course }}
           $code = $LASTEXITCODE
-          Receive-Job $watch | Select-Object -Last 1
+          Receive-Job $watch -ErrorAction Continue | Select-Object -Last 1
           Stop-Job $watch
           exit $code
   build:

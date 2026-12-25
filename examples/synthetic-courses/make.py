@@ -1,11 +1,12 @@
 """Write each course's files: specification, papers, class list, marks, the finished report and answers.json.
 
 The answers are exact fractions, straight from the rules in ../golden-course/README.md. Nothing here imports mateen.
-Run from core/: uv run python ../examples/synthetic-courses/make.py
+Run from core/: uv run python ../examples/synthetic-courses/make.py [COURSE ...]
 """
 
 import json
 import random
+import sys
 from fractions import Fraction as F
 from pathlib import Path
 
@@ -106,8 +107,9 @@ def report(c, a, path):
     doc.save(path)
 
 
-def main() -> None:
-    for name, c in COURSES.items():
+def main(names: list[str]) -> None:
+    for name in names or COURSES:
+        c = COURSES[name]
         out = HERE / name
         out.mkdir(exist_ok=True)
         assert sum(c["assessments"].values()) == 100 and {i[2] for i in c["items"]} == set(c["clos"])
@@ -134,4 +136,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
