@@ -5,7 +5,7 @@
   <img src="docs/design/mateen-mark-light.png" alt="Mateen متين" width="180">
 </picture>
 
-# متين | Mateen
+# Mateen | متين
 
 مساعد محلي مفتوح المصدر لملف جودة المقرر<br>
 An open-source assistant for course-quality files that runs on your own computer
