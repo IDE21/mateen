@@ -112,7 +112,7 @@ def _beside(photo: Image.Image, corners: list[tuple[float, float]]) -> float:
     return beside / max(1, inside)
 
 
-def _straight(width: int, height: int, a, b, c, d) -> list[float]:
+def straight(width: int, height: int, a, b, c, d) -> list[float]:
     """The eight numbers that take the corners of a width x height picture to a, b, c and d (Heckbert, 1989)."""
     sx, sy = a[0] - b[0] + c[0] - d[0], a[1] - b[1] + c[1] - d[1]
     ux, uy, vx, vy = b[0] - c[0], b[1] - c[1], d[0] - c[0], d[1] - c[1]

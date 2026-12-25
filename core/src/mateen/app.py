@@ -17,6 +17,7 @@ from base64 import b64encode
 from pathlib import Path
 
 from . import chat, review, update
+from .bubbles import Form
 from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
@@ -32,6 +33,8 @@ from .model import InputError
 from .propose import Interrupted, propose
 from .report import percent
 from .roster import load_roster
+from .sheets import KINDS as SHEETS
+from .sheets import Sheets, make
 from .template import write_template
 
 HERE = Path(__file__).parent
@@ -47,6 +50,8 @@ KINDS = {  # what the page may ask for, and the file types offered
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
+    "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
+    "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
@@ -110,6 +115,7 @@ class App:
         self._quiet: threading.Timer | None = None
         self._hand = Desk(self._engine, (memory or _memory()).parent / "model")  # handwritten answers
         self._marker = Marker(self._engine, self._hand)
+        self._sheets = Sheets()
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -171,6 +177,7 @@ class App:
             "update": self._update_status(),
             "hand": self._hand.status(),
             "marking": self._marker.status(),
+            "sheets": self._sheets.status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -181,6 +188,10 @@ class App:
                 self._take([Path(p) for p in chosen])
             elif chosen and kind == "pictures":
                 self._hand.take([Path(p) for p in chosen])
+            elif chosen and kind == "sheets":
+                self._sheets.take([Path(p) for p in chosen])
+            elif chosen and kind == "class":
+                self._sheets.set_class(Path(chosen))
             elif chosen and kind == "papers":
                 self._papers = [Path(p) for p in chosen]
             elif chosen and kind == "course":
@@ -263,6 +274,53 @@ class App:
         self._hand.stop_getting()
         return self.status()
 
+    # --- Bubble sheets. No model takes part, so they can be read while one works
+
+    def sheet_make(self, questions: int, options: int, digits: int, language: str) -> str:
+        """An empty sheet for the printer, in the folder the instructor chooses. Returns its name, or nothing."""
+        try:
+            form = Form(questions, options, digits, language)
+        except (TypeError, ValueError):
+            return ""
+        folder = self._ask("folder")
+        if not folder:
+            return ""
+        try:
+            path = make(Path(folder), form)
+        except OSError:
+            return "locked"
+        _open(path)
+        return path.name
+
+    def sheets_paper(self, n: int) -> dict | None:
+        return self._sheets.paper(n)
+
+    def sheets_key(self, question: int, choice: int) -> str:
+        return self._sheets.set_key(question, choice)
+
+    def sheets_key_from(self, n: int) -> str:
+        return self._sheets.key_from(n)
+
+    def sheets_mark(self, text: str) -> str:
+        return self._sheets.set_mark(text)
+
+    def sheets_approve(self, n: int, number: str, answers: list) -> str:
+        return self._sheets.approve(n, number, answers)
+
+    def sheets_approve_clear(self) -> str:
+        return self._sheets.approve_clear()
+
+    def sheets_drop(self, n: int) -> str:
+        return self._sheets.drop(n)
+
+    def sheets_stop(self) -> dict:
+        self._sheets.stop()
+        return self.status()
+
+    def sheets_clear(self) -> dict:
+        self._sheets.clear()
+        return self.status()
+
     # --- A newer Mateen, looked for only with the instructor's permission
 
     def _update_status(self) -> dict:
@@ -309,7 +367,7 @@ class App:
         return self.status()
 
     def _busy(self) -> bool:
-        return self._phase == "working" or self._linking is not None or self._getting or self._hand.getting or self._at_hand()
+        return self._phase == "working" or self._linking is not None or self._getting or self._hand.getting or self._at_hand() or self._sheets.progress is not None
 
     def _get_update(self, fetch: Fetch) -> None:
         try:
@@ -717,6 +775,8 @@ class App:
             _open(self._hand.saved)
         elif name == "marks" and self._marker.saved:
             _open(self._marker.saved)
+        elif name == "sheets" and self._sheets.saved:
+            _open(self._sheets.saved)
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
 
@@ -728,6 +788,7 @@ class App:
         self._end_talk()
         self._hand.close()
         self._marker.close()
+        self._sheets.close()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()
@@ -889,7 +950,9 @@ def main() -> None:
     )  # fmt: skip
 
     def ask(kind: str) -> str | list[str] | None:
-        many = kind in ("papers", "files", "pictures")
+        if kind == "folder":
+            return (window.create_file_dialog(webview.FileDialog.FOLDER) or (None,))[0]
+        many = kind in ("papers", "files", "pictures", "sheets")
         chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
         return (list(chosen) if many else chosen[0]) if chosen else None
 
@@ -901,8 +964,8 @@ def main() -> None:
         """Files dropped on the window. The page learns their names only."""
         found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
         stage = window.evaluate_js("stage") if any(found) else ""
-        if stage in ("files", "work", "hand"):
-            (app._hand.take if stage == "hand" else app._take)([Path(p) for p in found if p])
+        if stage in ("files", "work", "hand", "bubbles"):
+            {"hand": app._hand.take, "bubbles": app._sheets.take}.get(stage, app._take)([Path(p) for p in found if p])
             window.evaluate_js("dropped(); 0")
 
     def listen() -> None:

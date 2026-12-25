@@ -48,7 +48,7 @@ class TooLong(Exception):
     """Neither model came to the end of the page."""
 
 
-def _open(path: Path) -> Image.Image:
+def upright(path: Path) -> Image.Image:
     """Upright and grey."""
     if path.suffix.lower() in IPHONE:
         with tempfile.TemporaryDirectory() as folder:
@@ -58,7 +58,7 @@ def _open(path: Path) -> Image.Image:
                 subprocess.run(command, capture_output=True, timeout=60, check=True)
             except subprocess.SubprocessError as e:
                 raise OSError(str(e)) from None
-            return _open(copy)
+            return upright(copy)
     try:
         with Image.open(path) as photo:
             photo.draft("L", (WIDTH * 2, WIDTH * 2))  # a large photo is read small at once
@@ -80,7 +80,7 @@ def _png(grey: Image.Image, width: int = WIDTH, larger: bool = False) -> bytes:
 
 def prepare(path: Path) -> bytes:
     """The picture as Mateen's model gets it and as the page shows it: upright, grey, small, and without where it was taken."""
-    return _png(_open(path))
+    return _png(upright(path))
 
 
 def clean(text: str) -> str:
@@ -303,7 +303,7 @@ class Desk:
 
     def _second(self, local: LocalModel, paper: Paper) -> None:
         try:
-            photo = _open(paper.path)
+            photo = upright(paper.path)
             alone = sheet(photo)
             nuqta = self._nuqta(local, alone or photo, paper.mateen)
             # A shadow can look like the edge of the sheet. Then part of the writing is gone: read the whole photo.

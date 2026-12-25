@@ -65,17 +65,33 @@ def _table(wb, file: str):
     )
 
 
-def load_roster(path: Path, course: Course) -> tuple[list[Listed], list[str]]:
-    """The students, each with a new random code, and notes for the instructor."""
-    path = Path(path)
+def _book(path: Path):
     try:
-        wb = open_book(path, data_only=True)  # totals are often formulas
+        return open_book(path, data_only=True)  # totals are often formulas
     except TooLarge:
         raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError(
             [f"{path.name}: the file cannot be opened. Save it in Excel as .xlsx and try again."]
         ) from None
+
+
+def student_numbers(path: Path) -> set[str]:
+    """Only the numbers: names are not needed to know who is in the class."""
+    ws, top, heads = _table(_book(path), path.name)
+    if not IDS & set(heads):
+        raise InputError([f"{path.name}: no column for a student number was found. Head it الرقم الجامعي."])
+    at = next(i for i, h in enumerate(heads) if h in IDS)
+    found = {code.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")) for cells in ws.iter_rows(min_row=top + 1) if (code := _text(cells[at].value))}
+    if not found:
+        raise InputError([f"{path.name}: the list has no students."])
+    return found
+
+
+def load_roster(path: Path, course: Course) -> tuple[list[Listed], list[str]]:
+    """The students, each with a new random code, and notes for the instructor."""
+    path = Path(path)
+    wb = _book(path)
     ws, top, heads = _table(wb, path.name)
     name_at = next((i for i, h in enumerate(heads) if h in NAMES), None)
     id_at = next((i for i, h in enumerate(heads) if h in IDS), None)

@@ -46,12 +46,12 @@ def sheet_names(path: Path) -> set[str]:
         book.close()
 
 
-def new_file(beside: Path, name: str) -> Path:
+def new_file(beside: Path, name: str, kind: str = ".xlsx") -> Path:
     """name.xlsx, or name 2.xlsx: an earlier file is never replaced."""
-    n, path = 1, beside / f"{name}.xlsx"
+    n, path = 1, beside / f"{name}{kind}"
     while path.exists():
         n += 1
-        path = beside / f"{name} {n}.xlsx"
+        path = beside / f"{name} {n}{kind}"
     return path
 
 
