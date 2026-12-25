@@ -15,6 +15,9 @@ env:
   LLAMA_SHA256: f32c2a356a543af62a5b0ac607fed704271279d1dba05ce4650268f40adb0a19
   MODEL: https://huggingface.co/ggml-org/models-moved/resolve/main/tinyllamas/stories260K.gguf
   MODEL_SHA256: 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d
+  # The computer's own Python runs on its own macOS and later only. This one also runs on older ones.
+  UV_PYTHON: "3.12"
+  UV_PYTHON_PREFERENCE: only-managed
 jobs:
   build:
     runs-on: macos-latest
@@ -26,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sw_vers && uname -m && pip3 install --break-system-packages uv && uv sync --locked --extra app --group package
+      - run: sw_vers && uname -m && pip3 install --break-system-packages uv && uv sync --locked --extra app --group package && uv run --no-sync python -VV
       - name: Get the engine and the test model
         run: |
           curl -fsSL --retry 3 -o engine.tar.gz "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA/llama-$LLAMA-bin-macos-arm64.tar.gz"
