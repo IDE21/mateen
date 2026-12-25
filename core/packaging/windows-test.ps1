@@ -14,15 +14,29 @@ function New-Case([string]$name) {
     $folder
 }
 function Get-Engines { @(Get-Process llama-server -ErrorAction SilentlyContinue).Count }
-# Every connection seen while Mateen works, by program. The page itself is drawn by Edge WebView2, a part of Windows.
+# Every connection seen while Mateen works, by program. Edge WebView2 draws the page: only the one that Mateen started counts.
 $seen = @{}
+$names = @{}
+function Get-Name([int]$id) {
+    if (-not $names.ContainsKey($id)) {
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        $name = [string]$process.Name
+        $above = $process
+        foreach ($i in 1..6) {
+            if (-not $above -or $above.Name -eq "Mateen.exe") { break }
+            $above = Get-CimInstance Win32_Process -Filter "ProcessId=$($above.ParentProcessId)" -ErrorAction SilentlyContinue
+        }
+        $names[$id] = if ($above.Name -eq "Mateen.exe") { "own $name" } else { "other $name" }
+    }
+    $names[$id]
+}
 function Watch-Network {
-    $names = @{}
-    Get-Process Mateen, llama-server, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object { $names[[int]$_.Id] = $_.Name }
-    Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $names.ContainsKey([int]$_.OwningProcess) -and $_.State -ne "Listen" } |
-        ForEach-Object { $seen["$($names[[int]$_.OwningProcess]) $($_.RemoteAddress)"] = $true }
-    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $names.ContainsKey([int]$_.OwningProcess) } |
-        ForEach-Object { $seen["$($names[[int]$_.OwningProcess]) listens on $($_.LocalAddress)"] = $true }
+    $ids = @(Get-Process Mateen, llama-server, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id })
+    foreach ($id in $ids) { $seen["$(Get-Name $id) ran"] = $true }
+    foreach ($c in Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { [int]$_.OwningProcess -in $ids -and $_.State -ne "Bound" }) {
+        $where = if ($c.State -eq "Listen") { "listens on $($c.LocalAddress)" } else { "reached $($c.RemoteAddress)" }
+        $seen["$(Get-Name $c.OwningProcess) $where"] = $true
+    }
 }
 function Wait-Result([string]$folder) {
     $file = Join-Path $folder "result.json"
@@ -76,6 +90,8 @@ if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
 if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"
 $seen.Keys | Sort-Object | Tee-Object "$Results\network.txt" | Write-Host
-if (-not ($seen.Keys -match "^llama-server")) { throw "the engine's connection was not seen, so the network check proves nothing" }
-$outside = @($seen.Keys | Where-Object { $_ -match "^(Mateen|llama-server) " -and $_ -notmatch " (127\.0\.0\.1|::1)$" })
+foreach ($part in "own llama-server.exe reached 127.0.0.1", "own msedgewebview2.exe ran") {
+    if (-not $seen.ContainsKey($part)) { throw "not seen: $part, so the network check proves nothing" }
+}
+$outside = @($seen.Keys | Where-Object { $_ -match "^own .* (reached|listens on) " -and $_ -notmatch " (127\.0\.0\.1|::1)$" })
 if ($outside) { throw "a connection left this computer: $outside" }

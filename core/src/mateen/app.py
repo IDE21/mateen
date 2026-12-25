@@ -569,7 +569,14 @@ def page() -> str:
     return text
 
 
+def _stay_here() -> None:
+    """Edge WebView2 draws the page on Windows, and by itself it calls Microsoft. The page needs no other computer, so no name is looked up."""
+    key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+    os.environ[key] = f'{os.environ.get(key, "")} --host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'.strip()
+
+
 def main() -> None:
+    _stay_here()
     import webview
     from webview.dom import DOMEventHandler
 

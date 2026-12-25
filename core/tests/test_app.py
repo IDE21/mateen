@@ -1,11 +1,10 @@
 """What the window can ask for. The window itself is tested by Mateen's own self-test."""
 
 import os
+import sys
 import threading
 import time
 from dataclasses import replace
-
-import sys
 
 import pytest
 from conftest import gone
@@ -690,3 +689,11 @@ def test_a_new_course_begins_empty_but_keeps_the_model(reading, tmp_path):
     status = app.restart()
     assert status["files"] == {"model": "tiny.gguf"} and status["phase"] == "files" and not status["check"] and not status["approved"]
     assert (folder / "course.xlsx").exists()
+
+
+def test_the_page_cannot_look_up_other_computers(monkeypatch):
+    from mateen.app import _stay_here
+
+    monkeypatch.setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--lang=ar")
+    _stay_here()
+    assert os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] == '--lang=ar --host-resolver-rules="MAP * ~NOTFOUND" --disable-background-networking'
