@@ -12,8 +12,8 @@ app=/Applications/Mateen.app
 codesign --verify --deep --strict "$app"
 minimum=0
 while read -r file; do  # the oldest macOS that every part can run on
-  if file "$file" | grep -q "Mach-O"; then
-    v=$(otool -l "$file" | awk '/minos/{print $2; exit}'); v=${v%%.*}
+  if [[ $(file -b "$file") == *Mach-O* ]]; then
+    v=$(otool -l "$file" | awk '/minos/ && !seen {print $2; seen=1}'); v=${v%%.*}
     if [ "${v:-0}" -gt "$minimum" ]; then minimum=$v; echo "macOS $v: ${file##*/}"; fi
   fi
 done < <(find "$app" -type f)

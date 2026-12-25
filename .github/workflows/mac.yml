@@ -1,6 +1,10 @@
-# Builds the Mac program and runs it on a real Mac. By hand only: Mac minutes cost ten times as much while the repository is private.
+# Builds the Mac program and runs it on a real Mac.
 name: mac
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/mac*"]  # Mac minutes cost ten times as much while the repository is private
+    paths: ["core/**", ".github/workflows/mac.yml"]
 permissions:
   contents: read
 concurrency:
