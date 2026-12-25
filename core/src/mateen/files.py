@@ -34,6 +34,18 @@ def open_book(path: Path, **how) -> Workbook:
     return load_workbook(path, **how)
 
 
+def sheet_names(path: Path) -> set[str]:
+    """Empty when the file is not a workbook."""
+    try:
+        book = open_book(path, read_only=True)
+    except Exception:  # openpyxl raises many types for damaged files
+        return set()
+    try:
+        return set(book.sheetnames)
+    finally:
+        book.close()
+
+
 def _whole(path: Path, write: Callable[[Path], None], put: Callable[[Path], None]) -> None:
     for left in path.parent.glob(".mateen-*.*"):  # by a Mateen that was killed while saving; it may hold names
         try:

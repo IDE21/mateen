@@ -36,7 +36,7 @@ def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
         "status", "pick", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
-        "suggestions", "decide", "finish",
+        "suggestions", "decide", "finish", "usual", "restart",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 
@@ -585,3 +585,93 @@ def test_mateen_says_it_can_be_wrong_at_the_start_and_at_the_end():
     assert "أنا مساعد وممكن أغلط" in first
     assert "أنا مساعد وممكن أغلط" in script.split("const REMIND=", 1)[1].split(";", 1)[0]
     assert script.count(",REMIND]") == 2  # with the results, whether or not the model still writes
+
+
+# --- Less work for the instructor
+
+
+def test_all_the_files_at_once_find_their_places(reading, tmp_path):
+    app, folder = App(), GOLDEN
+    (tmp_path / "notes.txt").write_text("x")
+    (tmp_path / "tiny.gguf").write_bytes(b"GGUF")
+    app._ask = lambda kind: [str(folder / "questions.docx"), str(folder / "specification.docx"), str(tmp_path / "tiny.gguf"), str(tmp_path / "notes.txt")]
+    status = app.pick("files")
+    assert status["files"] == {"specification": "specification.docx", "model": "tiny.gguf", "papers": "questions.docx"}
+    assert status["notes"] == ["notes.txt: this is not a Word or PDF file, so it was left out."]
+
+
+def test_more_files_are_added_to_the_ones_before():
+    app = App()
+    app._take([GOLDEN / "questions.docx"])
+    app._take([GOLDEN / "specification.docx", GOLDEN / "questions.docx"])
+    assert app.status()["files"] == {"specification": "specification.docx", "papers": "questions.docx"}
+
+
+def test_a_paper_that_cannot_be_read_is_still_a_paper(tmp_path):
+    """Reading says what is wrong with it. Here it only must not get lost."""
+    (tmp_path / "midterm.pdf").write_bytes(b"broken")
+    app = App()
+    app._take([tmp_path / "midterm.pdf"])
+    assert app.status()["files"] == {"papers": "midterm.pdf"}
+
+
+def test_a_grade_file_that_is_dropped(app, files):
+    app._files.pop("grades")
+    app._take([files.grades])
+    assert "grades" not in app.status()["files"]  # no course is approved yet
+    app.approve()
+    app._take([files.grades])
+    assert app.status()["files"]["grades"] == files.grades.name
+
+
+def test_a_checked_course_file_opens_by_itself(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    other = App()
+    other._take([folder / "course.xlsx"])
+    assert other.status()["check"] and other.status()["phase"] == "review"
+
+
+def test_the_model_is_remembered(tmp_path):
+    memory, model = tmp_path / "home" / "settings.json", tmp_path / "tiny.gguf"
+    model.write_bytes(b"GGUF")
+    app = App(memory=memory)
+    app._ask = lambda kind: str(model)
+    app.pick("model")
+    assert App(memory=memory).status()["files"] == {"model": "tiny.gguf"}
+    model.unlink()
+    assert App(memory=memory).status()["files"] == {}
+    memory.write_text("not json")
+    assert App(memory=memory).status()["files"] == {}
+
+
+def test_the_facts_that_repeat_are_offered_from_the_last_course(reading, tmp_path):
+    app, folder = reading
+    app._memory = tmp_path / "settings.json"
+    app.read()
+    finish(app)
+    assert app.review()["usual"] == {}
+    for field in ("instructor", "coordinator", "academic_year", "section", "mastery_threshold"):
+        app.change("course", 0, field, str(FILL[field]) if field != "mastery_threshold" else "80%")
+    app._remember_course()
+
+    again = App(memory=tmp_path / "settings.json")
+    again._ask = app._ask
+    again.pick("specification"), again.pick("papers"), again.read()
+    finish(again)
+    again.change("course", 0, "coordinator", "Someone Else")
+    assert again.review()["usual"] == {"instructor": "Example Instructor", "academic_year": "2026-2027", "mastery_threshold": "80%"}  # not the section
+    course = again.usual()["course"]
+    assert (course["instructor"]["value"], course["coordinator"]["value"], course["mastery_threshold"]["value"]) == ("Example Instructor", "Someone Else", "80%")
+    assert course["section"]["value"] == "" and again.review()["usual"] == {}
+
+
+def test_a_new_course_begins_empty_but_keeps_the_model(reading, tmp_path):
+    app, folder = reading
+    app._files["model"] = tmp_path / "tiny.gguf"
+    app.read()
+    finish(app)
+    status = app.restart()
+    assert status["files"] == {"model": "tiny.gguf"} and status["phase"] == "files" and not status["check"] and not status["approved"]
+    assert (folder / "course.xlsx").exists()

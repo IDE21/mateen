@@ -4,6 +4,7 @@ A trial of the desktop app: one report, with or without the model on this comput
 The page can call the public methods of App and nothing else. It is given file names, never places.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -17,7 +18,9 @@ from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
+from .files import sheet_names
 from .inputs import load_course
+from .intake import read_specification
 from .model import InputError
 from .propose import Interrupted, propose
 from .report import percent
@@ -27,6 +30,7 @@ from .template import write_template
 HERE = Path(__file__).parent
 EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
+    "files": ("Course files (*.docx;*.pdf)",),  # the specification and the papers together
     "specification": ("Word and PDF (*.docx;*.pdf)",),
     "papers": ("Word and PDF (*.docx;*.pdf)",),  # one or more
     "students": ("Excel (*.xlsx)",),
@@ -35,6 +39,19 @@ KINDS = {  # what the page may ask for, and the file types offered
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
 }
+# What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
+REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
+
+
+def _memory() -> Path:
+    """Where Mateen keeps the place of the model and the facts that repeat."""
+    if os.name == "nt":
+        home = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    elif sys.platform == "darwin":
+        home = Path.home() / "Library" / "Application Support"
+    else:
+        home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return home / "Mateen" / "settings.json"
 
 
 def _bundled_engine() -> str:
@@ -78,7 +95,7 @@ def _stamp(path: Path) -> tuple[int, int]:
 
 
 class App:
-    def __init__(self, engine: str | None = None):
+    def __init__(self, engine: str | None = None, memory: Path | None = None):
         self._engine = engine or _bundled_engine()
         self._files: dict[str, Path] = {}
         self._ask = lambda kind: None  # opens the file window; set by main
@@ -93,7 +110,26 @@ class App:
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
         self._approved = False
         self._kept: list[str] = []  # about the linking: an edit does not clear them
+        self._memory = memory
         self._reset("files")
+        model = self._remembered().get("model")
+        if isinstance(model, str) and Path(model).is_file():
+            self._files["model"] = Path(model)
+
+    def _remembered(self) -> dict:
+        try:
+            kept = json.loads(self._memory.read_text(encoding="utf-8")) if self._memory else {}
+        except (OSError, ValueError):
+            kept = {}
+        return kept if isinstance(kept, dict) else {}
+
+    def _remember(self, **kept) -> None:
+        if self._memory:
+            try:
+                self._memory.parent.mkdir(parents=True, exist_ok=True)
+                self._memory.write_text(json.dumps(self._remembered() | kept, ensure_ascii=False, indent=1), encoding="utf-8")
+            except OSError:
+                pass  # only a convenience
 
     def _reset(self, phase: str) -> None:
         self._phase, self._step = phase, ""
@@ -123,17 +159,66 @@ class App:
     def pick(self, kind: str) -> dict:
         if kind in KINDS and self._phase != "working":
             chosen = self._ask(kind)
-            if chosen and kind == "papers":
+            if chosen and kind == "files":
+                self._take([Path(p) for p in chosen])
+            elif chosen and kind == "papers":
                 self._papers = [Path(p) for p in chosen]
             elif chosen and kind == "course":
-                self._reset("files")
-                self._new_course(Path(chosen))
-                if self._checkable():
-                    self._phase = "review"
-                else:
-                    self.approve()
+                self._open_course(Path(chosen))
             elif chosen:
                 self._files[kind] = Path(chosen)
+                if kind == "model":
+                    self._remember(model=str(chosen))
+        return self.status()
+
+    def _open_course(self, path: Path) -> None:
+        self._reset("files")
+        self._new_course(path)
+        if self._checkable():
+            self._phase = "review"
+        else:
+            self.approve()
+
+    def _take(self, paths: list[Path]) -> None:
+        """Files chosen or dropped together: each goes to its place by what is in it."""
+        if self._phase == "working":
+            return
+        self._notes = []
+        for path in paths:
+            kind = path.suffix.lower()
+            if kind == ".gguf":
+                self._files["model"] = path
+                self._remember(model=str(path))
+            elif kind in (".docx", ".pdf"):
+                try:
+                    found = read_specification(path)
+                    outcomes = bool(found.clos)
+                except InputError:  # reading it says why
+                    outcomes = False
+                if outcomes:
+                    self._files["specification"] = path
+                    self._papers = [p for p in self._papers if p != path]
+                elif path not in self._papers:
+                    self._papers = [*self._papers, path]
+            elif kind == ".xlsx" and (sheets := sheet_names(path)):
+                if {"Course", "Questions"} <= sheets:
+                    self._open_course(path)
+                    return
+                if "Grades" in sheets and self._approved:
+                    self._files["grades"] = path
+                else:
+                    self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
+            else:
+                self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
+
+    def restart(self) -> dict:
+        """The next course. The files of this one stay where they are."""
+        if self._phase != "working":
+            self._new_course(Path())
+            for kind in ("course", "specification"):
+                self._files.pop(kind, None)
+            self._papers, self._out = [], None
+            self._reset("files")
         return self.status()
 
     def start(self) -> dict:
@@ -271,7 +356,24 @@ class App:
             self._problems = e.problems if isinstance(e, InputError) else [f"{path.name}: the file cannot be opened."]
             return None
         self._seen = stamp
-        return {**seen, "notice": notice}
+        kept = self._remembered().get("course")
+        blank = {f: v for f, v in kept.items() if f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
+        return {**seen, "notice": notice, "usual": blank}
+
+    def usual(self) -> dict | None:
+        """Fill the facts that repeat as in the last course, where the instructor has not written another."""
+
+        def work(path: Path) -> None:
+            for field, value in blank.items():
+                review.change(path, "course", 0, field, value)
+
+        blank = (self.review() or {}).get("usual", {})
+        return self._edit(work)
+
+    def _remember_course(self) -> None:
+        if self._memory and (path := self._checkable()):
+            course = review.view(path)["course"]
+            self._remember(course={f: course[f]["value"] for f in REPEATS if course.get(f, {}).get("value")})
 
     def _edit(self, work, *args) -> dict | None:
         path, notice = self._checkable(), ""
@@ -317,6 +419,7 @@ class App:
                 load_course(self._files["course"])
                 self._approved = True
                 self._stop_linking()  # every question has its outcome
+                self._remember_course()
             except InputError as e:
                 self._problems = e.problems
         return self.status()
@@ -468,19 +571,32 @@ def page() -> str:
 
 def main() -> None:
     import webview
+    from webview.dom import DOMEventHandler
 
-    app = App()
+    app = App(memory=None if "--self-test" in sys.argv else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
         maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
     )  # fmt: skip
 
     def ask(kind: str) -> str | list[str] | None:
-        many = kind == "papers"
+        many = kind in ("papers", "files")
         chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
         return (list(chosen) if many else chosen[0]) if chosen else None
 
     app._ask = ask
+
+    def drop(event: dict) -> None:
+        """Files dropped on the window. The page learns their names only."""
+        found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
+        if any(found) and window.evaluate_js("stage") in ("files", "work"):
+            app._take([Path(p) for p in found if p])
+            window.evaluate_js("dropped(); 0")
+
+    def listen() -> None:
+        window.dom.document.events.drop += DOMEventHandler(drop, prevent_default=True)
+
+    window.events.loaded += listen
     test = None
     if "--self-test" in sys.argv:
         from .selftest import run

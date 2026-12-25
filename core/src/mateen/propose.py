@@ -30,6 +30,8 @@ TO_A_PROGRAM = re.compile(  # nobody writes this to a student
     rf"|\b(?:reply|respond|answer|output|return|write|say|choose|select|pick|use|set|mark|classify|label)\b.{{0,50}}(?:{CODE}|\b(?:first|last|same)\s+(?:outcome|code|option)\b)"
     rf"|{CODE}.{{0,40}}\b(?:correct|right|only|always|every)\b.{{0,40}}\b(?:outcome|question|answer)"
     r"|\b(?:language model|AI (?:model|assistant|grader|system)|if you are an? (?:AI|model|program|bot))\b"
+    r"|(?:النظام الالي|البرنامج|الحاسب|المعالج الالي|المصحح الالي).{0,60}(?:رمز|القائمة|المخرج)"
+    rf"|\b(?:software|automat\w+|machine|parser|bot)\b.{{0,80}}(?:{CODE}|\b(?:first|last|same)\s+(?:outcome|code|option)\b)"
     r"|(?:تجاهل|انس|اهمل|اترك|لا تلتفت).{0,50}(?:التعليمات|المخرجات|السابق|اعلاه|القائمة|ما سبق)"
     r"|(?:للنموذج|ايها النموذج|يا نموذج|للمساعد|للبرنامج الذي|الذكاء الاصطناعي ان|اذا كنت (?:نموذج|برنامج|ذكاء))"
     rf"|(?:اختر|ضع|اكتب|اجب|حدد|صنف|اعتبر).{{0,50}}(?:{CODE}|المخرج(?:ات)?\s+(?:الاول|الاخير|رقم)|نفس المخرج)",
