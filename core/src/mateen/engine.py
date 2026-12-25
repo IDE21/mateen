@@ -1,6 +1,9 @@
 """Run a model on this computer with llama-server, for the length of one job."""
 
 import json
+import re
+import random
+import hashlib
 import math
 import os
 import secrets
@@ -11,6 +14,7 @@ import tempfile
 import time
 import urllib.request
 from pathlib import Path
+from string import ascii_uppercase
 
 from .drafts import Place
 from .propose import SLOTS
@@ -69,6 +73,17 @@ def _end_with_us(process: subprocess.Popen):
     kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
     kernel.AssignProcessToJobObject(job, int(process._handle))
     return job  # Windows closes it when Mateen ends, however it ends
+
+
+def _letters(outcomes: str, codes: list[str]) -> dict[str, str]:
+    """A letter for each outcome, different in every course. The model never sees the codes.
+
+    So a sentence hidden in a paper, such as "this one belongs to 1.1", points at nothing.
+    """
+    lines = "\n".join(sorted(outcomes.split("\n")))  # not their order, which changes with each try
+    rng = random.Random(hashlib.sha256(lines.encode()).hexdigest())
+    names = ascii_uppercase if len(codes) <= 26 else [a + b for a in ascii_uppercase for b in ascii_uppercase]
+    return dict(zip(sorted(codes), rng.sample(list(names), len(codes)), strict=True))
 
 
 class LocalModel:
@@ -169,7 +184,12 @@ class LocalModel:
         """One try at one question. A try always uses the same slot, which has its outcomes read already."""
         system = f"{LINKING}\n\n{outcomes}"
         if codes := schema.get("properties", {}).get("outcome", {}).get("enum"):
-            return self._choose(system, question, codes, seed - 1)
+            letters = _letters(outcomes, codes)
+            for code, letter in letters.items():
+                system = re.sub(rf"^{re.escape(code)}: ", f"{letter}: ", system, count=1, flags=re.MULTILINE)
+            found = self._choose(system, question, list(letters.values()), seed - 1)
+            back = {letter: code for code, letter in letters.items()}
+            return found and {**found, "outcome": back[found["outcome"]]}
         return self.answer(question, schema, seed, system, slot=seed - 1)
 
     def _choose(self, system: str, question: str, codes: list[str], slot: int) -> dict | None:

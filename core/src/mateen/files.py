@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -10,6 +11,8 @@ from openpyxl import Workbook, load_workbook
 
 MOST_BYTES = 200_000_000  # unpacked, pictures included
 MOST_TEXT = 40_000_000  # of it text and cells: a real course file is far smaller
+
+ABANDONED = 60  # seconds: saving takes far less
 
 
 class TooLarge(Exception):
@@ -32,6 +35,12 @@ def open_book(path: Path, **how) -> Workbook:
 
 
 def _whole(path: Path, write: Callable[[Path], None], put: Callable[[Path], None]) -> None:
+    for left in path.parent.glob(".mateen-*.*"):  # by a Mateen that was killed while saving; it may hold names
+        try:
+            if left.is_file() and time.time() - left.stat().st_mtime > ABANDONED:
+                left.unlink()
+        except OSError:
+            pass
     handle, name = tempfile.mkstemp(dir=path.parent, prefix=".mateen-", suffix=path.suffix)
     os.close(handle)
     made = Path(name)

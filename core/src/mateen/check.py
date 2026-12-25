@@ -11,7 +11,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .files import TooLarge, open_book, save_new
-from .intake import LATIN, Question, Specification, key_words, measured_by
+from .intake import LATIN, Question, Specification, _clean, key_words, measured_by
 from .matrix import fit_page, put
 from .model import DOMAINS, InputError
 
@@ -58,6 +58,7 @@ NOTES = (
 )
 
 PROPOSED = "Outcomes proposed by:"
+UNCLEAR = "Unclear: "  # before the words of the specification that name no assessment for sure
 
 
 def short_name(name: str) -> str:
@@ -146,8 +147,9 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
         _red(ws, f"C{n}", f'TRIM(C{n})=""')
 
     names = [a.name for a in spec.assessments]
-    measured = [measured_by(c.methods, names) or () for c in spec.clos]
-    ws = _sheet(wb, "Outcomes", [(c.code, c.domain, c.text, c.plo, None, c.source, "; ".join(n for n in names if n in by))
+    measured = ["; ".join(n for n in names if n in by) if (by := measured_by(c.methods, names)) else UNCLEAR + _clean(c.methods) if c.methods.strip() else ""
+                for c in spec.clos]  # fmt: skip
+    ws = _sheet(wb, "Outcomes", [(c.code, c.domain, c.text, c.plo, None, c.source, by)
                                  for c, by in zip(spec.clos, measured, strict=True)], ("A",))  # fmt: skip
     for n in range(2, LAST + 1):
         ws[f"E{n}"].number_format = "0%"
@@ -169,7 +171,7 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     for column in "BCEH":
         _red(ws, f"{column}2:{column}{LAST}", f'AND($A2<>"",{column}2="")')
     by = f"INDEX(Outcomes!$G$2:$G${LAST},MATCH($E2,Outcomes!$A$2:$A${LAST},0))"
-    elsewhere = f'IFERROR(AND($B2<>"",{by}<>"",ISERROR(FIND("; "&$B2&"; ","; "&{by}&"; "))),FALSE)'
+    elsewhere = f'IFERROR(AND($B2<>"",{by}<>"",LEFT({by},{len(UNCLEAR)})<>"{UNCLEAR}",ISERROR(FIND("; "&$B2&"; ","; "&{by}&"; "))),FALSE)'
     ws.conditional_formatting.add(f"E2:E{LAST}", FormulaRule(formula=[elsewhere], fill=ORANGE))
 
     ws = _sheet(wb, "Last offering", [])

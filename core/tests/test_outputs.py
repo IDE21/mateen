@@ -35,7 +35,9 @@ def test_a_key_that_shows_who_the_student_is_stays_in_the_grade_file(files, tmp_
     assert any("A3" in n and "row 3" in n for n in notes) and not any(key in n for n in notes)
 
 
-def test_a_code_stays_as_it_is(files, tmp_path):
+@pytest.mark.parametrize("key", ["S1", "KXQ4RTM", "AB-CD-2", "student 7", "X1234"])
+def test_a_code_stays_as_it_is(files, tmp_path, key):
+    files.write_grades([[key, None, 20, 20, 30, 30]])
     out, notes = outputs(files, tmp_path)
     assert not any("student_key" in n for n in notes)
 

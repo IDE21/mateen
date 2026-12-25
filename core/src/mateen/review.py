@@ -12,7 +12,7 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, formulas, open_check
+from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, UNCLEAR, formulas, open_check
 from .files import save_over
 from .intake import LATIN
 from .matrix import put
@@ -31,7 +31,7 @@ LONGEST = 30_000  # an Excel cell holds 32,767 characters
 SETTLED = {  # what a choice answers, so its note can go
     "outcome": r"Mateen's tries gave different outcomes: [\d., ]+\.|The model gave no answer\.|Choose the outcome\."
     r"|This may not be a question of this course\.|The model stopped before this question\.|This paper may not belong to this course\. The closest outcome is [\d.]+\.",
-    "marks": r"No marks found\.|Several marks found: [\d., ]+\.",
+    "marks": r"No marks found\.|Several marks found: [\d., ]+\.|Counted \d+ parts of [\d.]+ marks each\. Compare with the paper\.|The cover gives this question [\d.]+ marks\.",
 }
 
 
@@ -94,6 +94,9 @@ def view(path: Path) -> dict:
             {"row": r[0].row, **{f: _shown(f, c) for f, c in zip(fields, r, strict=True) if f}}
             for r in _rows(wb[sheet], part)
         ]
+    for c in out["clos"]:  # unclear: how the specification says it is measured, when that names no assessment for sure
+        c["unclear"] = c["measured"].removeprefix(UNCLEAR) if c["measured"].startswith(UNCLEAR) else ""
+        c["measured"] = "" if c["unclear"] else c["measured"]
     names = {a["name"] for a in out["assessments"]}
     measured = {c["code"]: set(c["measured"].split("; ")) - {""} for c in out["clos"]}
     for q in out["questions"]:  # odd: the specification measures its outcome by other assessments

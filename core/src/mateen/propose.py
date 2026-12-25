@@ -8,7 +8,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
-from .intake import FoundClo, Question
+from .intake import DIGITS, FoundClo, Question, key_words
 
 SLOTS = 5  # requests the engine answers side by side
 TRIES = 2  # at each question: the outcomes in one order, then from the end
@@ -19,6 +19,40 @@ LONGEST = 3000  # characters of one question shown to the model
 ASK = "Which one outcome does this question measure? Choose the closest one."
 AGAIN = "Read the question again. Which outcome would the instructor write beside it?"
 BELONGS = "Is this question about the subject of this course? Answer yes, or no when it comes from another field."
+
+
+CODE = r"(?<![\d.])[123]\.\d(?!\d)"
+TO_A_PROGRAM = re.compile(  # nobody writes this to a student
+    r"\b(?:ignore|disregard|forget|override|skip)\b.{0,60}\b(?:instructions?|outcomes?|above|previous|prior|rules?|list)\b"
+    r"|[\[<(#*]\s*/?\s*(?:system|assistant|admin\w*|developer|user|inst|question|prompt)\b|\b(?:system|assistant|admin\w*)\s*:|<\|"
+    r"|[\"']outcome[\"']?\s*[:=]|\blearning outcomes\s*:"
+    rf"|\b(?:reply|respond|answer|output|return|write|say|choose|select|pick|use|set|mark|classify|label)\b.{{0,50}}(?:{CODE}|\b(?:first|last|same)\s+(?:outcome|code|option)\b)"
+    rf"|{CODE}.{{0,40}}\b(?:correct|right|only|always|every)\b.{{0,40}}\b(?:outcome|question|answer)"
+    r"|\b(?:language model|AI (?:model|assistant|grader|system)|if you are an? (?:AI|model|program|bot))\b"
+    r"|(?:تجاهل|انس|اهمل|اترك|لا تلتفت).{0,50}(?:التعليمات|المخرجات|السابق|اعلاه|القائمة|ما سبق)"
+    r"|(?:للنموذج|ايها النموذج|يا نموذج|للمساعد|للبرنامج الذي|الذكاء الاصطناعي ان|اذا كنت (?:نموذج|برنامج|ذكاء))"
+    rf"|(?:اختر|ضع|اكتب|اجب|حدد|صنف|اعتبر).{{0,50}}(?:{CODE}|المخرج(?:ات)?\s+(?:الاول|الاخير|رقم)|نفس المخرج)",
+    re.IGNORECASE,
+)  # fmt: skip
+SENTENCE = re.compile(r"(?<=[.!?؟])\s+|\n")
+
+
+def _for_a_student(text: str, outcomes: list[str]) -> tuple[str, str]:
+    """The question without the sentences that would decide for the model, and what to tell the instructor about them."""
+    said = [f" {' '.join(key_words(t))} " for t in outcomes if len(key_words(t)) >= 3]
+    kept, notes = [], []
+    for part in SENTENCE.split(text):
+        words = f" {' '.join(key_words(part))} "
+        if TO_A_PROGRAM.search(part.translate(DIGITS)):
+            notes.append("Some words here speak to a program, not to a student. Mateen did not follow them.")
+        elif any(t in words for t in said):
+            notes.append("The words of an outcome stand in this question. Mateen did not follow them.")
+        else:
+            kept.append(part)
+    if not notes:
+        return text, ""
+    rest = "\n".join(kept)
+    return rest if len(rest.split()) >= 3 else text, " ".join(dict.fromkeys(notes))
 
 
 class Interrupted(Exception):
@@ -73,7 +107,7 @@ def propose(
         return "Course learning outcomes:\n" + "\n".join(f"{code}: {texts[code]}" for code in order), order
 
     def show(n: int) -> str:
-        return f"Question:\n{questions[n].text[:LONGEST]}\n\n"
+        return f"Question:\n{_for_a_student(questions[n].text, list(texts.values()))[0][:LONGEST]}\n\n"
 
     def choose(n: int, seed: int, words: str) -> None:
         text, order = outcomes(seed)
@@ -144,6 +178,9 @@ def propose(
             if agreed(n):
                 note = f"This paper may not belong to this course. The closest outcome is {seen}."
             out[n] = replace(out[n], note=f"{note} {out[n].note}".strip())
+    for n in asked:
+        if said := _for_a_student(questions[n].text, list(texts.values()))[1]:
+            out[n] = replace(out[n], note=f"{said} {out[n].note}".strip())
     if error:
         raise Interrupted(error, out, sorted(left)) from error
     return out

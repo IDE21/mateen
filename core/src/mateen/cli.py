@@ -14,7 +14,7 @@ from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
 from .inputs import load_course, load_grades, personal
-from .intake import Question, Specification, read_questions, read_specification
+from .intake import Question, Specification, read_questions, read_specification, repeated
 from .matrix import write_matrix
 from .model import Course, InputError, Student
 from .propose import Interrupted, propose
@@ -114,7 +114,7 @@ def read_files(specification: Path, papers: list[Path]) -> tuple[Specification, 
             problems += e.problems
     if problems:
         raise InputError(problems)
-    return spec, questions
+    return spec, repeated(questions)
 
 
 def _read(args) -> None:

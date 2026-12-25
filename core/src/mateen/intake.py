@@ -4,7 +4,8 @@ Nothing is guessed: what is not found, or is found twice, stays empty for the in
 """
 
 import re
-from dataclasses import dataclass
+from string import ascii_lowercase
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from docx import Document
@@ -43,18 +44,33 @@ ORDER = {w.replace("_", " "): n for words in (
 ) for n, w in enumerate(words.split(), 1)}  # fmt: skip
 _WORDS = "|".join(w.replace(" ", r"\s+") for w in sorted(ORDER, key=len, reverse=True))
 _NUMBER = rf"(?:(\d+)([a-zا-ي])?|({_WORDS}))(?!\w)"  # Q1, Q1a, السؤال الأول
-NAMED = re.compile(rf"\s*(?:Q(?:uestion)?\s*(?:No)?\s*[.:#\-]?|السؤال\s*(?:رقم)?|س)\s*{_NUMBER}", re.IGNORECASE)
+NAMED = re.compile(rf"\s*(?:Q(?:uestion)?\s*(?:No)?\s*[.:#\-]?|السؤال\s*(?:رقم)?|س)\s*(?:[(\[]\s*(?=[^\W_]+(?:\s+عشر)?\s*[)\]]))?{_NUMBER}", re.IGNORECASE)
 PLAIN = re.compile(r"\s*(\d{1,2})\s*[.):\-]\s*(?=\D)")
 # "5 points in the plane" and "30 درجة مئوية" are not marks: these words count only before a bracket, a colon or the line's end.
 _UNIT = r"(?:marks?(?!\w)|(?:points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))(?=\s*(?:[)\]:]|\.?\s*$)))"
 MARKS = re.compile(rf"(?<![\d./])(\d+(?:\.\d+)?)\s*{_UNIT}|(?<!\w)(?:marks?|points?|الدرجة)\s*[:=]\s*(\d+(?:\.\d+)?)(?![\d./])",
                    re.IGNORECASE | re.MULTILINE)  # fmt: skip
+HALVES = {"¼": ".25", "½": ".5", "¾": ".75"}
+_NAMED_NUMBERS = {"ثلاث": 3, "اربع": 4, "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "ثماني": 8, "تسع": 9, "عشر": 10, "عشرون": 20, "عشرين": 20,
+                  "ثلاثون": 30, "ثلاثين": 30, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                  "twelve": 12, "fifteen": 15, "twenty": 20, "one": 1, "two": 2}  # fmt: skip
+NUMBER_WORDS = re.compile(rf"(?<!\w)({'|'.join(sorted(_NAMED_NUMBERS, key=len, reverse=True))})(\s+عشرة)?\s+(?={_UNIT})", re.IGNORECASE)
+SCORE_BOX = re.compile(r"(?:_{2,}|\.{3,}|…+|[(\[]\s*|\s{2,})\s*/\s*(\d+(?:\.\d+)?)\s*[)\]]?\s*$", re.MULTILINE)  # "____/5", "(  /5)"
+_SPLIT = r"[ \t)(\[\]/|\-]*"
+SAID_TWICE = re.compile(rf"(\d+(?:\.\d+)?)(\s*{_UNIT}){_SPLIT}(?<!\d)\1\s*{_UNIT}", re.IGNORECASE | re.MULTILINE)  # "5 marks / 5 درجات"
+_ANY = r"(?:question|item|statement|point|one|part|answer|سؤال|فقرة|عبارة|اجابة|بند)"
+EACH = re.compile(rf"(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))\s*(?:(?:for|per)\s+)?(?:each|per\s+{_ANY}|لكل\s+{_ANY})"
+                  rf"|(?:each\s+{_ANY}|لكل\s+{_ANY})\s*(?:is|has|carries|=|:|is worth)?\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|درج|علام)", re.IGNORECASE)  # fmt: skip
+SECTION = re.compile(r"\s*(?:section|part|القسم|الجزء)\s+\w+", re.IGNORECASE)
+SOME = re.compile(r"(?:answer|attempt|solve|choose)\s+(?:any|only)\s+(?:\d+|one|two|three|four|five|six)"
+                  r"|(?:اجب|اختر|حل)\s+(?:عن\s+|على\s+)?(?:اي\s+)?(?:\d+|سؤال|سؤالين|ثلاثة|اربعة|خمسة|ستة)(?:\s+اسئلة)?\s+فقط", re.IGNORECASE)  # fmt: skip
+LEAD = re.compile(rf"^\s*[(\[]\s*\d+(?:\.\d+)?\s*{_UNIT}\s*[)\]]\s*", re.IGNORECASE)  # "(6 marks) Q1. ..."
 MARK_WORDS = re.compile(r"(?<=[(\[])\s*(?:(درجت[اي]ن|علامت[اي]ن)|(?:درجة|علامة)\s+واحدة)\s*(?=[)\]])")  # "(درجتان)"
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
 QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECASE)
 FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
 BARE = re.compile(r"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*$", re.MULTILINE)  # "(6)" at the end of a line
-PART = re.compile(r"\s*[(\[]?\s*(?:[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
+PART = re.compile(r"\s*[(\[]?\s*(?:viii|vii|vi|iv|v|iii|ii|i|[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
 GENERIC = {"exam", "exams", "examination", "test", "tests", "group", "written", "the", "اختبار", "امتحان", "اختبارات"}
@@ -121,10 +137,26 @@ def _child(element, *path: str):
     return element
 
 
+def _hidden(run) -> bool:
+    """Text that the instructor does not see on the page: hidden, tiny, or white outside a table, whose headings may be white."""
+    how = _child(run, "rPr") if _name(run) == "r" else None
+    if how is None:
+        return False
+    hidden, size, color = (_child(how, n) for n in ("vanish", "sz", "color"))
+    white = color is not None and (_value(color, "val") or "").upper() == "FFFFFF"
+    return (
+        (hidden is not None and _value(hidden, "val") not in ("0", "false"))
+        or (size is not None and (_value(size, "val") or "99").isdigit() and int(_value(size, "val") or 99) <= 6)
+        or (white and not any(_name(a) == "tc" for a in run.iterancestors()))
+    )
+
+
 def _text(element) -> str:
     out = []
     for c in element:
         name = _name(c)
+        if _hidden(c):
+            continue
         if name == "t":
             out.append(c.text or "")
         elif name in ("tab", "br", "cr"):
@@ -350,7 +382,14 @@ def measured_by(methods: str, names: list[str]) -> set[str] | None:
 
 def _digits(text: str) -> str:
     """The text with 0-9 for every numeral, and for marks written in words."""
-    return MARK_WORDS.sub(lambda m: f"{2 if m[1] else 1} درجة", text.translate(DIGITS))
+    text = re.sub(r"(\d*)([¼½¾])", lambda m: f"{m[1] or 0}{HALVES[m[2]]}", text).translate(DIGITS)
+    text = re.sub(r"(?<!\w)نصف درجة", "0.5 درجة", re.sub(r"(?<!\w)درجة ونصف", "1.5 درجة", text))
+    text = re.sub(rf"(?<=[(\[])\s*درجة(?=\s+لكل\s+{_ANY})", "1 درجة", text)
+    text = re.sub(r"(?<=[(\[])\s*(\d+)\s*M\s*(?=[)\]])", r"\1 marks", text)  # "(5M)", but "(5 m)" is a length
+    text = re.sub(rf"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*(?={_UNIT})", r"\1 ", text)  # "(5) marks"
+    text = NUMBER_WORDS.sub(lambda m: f"{_NAMED_NUMBERS[m[1].lower()] + (10 if m[2] else 0)} ", text)
+    text = MARK_WORDS.sub(lambda m: f"{2 if m[1] else 1} درجة", text)
+    return SAID_TWICE.sub(r"\1\2", SCORE_BOX.sub(r" (\1 marks)", text))
 
 
 def _is_title(text: str, name: str) -> bool:
@@ -387,7 +426,7 @@ def _style(p, doc) -> str:
 
 
 def _question(label: str, assessment: str, lines: list[str], source: str, known: list[str], unread: str,
-              marks: str | None = None, codes: str = "", note: str = "") -> Question:  # fmt: skip
+              marks: str | None = None, codes: str = "", note: str = "", each: str | None = None, items: int = 0) -> Question:  # fmt: skip
     text = "\n".join(line.strip() for line in lines if line.strip())
     latin, notes = _digits(text), [note] if note else []
     if marks is not None:
@@ -400,8 +439,19 @@ def _question(label: str, assessment: str, lines: list[str], source: str, known:
         first = [a or b for a, b in MARKS.findall(first_line)]
         only = first if len(first) == 1 else every
         value = _plain(only[0]) if len(only) == 1 else None
-        if value is None:
+        apiece = EACH.search(latin)
+        if apiece and items:
+            value = _plain(f"{items * float(apiece[1] or apiece[2]):g}")
+            notes.append(f"Counted {items} parts of {apiece[1] or apiece[2]} marks each. Compare with the paper.")
+        elif apiece:
+            value = None
+            notes.append("No marks found.")
+        elif each and not every:
+            value = _plain(each)
+        elif value is None:
             notes.append(f"Several marks found: {', '.join(every)}." if every else "No marks found.")
+        elif len(first) == 1 and len(every) > 1:
+            notes.append(f"Several marks found: {', '.join(every)}.")
     named = list(dict.fromkeys(re.findall(r"\d+\.\d+", " ".join(MARKED_CLO.findall(latin)) + " " + codes.translate(DIGITS))))
     strange = [c for c in named if c not in known]
     if strange:
@@ -427,17 +477,69 @@ def _parts(q: dict, bare: bool) -> list[dict]:
     parts = [lines[a:b] for a, b in zip(starts, [*starts[1:], len(lines)])]
     marks = [_marks([x for x in part if not TOTAL_ROW.match(x)], bare) for part in parts]
     whole = _marks(shared, bare)
-    if len(parts) < 2 or any(len(m) != 1 for m in marks) or (whole and [_plain(x) for x in whole] != [sum(_plain(m[0]) for m in marks)]):
+    if not 2 <= len(parts) <= 26 or any(len(m) != 1 for m in marks) or (whole and [_plain(x) for x in whole] != [sum(_plain(m[0]) for m in marks)]):
         only = _marks(lines[:1], True) or _marks(lines, True)
         return [{**q, "marks": only[0]} if bare and not _marks(lines, False) and len(only) == 1 else q]
-    return [{**q, "label": f"{q['label']}{'abcdefgh'[n]}", "lines": [*shared, *part], "marks": m[0], "note": q["note"] if not n else ""}
+    return [{**q, "label": f"{q['label']}{ascii_lowercase[n]}", "lines": [*shared, *part], "marks": m[0], "note": q["note"] if not n else "", "each": None}
             for n, (part, m) in enumerate(zip(parts, marks, strict=True))]  # fmt: skip
+
+
+def _shown_text(run) -> bool:
+    return any(_name(c) == "t" and (c.text or "").strip() for c in run)
 
 
 def _unread(block) -> str:
     names = {_name(e) for e in block.iter()}
     kinds = [w for w, tags in (("an equation", {"oMath"}), ("a picture", {"drawing", "pict", "object"})) if names & tags]
+    if any(_hidden(e) and _shown_text(e) for e in block.iter()):
+        kinds.append("hidden text")
     return " and ".join(kinds)
+
+
+def _total(text: str) -> int | float | None:
+    """The marks in a line such as "Total: 30 marks"."""
+    text = _digits(text)
+    return _amount(text) if TOTAL_ROW.match(text.strip()) and len(text) < 60 else None
+
+
+def repeated(questions: list[Question]) -> list[Question]:
+    """The same words asked twice, as in two versions of one exam, would count twice."""
+    seen: dict[str, str] = {}
+    out = []
+    for q in questions:
+        words = " ".join(key_words(MARKS.sub("", _digits(re.sub(NAMED, "", _digits(q.text), count=1)))))
+        if len(words.split()) >= 4 and words in seen:
+            q = replace(q, note=f"The same text is in {seen[words]}. {q.note}".strip())
+        seen.setdefault(words, q.source)
+        out.append(q)
+    return out
+
+
+def _cover(rows: list[list[str]]) -> dict[str, int | float]:
+    """The marks of each question from the table on the cover, which names the questions but does not ask them."""
+
+    def label(cell: str) -> str:
+        cell = cell.translate(DIGITS).strip().rstrip(".):")
+        number = NAMED.fullmatch(cell) or PLAIN.fullmatch(cell) or re.fullmatch(r"(\d{1,2})", cell)
+        return _label(number)[0] if number and number.re is NAMED else f"Q{number[1]}" if number else ""
+
+    for table in (rows, [list(r) for r in zip(*rows, strict=False)]):  # the questions stand in a column or in a row
+        if not table or not QUESTION_HEAD.search(table[0][0]) and not NAMED.match(table[0][0]):
+            continue
+        body = [r for r in table[1:] if r[0].strip() and not TOTAL_ROW.match(r[0].strip())]
+        if not body or not all(label(r[0]) for r in body):
+            continue
+        for i, head in enumerate(table[0]):
+            if i and MARK_HEAD.search(head) and all(i < len(r) and _amount(r[i]) is not None for r in body):
+                return {label(r[0]): _amount(r[i]) for r in body}
+    return {}
+
+
+def _asked_in(row: list[str]):
+    """The number of a question that has a table row, or a whole table, of its own."""
+    number = NAMED.match(row[0].translate(DIGITS)) if row else None
+    rest = " ".join(c for i, c in enumerate(row) if i == 0 or c != row[i - 1])[number.end() :] if number else ""
+    return number if len(re.findall(r"[^\W\d_]{2,}", MARKS.sub("", _digits(rest)))) > 2 else None
 
 
 def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | None, int | None] | None:
@@ -459,7 +561,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
     path = Path(path)
     doc = _open(path)
     blocks = list(_blocks(doc.element.body))
-    texts = [_text(b).translate(DIGITS) if kind == "p" else "" for kind, b in blocks]
+    texts = [LEAD.sub("", _digits(_text(b)), count=1) if kind == "p" else "" for kind, b in blocks]
     # One way of numbering per file, the clearest that it uses, so that steps and choices are not questions.
     lists = [_numbering(b, doc) if kind == "p" else None for kind, b in blocks]
     main_list = next((x for x in lists if x), None)
@@ -474,6 +576,10 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
     current: dict | None = None
     from_name = section = _assessment_in(path.stem, assessments, file_name=True)
     paragraphs = tables = automatic = last = 0
+    covers: dict[tuple[str, str], int | float] = {}
+    each: str | None = None  # "(2 marks each)" above a group of questions
+    totals: list[tuple[int, int | float]] = []  # the paper says so after this many questions
+    choice = any(SOME.search(t) for t in texts[: next((n for n, s in enumerate(starts) if s), 0)])
 
     def close() -> None:
         nonlocal current
@@ -482,11 +588,17 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             out.append(current)
         current = None
 
-    for (kind, block), start in zip(blocks, starts, strict=True):
+    for at, ((kind, block), start) in enumerate(zip(blocks, starts, strict=True)):
         if kind == "p":
             paragraphs += 1
             text = _text(block)
             if not start:
+                apiece = EACH.search(_digits(text))
+                following = next((n for n in range(at + 1, len(blocks)) if blocks[n][0] == "tbl" or texts[n].strip()), None)
+                if len(text) < 150 and following is not None and starts[following] and (apiece or SECTION.match(text)):
+                    close()  # a title above a group of questions
+                    each, automatic, last = (apiece[1] or apiece[2]) if apiece else None, 0, 0
+                    continue
                 heading = _style(block, doc).lower().startswith(("heading", "title"))
                 title = _assessment_in(text, assessments) if heading or (not out and not current and not from_name) else ""
                 if not title and not from_name and len(text) < 80:
@@ -503,17 +615,34 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                 missed = f"Question {last + 1} was not found before this one. Compare with the paper." if number > last + 1 else ""
                 last = number
                 current = {"label": label, "assessment": section, "lines": [], "unread": set(),
-                           "source": f"{path.name}, paragraph {paragraphs}", "note": missed}  # fmt: skip
+                           "source": f"{path.name}, paragraph {paragraphs}", "note": missed, "each": each, "items": 0}  # fmt: skip
+            if (total := _total(text)) is not None:
+                totals.append((len(out) + bool(current), total))
             if current:
                 current["lines"].append(text)
+                current["items"] += bool(not start and (PLAIN.match(texts[at]) or lists[at]))
                 current["unread"] |= {_unread(block)} - {""}
             continue
         tables += 1
         rows = _rows(block)
+        if on_cover := _cover(rows):
+            covers |= {(section, label): marks for label, marks in on_cover.items()}
+            continue
         columns = _question_table(rows, form=current is None)
         if columns is None:
+            if rows and all(_asked_in(row) for row in rows[:1]):
+                for r, row in enumerate(rows, 1):
+                    if number := _asked_in(row):
+                        close()
+                        label, last = _label(number)
+                        current = {"label": label, "assessment": section, "lines": [], "unread": set(),
+                                   "source": f"{path.name}, table {tables}, row {r}", "note": "", "each": each, "items": 0}  # fmt: skip
+                    current["lines"].append(" ".join(c for i, c in enumerate(row) if i == 0 or c != row[i - 1]))
+                current["unread"] |= {_unread(block)} - {""}
+                continue
             if current:
                 current["lines"] += [" | ".join(row) for row in rows]
+                current["items"] += sum(any(len(c.split()) > 2 for c in row) for row in rows)
                 current["unread"] |= {_unread(block)} - {""}
             continue
         at, marks, label, clo = columns
@@ -522,6 +651,8 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             continue  # the cover's table of marks: it names the questions but does not ask them
         close()
         for r, (row, tr) in enumerate(zip(rows[1:], list(_inside(block, "tr"))[1:], strict=True), 2):
+            if any(TOTAL_ROW.match(c.strip()) for c in row) and len(row) > marks and _amount(row[marks]) is not None:
+                totals.append((len(out), _amount(row[marks])))
             if len(row) < len(rows[0]) or not row[at].strip() or any(TOTAL_ROW.match(c.strip()) for c in row):
                 continue
             name = _clean(row[label]).translate(LATIN) if label is not None else str(r - 1)
@@ -535,4 +666,24 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
         raise InputError([f"{path.name}: no questions were found. Start each one with a number, such as Q1 or السؤال الأول."])
     unmarked = [q["lines"] for q in out if isinstance(q, dict) and not _marks(q["lines"], False)]
     bare = all(_marks(lines, True) for lines in unmarked)  # one without a number, and "(2)" may be an equation
-    return [x for q in out for x in ([_question(known=codes, **p) for p in _parts(q, bare)] if isinstance(q, dict) else [q])]
+    found = [x for q in out for x in ([_question(known=codes, **p) for p in _parts(q, bare)] if isinstance(q, dict) else [q])]
+    if not choice:
+        sizes = [len(_parts(q, bare)) if isinstance(q, dict) else 1 for q in out]
+        for asked, total in totals:
+            end = sum(sizes[:asked])
+            own = [q.marks for q in found[:end]]
+            same = [q.marks for q in found[:end] if q.assessment == found[end - 1].assessment] if end else []
+            sums = {round(sum(x), 6) for x in (own, same, own[end - sizes[asked - 1] :]) if x and None not in x} if end else set()
+            if sums and total not in sums and None not in own:
+                note = f"The paper's total is {total} marks, but its questions add up to {_plain(f'{sum(same):g}')}."
+                found[end - 1] = replace(found[end - 1], note=f"{note} {found[end - 1].note}".strip())
+    for (paper, label), marks in covers.items():
+        own = [n for n, q in enumerate(found) if q.assessment == paper and re.fullmatch(rf"{label}[a-z]?", q.label)]
+        if len(own) == 1 and found[own[0]].marks is None and "No marks found." in found[own[0]].note:
+            found[own[0]] = replace(found[own[0]], marks=marks, note=found[own[0]].note.replace("No marks found.", "").strip())
+        elif own and all(found[n].marks is not None for n in own) and round(sum(found[n].marks for n in own), 6) != marks:
+            found[own[0]] = replace(found[own[0]], note=f"The cover gives this question {marks} marks. {found[own[0]].note}".strip())
+    if choice:
+        note = "Students may leave out some questions of this paper, but Mateen counts them all. Check the marks."
+        found = [replace(q, note=f"{note} {q.note}".strip()) for q in found]
+    return found

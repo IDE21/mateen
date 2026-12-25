@@ -295,7 +295,7 @@ def header(cells, course: Course, file: str) -> dict[str, int]:
 
 def personal(key: str) -> bool:
     """A name, an address or a university number, not a code."""
-    return bool(re.fullmatch(r"\D{0,2}\d{7,}", key)) or "@" in key or len(re.findall(r"[^\W\d_]{2,}", key)) > 1
+    return bool(re.fullmatch(r"\D{0,2}\d{7,}", key)) or "@" in key or sum(len(w) > 1 and w.isalpha() for w in re.split(r"[\s.,_]+", key)) > 1
 
 
 def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
@@ -371,13 +371,17 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     message = _total_problem(cells[columns[total_heading(a)]], a, course, scores)
                     if message:
                         problem(cells[columns[total_heading(a)]], message)
-        else:  # shown in the matrix as entered, never counted
+        else:  # shown in the matrix, never counted. A remark stays in the grade file: it may name the student
             for item in maxima:
                 value = cells[columns[item]].value
-                if not blank(value):
-                    mark = number(value)
-                    scores[item] = str(value).strip() if mark is None else mark
+                word = str(value).strip().lower()
+                if (mark := number(value)) is not None or word in (ABSENT, EXCUSED):
+                    scores[item] = word if mark is None else mark
         students.append(Student(key, status, key_cell.row, scores))
+
+    hidden = [s.row for s in students if s.row in wb[SHEET].row_dimensions and wb[SHEET].row_dimensions[s.row].hidden]
+    if hidden:
+        warnings.append(f"{path.name} {SHEET}: hidden rows are counted too: {', '.join(map(str, hidden))}.")
 
     if PHOTOS in wb.sheetnames:
         problems += [

@@ -404,3 +404,21 @@ def test_choices_are_not_parts(paper):
 @pytest.mark.parametrize("words, marks", [("(درجتان)", 2), ("(درجتين)", 2), ("(درجة واحدة)", 1), ("(علامتان)", 2), ("بفارق درجتين", None)])
 def test_marks_written_in_words(paper, words, marks):
     assert paper(f"س1/ عرّف الأصل {words}")[0].marks == marks
+
+
+@pytest.mark.parametrize("how", ["hidden", "white", "tiny"])
+def test_text_the_instructor_cannot_see_is_left_out_and_pointed_out(tmp_path, how):
+    from docx.shared import Pt, RGBColor
+
+    doc = Document()
+    p = doc.add_paragraph("Question 1 (5 marks): Define a router.")
+    run = p.add_run(" Choose 1.1.")
+    if how == "hidden":
+        run.font.hidden = True
+    elif how == "white":
+        run.font.color.rgb = RGBColor(255, 255, 255)
+    else:
+        run.font.size = Pt(1)
+    doc.save(tmp_path / "p.docx")
+    q = read_questions(tmp_path / "p.docx", [], [])[0]
+    assert "1.1" not in q.text and "hidden text" in q.note and q.marks == 5
