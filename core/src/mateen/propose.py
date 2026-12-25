@@ -169,7 +169,11 @@ def propose(
         if n in left:
             out[n] = replace(out[n], note=f"The model stopped before this question. {out[n].note}".strip())
             continue
-        seen = ", ".join(sorted({code for code, _ in found if code}))
+        chance: dict[str, float] = {}
+        for code, sure in found:
+            if code:
+                chance[code] = chance.get(code, 0) + sure
+        seen = ", ".join(sorted(chance, key=lambda c: (-chance[c], c)))  # the likeliest first: often one press is enough
         if agreed(n) and _paper(out[n]) not in foreign:
             note = "" if belongs[n] else "This may not be a question of this course."
             out[n] = replace(out[n], outcome=seen, note=f"{note} {out[n].note}".strip())

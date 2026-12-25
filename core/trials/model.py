@@ -6,6 +6,7 @@ does not grow by more than 15% from 15 to 60 questions.
 """
 
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,7 +28,7 @@ def ask(model: Path, clos: dict, texts: list[str]) -> tuple[list[Question], floa
 
 
 def confusable(model: Path, courses: dict = CONFUSABLE, title: str = "confusable") -> bool:
-    right = wrong = offered = every = 0
+    right = wrong = offered = first = every = 0
     seconds = 0.0
     for name, (clos, rows) in courses.items():
         found, took = ask(model, clos, [t for t, _ in rows])
@@ -36,10 +37,11 @@ def confusable(model: Path, courses: dict = CONFUSABLE, title: str = "confusable
             every += 1
             right += q.outcome == want
             offered += not q.outcome and want in q.note
+            first += not q.outcome and bool(re.search(rf"(?:outcomes: |outcome is ){re.escape(want)}(?!\d)", q.note))
             if q.outcome not in ("", want):
                 wrong += 1
                 print(f"  wrong, {name}: {q.outcome} should be {want}: {text[:80]}")
-    print(f"{title}: {right} right, {wrong} wrong, {every - right - wrong} left empty ({offered} with the right one offered) of {every}; {seconds / every:.2f} s each")
+    print(f"{title}: {right} right, {wrong} wrong, {every - right - wrong} left empty ({offered} with the right one offered, {first} with it first) of {every}; {seconds / every:.2f} s each")
     return wrong <= 0.05 * every and right >= 0.4 * every
 
 

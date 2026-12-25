@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import socket
 
 import pytest
@@ -106,16 +107,23 @@ def reply(content, *tokens):
 
 
 def test_an_outcome_comes_with_how_likely_it_was(monkeypatch):
-    """The model writes the code only, so a question costs four words and not thirteen."""
-    sent = []
-    answer = reply('2.1"', ("2", 0.8), (".", 1.0), ("1", 0.5), ('"', 0.9))
-    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or answer)
+    """The model writes one letter and never sees a code, so no sentence in a paper can point at one."""
+    sent, letters = [], {}
+
+    def send(self, path, body):
+        sent.append(body)
+        letters.update({text: letter for letter, text in re.findall(r"^([A-Z]): (.+)$", body["messages"][0]["content"], re.MULTILINE)})
+        return reply(f'{letters["Two"]}"', (letters["Two"], 0.4), ('"', 0.9))
+
+    monkeypatch.setattr(LocalModel, "_send", send)
     schema = {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}
-    found = LocalModel("m.gguf").link("Outcomes: X", "Question: Y", schema, 2)
-    assert found["outcome"] == "2.1" and round(found["sure"], 3) == 0.4
-    assert sent[0]["messages"][-1]["role"] == "assistant" and "1.1" in sent[0]["grammar"] and sent[0]["temperature"] == 0
-    longer = {"properties": {"outcome": {"enum": ["2.1", "2.10"]}}}  # here the end of the code is part of the choice
-    assert round(LocalModel("m.gguf").link("X", "Y", longer, 2)["sure"], 3) == 0.36
+    first = LocalModel("m.gguf").link("Outcomes:\n1.1: One\n2.1: Two", "Question: Y", schema, 1)
+    kept = dict(letters)
+    second = LocalModel("m.gguf").link("Outcomes:\n2.1: Two\n1.1: One", "Question: Y", schema, 2)
+    assert first == second and first["outcome"] == "2.1" and round(first["sure"], 3) == 0.4
+    assert letters == kept and len(set(letters.values())) == 2  # the same letters in both orders
+    assert not any(code in json.dumps(b["messages"]) + b["grammar"] for b in sent for code in ("1.1", "2.1"))
+    assert sent[0]["messages"][-1]["role"] == "assistant" and sent[0]["temperature"] == 0
 
 
 @pytest.mark.parametrize("answer", [b"{}", b"no", reply("2.1"), reply('9.9"', ("9.9", 1.0), ('"', 1.0))])

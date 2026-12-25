@@ -186,7 +186,7 @@ const VIEW={
 
 // The outcomes Mateen's tries hesitated between. The specification says which of them this assessment measures.
 const between=q=>{const m=/(?:different outcomes: |closest outcome is )([\d., ]+)\./.exec(q.outcome?'':q.note);if(!m)return[];
-  const fits=c=>(c.measured||'').split('; ').includes(q.assessment),found=D.clos.filter(c=>c.code&&m[1].split(', ').includes(c.code));
+  const fits=c=>(c.measured||'').split('; ').includes(q.assessment),found=m[1].split(', ').map(x=>D.clos.find(c=>c.code===x)).filter(Boolean);
   return[...found.filter(fits).map(c=>[c,true]),...found.filter(c=>!fits(c)).map(c=>[c,false])]};
 const look=q=>{sel=q.row;ask=null;mode='';say(q.item,true);say([odd(q),q.note&&ar(q.note)].filter(Boolean).join(' ')||(q.outcome?'راجع السؤال مع المخرج اللي فوقه. هو صحيح؟':'اختر مخرج هالسؤال.'));draw()};
 function choose(q,code){mode='';say(code,true);edit('change','questions',q.row,'outcome',code);if(q.marks&&q.assessment&&q.item&&q.text)edit('confirm',[q.row]);

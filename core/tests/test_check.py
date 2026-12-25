@@ -429,3 +429,10 @@ def test_the_words_of_an_outcome_do_not_decide():
     first, only = propose(asked, spec.clos, ask)
     assert "words of an outcome" in first.note and "words of an outcome" in only.note
     assert all("measures:" not in s for s in seen) and any(spec.clos[1].text in s for s in seen)  # nothing else to show
+
+
+def test_the_likeliest_candidate_comes_first():
+    spec = read_specification(GOLDEN / "specification.docx")
+    q = read_questions(GOLDEN / "questions.docx", [], [])[0]
+    out = propose([q], spec.clos, lambda o, t, schema, seed: YES | ({"outcome": "2.1", "sure": 0.9} if seed == 1 else {"outcome": "1.1", "sure": 0.4}))
+    assert "different outcomes: 2.1, 1.1." in out[0].note
