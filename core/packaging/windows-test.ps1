@@ -14,9 +14,20 @@ function New-Case([string]$name) {
     $folder
 }
 function Get-Engines { @(Get-Process llama-server -ErrorAction SilentlyContinue).Count }
+# Every connection seen while Mateen works, by program. The page itself is drawn by Edge WebView2, a part of Windows.
+$seen = @{}
+function Watch-Network {
+    $names = @{}
+    Get-Process Mateen, llama-server, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object { $names[[int]$_.Id] = $_.Name }
+    Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { $names.ContainsKey([int]$_.OwningProcess) -and $_.State -ne "Listen" } |
+        ForEach-Object { $seen["$($names[[int]$_.OwningProcess]) $($_.RemoteAddress)"] = $true }
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $names.ContainsKey([int]$_.OwningProcess) } |
+        ForEach-Object { $seen["$($names[[int]$_.OwningProcess]) listens on $($_.LocalAddress)"] = $true }
+}
 function Wait-Result([string]$folder) {
     $file = Join-Path $folder "result.json"
-    foreach ($i in 1..180) { if (Test-Path $file) { Start-Sleep 1; return }; Start-Sleep 1 }
+    $end = (Get-Date).AddSeconds(180)
+    while ((Get-Date) -lt $end) { if (Test-Path $file) { Start-Sleep 1; return }; Watch-Network; Start-Sleep -Milliseconds 100 }
     throw "no result after 180 seconds"
 }
 function Save-Screen([string]$to) {
@@ -64,3 +75,7 @@ $pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
 if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"
+$seen.Keys | Sort-Object | Tee-Object "$Results\network.txt" | Write-Host
+if (-not ($seen.Keys -match "^llama-server")) { throw "the engine's connection was not seen, so the network check proves nothing" }
+$outside = @($seen.Keys | Where-Object { $_ -match "^(Mateen|llama-server) " -and $_ -notmatch " (127\.0\.0\.1|::1)$" })
+if ($outside) { throw "a connection left this computer: $outside" }

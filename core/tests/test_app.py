@@ -5,6 +5,8 @@ import threading
 import time
 from dataclasses import replace
 
+import sys
+
 import pytest
 from conftest import gone
 from docx import Document
@@ -285,6 +287,19 @@ def test_a_file_open_in_excel(reading, monkeypatch):
 
     monkeypatch.setattr("mateen.files.os.replace", locked)
     assert app.change("questions", 2, "marks", "3")["notice"] == "locked"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows keeps a file from being replaced while a program holds it")
+def test_a_file_really_held_by_another_program(reading):
+    app, folder = reading
+    app.read()
+    finish(app)
+    path = folder / "course.xlsx"
+    before = path.read_bytes()
+    with path.open("rb"):
+        assert app.change("questions", 2, "marks", "3")["notice"] == "locked"
+    assert path.read_bytes() == before
+    assert app.change("questions", 2, "marks", "3")["questions"][0]["marks"] == "3"
 
 
 def test_an_earlier_check_can_be_opened_again(reading):
