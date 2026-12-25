@@ -69,18 +69,35 @@ The model that Mateen uses now, with its picture file (`mmproj-BF16.gguf`, 676 M
 | What | Tried on | Result |
 |---|---|---|
 | English handwriting (IAM) | 60 lines, 474 words | 95% of the words right, 1.3% of the letters wrong |
-| Arabic handwriting (SAQR, test part) | 60 lines, 676 words | 36% of the words right, 34% of the letters wrong |
+| Arabic handwriting (SAQR, test part) | 58 lines, 568 words | 47% of the words right, 25% of the letters wrong |
 | Equations (MathWriting) | 60 | 17 right as written, 23 with those that mean the same |
 | Code in fonts that look like handwriting | 20 answers | 14 letter for letter |
 | Explanations and solutions in the same fonts | 17 answers | 17 letter for letter |
 
-- **Arabic cannot be used.** The model makes up fluent words that are not on the paper, and size does not help (900 to 3,000
-  points wide: 41% to 48% wrong on 20 lines). The true texts of SAQR hold some mistakes of their own, so the figure is a little too hard.
-- **Two readings that agree prove nothing** for Arabic (31% of the agreed words wrong) or equations (about half wrong). In
-  English 2% of the agreed words were wrong.
+- **This model cannot be used for Arabic.** It makes up fluent words that are not on the paper, and size does not help.
+- The true texts of SAQR hold many mistakes, and 2 of the 60 pictures hold no writing. All lines were read again by eye and
+  the texts corrected before the figures here were computed. (The first figures, 36% and 34%, used the uncorrected texts.)
+- **Two readings by one model that agree prove nothing** for Arabic (24% of the agreed words wrong) or equations (about half
+  wrong). In English 2% of the agreed words were wrong.
 - **Mistakes in code were kept**, not repaired: a wrong starting value, `<=` for `<`, a division by 2. The reader's own slips were a
   lost bracket, `5` read as `s`, `i` as `j`. Fonts are easier than a hand, so this is the best case.
 - The instructor always sees the picture beside the text that was read, before anything is marked.
 
-Next for Arabic: a model made for it. `SalahALHaismawi/Nuqta-Arabic-OCR-0.8B` (Apache-2.0, 1.1 GB with its picture file) runs in the same
-engine; its authors report 12.5% of the letters wrong on handwritten lines of another collection. Not tried here.
+### A model made for Arabic
+
+`SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF` (Apache-2.0; Q8 873 MB and picture file 205 MB), same engine, same pictures:
+
+| What | Mateen's model | Nuqta |
+|---|---|---|
+| Arabic, words right | 47% | **73%** |
+| Arabic, letters wrong | 25.2% | **9.8%** |
+| English, words right | **95%** | 86% |
+| Code, letter for letter | **14 of 20** | 8 of 20 |
+
+- Nuqta reads Arabic, Mateen's model reads English and code. Neither replaces the other.
+- Only 7 of 58 Arabic lines were read without a mistake, and 5 had more than 20% of the letters wrong. Wrong words can look
+  right (`المستكشفون` read as `المستشعرون`), so **an Arabic reading is a draft for the instructor, never the basis of a mark alone**.
+- **Where the two models read the same word, 12 of 259 were wrong (5%)**; Nuqta's own two readings agree on 500 words, 102 wrong
+  (20%). So the words on which the models differ (over half) can be shown as doubtful.
+- Its paper does not name SAQR among its training sets, but part of its data came from other public sources, so an overlap is not ruled out.
+- Not tried: marks given to Arabic answers read from a picture, whole pages, phone photos, equations with Nuqta.
