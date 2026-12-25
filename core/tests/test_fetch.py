@@ -115,6 +115,34 @@ def test_a_network_that_does_not_let_it_through(get, server, mode):
     assert f.part.read_bytes() == DATA[:700]  # what came before is not lost
 
 
+def test_a_stop_lets_go_of_the_file_at_once(get, server):
+    """Windows does not rename a file that is still open, and the connection can stay silent for half a minute."""
+    server.mode, server.cuts = "hang", 1
+    f = get()
+    t = threading.Thread(target=f.run)
+    t.start()
+    while f.done < 1_000_000:
+        time.sleep(0.01)
+    f.stop()
+    assert f._file.closed and t.is_alive()
+    server.free.set()
+    t.join(20)
+    assert f.part.stat().st_size == 1_000_000
+
+
+def test_a_file_held_for_a_moment_is_still_saved(get, monkeypatch):
+    real, tries = fetch.os.replace, []
+
+    def replace(a, b):  # as when an antivirus is reading the new file
+        tries.append(a)
+        if len(tries) < 3:
+            raise PermissionError(13, "in use")
+        real(a, b)
+
+    monkeypatch.setattr(fetch.os, "replace", replace)
+    assert get().run().read_bytes() == DATA
+
+
 def test_no_connection(get):
     with pytest.raises(FetchError, match="connection"):
         get(url="http://127.0.0.1:9/m").run()

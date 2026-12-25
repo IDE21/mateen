@@ -377,9 +377,18 @@ file with answers made without Mateen, and the first measurement of the local mo
 5. **The full four stages,** then installers for Mac and Windows.
 6. **Five courses from three or more instructors** before the public release.
 
+## Installing, and getting the model
+
+- **The model comes when a button is pressed,** never by itself: one public file (Apache-2.0) at a fixed version, checked by size and SHA-256
+  before it gets its name. A stop, a lost connection or a closed window keeps what came. A page that a network puts in its place is refused.
+- **It lives in `%LOCALAPPDATA%\Mateen\model`,** apart from the program, so an update does not bring it again.
+- **The Windows installer (Inno Setup) is for one user,** without an administrator. It refuses to replace Mateen while it is open, clears the old
+  parts, and says when WebView2 is missing. Removing asks about the model, and a silent removal keeps it.
+- **It is unsigned.** Windows may warn, and a managed university computer may refuse it. Only signing or the university's own IT solves that.
+- **There is no update notice.** Mateen does not look for new versions, because it contacts no one unasked.
+
 ## Not decided
 
-- How the 3 GB model reaches the instructor, and pinning its SHA-256 either way.
 - Signing the app on Mac and Windows, its cost, and how updates arrive.
 - Which computers are the minimum.
 - Who answers users and follows changes to the forms.

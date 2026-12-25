@@ -9,6 +9,7 @@ import http.client
 import os
 import shutil
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -40,6 +41,7 @@ class Fetch:
         self.checking = False
         self.done = self._have()
         self._stop = threading.Event()
+        self._file = None
 
     def ready(self) -> bool:
         """Only a file that was checked has this name."""
@@ -47,6 +49,8 @@ class Fetch:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._file:  # its reader may wait for the network a while longer, and Windows does not rename an open file
+            self._file.close()
 
     @property
     def stopped(self) -> bool:
@@ -80,12 +84,20 @@ class Fetch:
                 self.part.unlink()
                 self.done = 0
                 raise FetchError("The file that came is not the expected model, so it was not kept.")
-            os.replace(self.part, self.path)
+            self._name()
         except OSError as e:
             raise FetchError(f"The model could not be saved: {e.strerror}") from None
         finally:
             self.checking = False
         return self.path
+
+    def _name(self) -> None:
+        for _ in range(20):  # an antivirus may be reading the new file
+            try:
+                return os.replace(self.part, self.path)
+            except PermissionError:
+                time.sleep(WAIT / 2)
+        os.replace(self.part, self.path)
 
     def _all(self) -> bool:
         failed = 0
@@ -123,6 +135,7 @@ class Fetch:
             if coming != self.size - (self.done if goes_on else 0):  # a page of the network, asking to sign in
                 raise FetchError("The network or the site did not give the model file (another page came).")
             with self.part.open("ab" if goes_on else "wb", buffering=0) as f:
+                self._file = f
                 if not goes_on:
                     self.done = 0
                 while self.done < self.size:
@@ -132,9 +145,12 @@ class Fetch:
                         raise _Lost from None
                     if not piece or self.stopped:
                         return
-                    if os.fstat(f.fileno()).st_size != self.done:
-                        raise FetchError("The model is already being fetched in another window.")
-                    written = f.write(piece)
+                    try:
+                        if os.fstat(f.fileno()).st_size != self.done:
+                            raise FetchError("The model is already being fetched in another window.")
+                        written = f.write(piece)
+                    except ValueError:  # closed by stop
+                        return
                     self.done += written
                     if written < len(piece):
                         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
