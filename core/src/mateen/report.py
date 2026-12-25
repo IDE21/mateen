@@ -97,6 +97,7 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
     section.page_width, section.page_height = section.page_height, section.page_width
     section.left_margin = section.right_margin = Inches(0.75)  # leaves 9.5 in for tables
 
+    section.header.paragraphs[0].text = BANNER  # on every page, also when the first paragraph is deleted
     banner = doc.add_paragraph().add_run(BANNER)
     banner.bold, banner.font.color.rgb = True, RGBColor(0xB0, 0x20, 0x20)
     doc.add_heading("Course Report", 0)

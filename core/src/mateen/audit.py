@@ -9,6 +9,7 @@ from .assessment import Results
 from .drafts import Drafts
 from .inputs import SHEET, item_columns, photo_papers
 from .model import Course, Student
+from .report import BANNER
 
 RULE = (
     "actual = achieved / counted. A student achieves the outcome when marks earned are at least "
@@ -49,6 +50,7 @@ def write_audit(
             }
         )
     data = {
+        "notice": BANNER,
         "mateen_version": version("mateen"),
         "inputs": [_source(p) for p in inputs],
         "drafts": drafts

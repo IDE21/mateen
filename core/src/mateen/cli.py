@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from .assessment import Results, evaluate
@@ -12,7 +13,7 @@ from .audit import write_audit
 from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
-from .inputs import load_course, load_grades
+from .inputs import load_course, load_grades, personal
 from .intake import Question, Specification, read_questions, read_specification
 from .matrix import write_matrix
 from .model import Course, InputError, Student
@@ -20,6 +21,8 @@ from .propose import Interrupted, propose
 from .report import report_filename, write_report
 from .roster import load_roster
 from .template import write_template
+
+FEW = 5  # students: below it a share says something about each of them
 
 
 def _warn(text: str) -> None:
@@ -31,7 +34,10 @@ def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list
     students, warnings = load_grades(grades_path, course)
     for warning in warnings:
         warn(warning)
-    return course, students, evaluate(course, students)
+    results = evaluate(course, students)
+    if 0 < results.completed < FEW:
+        warn(f"Only {results.completed} students completed the course, so a share can show how one of them did.")
+    return course, students, results
 
 
 def build(
@@ -45,7 +51,8 @@ def build(
     with tempfile.TemporaryDirectory(dir=out, prefix=".mateen-") as tmp:
         work = Path(tmp)
         # By code, so the matrix does not follow the order of the class list.
-        by_code = sorted(students, key=lambda s: s.key)
+        shown = [replace(s, key=f"row {s.row}") if personal(s.key) else s for s in students]
+        by_code = sorted(shown, key=lambda s: s.key)
         write_matrix(work / "matrix.xlsx", course, by_code, results)
         write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
         write_audit(

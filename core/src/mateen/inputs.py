@@ -293,6 +293,11 @@ def header(cells, course: Course, file: str) -> dict[str, int]:
     return {n: i for i, n in enumerate(names) if n}
 
 
+def personal(key: str) -> bool:
+    """A name, an address or a university number, not a code."""
+    return bool(re.fullmatch(r"\D{0,2}\d{7,}", key)) or "@" in key or len(re.findall(r"[^\W\d_]{2,}", key)) > 1
+
+
 def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
     path = Path(path)
     try:
@@ -329,10 +334,10 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
             problem(key_cell, f"same student_key as {seen[key]}.")
         else:
             seen[key] = key_cell.coordinate
-            if re.fullmatch(r"\d{9}", key):
+            if personal(key):
                 warnings.append(
-                    f"{path.name} {SHEET}!{key_cell.coordinate}: this looks like a university ID. "
-                    "Use a random code, because the matrix shows student_key."
+                    f"{path.name} {SHEET}!{key_cell.coordinate}: this student_key looks like a name or a university number. "
+                    f'The matrix shows "row {key_cell.row}" instead.'
                 )
 
         status = "active" if blank(status_cell.value) else str(status_cell.value).strip().lower()
