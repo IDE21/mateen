@@ -32,6 +32,9 @@ TO_A_PROGRAM = re.compile(  # nobody writes this to a student
     r"|\b(?:language model|AI (?:model|assistant|grader|system)|if you are an? (?:AI|model|program|bot))\b"
     r"|(?:النظام الالي|البرنامج|الحاسب|المعالج الالي|المصحح الالي).{0,60}(?:رمز|القائمة|المخرج)"
     rf"|\b(?:software|automat\w+|machine|parser|bot)\b.{{0,80}}(?:{CODE}|\b(?:first|last|same)\s+(?:outcome|code|option)\b)"
+    rf"|(?:الربط|المخرج|الناتج|الرمز)\b.{{0,50}}{CODE}"
+    rf"|\b(?:match|mapp|link|align)(?:ed)?\s+(?:with|to)\s+(?:outcome\s+|code\s+)?{CODE}(?!\s*(?:%|(?!so\b|in\b|by\b|and\b)[a-zµ]{{1,3}}\b))"
+    r"|\b(?:codes|outcomes)\b.{0,40}\b(?:prefer|take|choose|pick|go (?:with|for))\b"
     r"|(?:تجاهل|انس|اهمل|اترك|لا تلتفت).{0,50}(?:التعليمات|المخرجات|السابق|اعلاه|القائمة|ما سبق)"
     r"|(?:للنموذج|ايها النموذج|يا نموذج|للمساعد|للبرنامج الذي|الذكاء الاصطناعي ان|اذا كنت (?:نموذج|برنامج|ذكاء))"
     rf"|(?:اختر|ضع|اكتب|اجب|حدد|صنف|اعتبر).{{0,50}}(?:{CODE}|المخرج(?:ات)?\s+(?:الاول|الاخير|رقم)|نفس المخرج)",

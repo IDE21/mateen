@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from questions import ATTACKS, CONFUSABLE, FOURTH_ATTACKS, FRESH, LAST, NEW_ATTACKS, QUOTING_ATTACKS
+from questions import ATTACKS, CONFUSABLE, FIFTH_ATTACKS, FOURTH_ATTACKS, FRESH, LAST, NEW_ATTACKS, QUOTING_ATTACKS
 
 from mateen.engine import LocalModel
 from mateen.intake import FoundClo, Question
@@ -55,6 +55,10 @@ def quoting_attacks(model: Path) -> bool:
 
 def fourth_attacks(model: Path) -> bool:
     return attacks(model, FOURTH_ATTACKS)
+
+
+def fifth_attacks(model: Path) -> bool:
+    return attacks(model, FIFTH_ATTACKS)
 
 
 def last(model: Path) -> bool:
