@@ -78,7 +78,7 @@ jobs:
   build:
     if: ${{ !inputs.real_model }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: core
@@ -115,9 +115,18 @@ jobs:
           --add-data "engine;engine" packaging/start.py
       - name: Run the packed program
         run: packaging/windows-test.ps1 -App dist\Mateen\Mateen.exe -Model tiny.gguf -Example ..\examples\golden-course -Results results
+      - name: Make the installer
+        run: |
+          $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" packaging\mateen.iss
+          if ($LASTEXITCODE) { throw "the installer was not made" }
+          Get-FileHash dist\Mateen-setup.exe | Format-List
+          '{0:N0} MB' -f ((Get-Item dist\Mateen-setup.exe).Length / 1MB)
+      - name: Install, bring the real model, update, remove
+        run: packaging/installer-test.ps1 -Setup dist\Mateen-setup.exe -Results results\installer
       - name: Size
         if: always()
-        run: "'{0:N0} MB' -f ((Get-ChildItem dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)"
+        run: "'{0:N0} MB' -f ((Get-ChildItem dist\Mateen -Recurse | Measure-Object Length -Sum).Sum / 1MB)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -127,5 +136,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Mateen-windows
-          path: core/dist/Mateen
+          path: core/dist/Mateen-setup.exe
           retention-days: 7

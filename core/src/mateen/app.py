@@ -19,6 +19,7 @@ from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
+from .fetch import Fetch, FetchError
 from .files import sheet_names
 from .inputs import load_course
 from .intake import read_specification
@@ -116,6 +117,10 @@ class App:
         model = self._remembered().get("model")
         if isinstance(model, str) and Path(model).is_file():
             self._files["model"] = Path(model)
+        self._fetch = self._new_fetch()
+        self._getting, self._trouble = False, ""
+        if self._memory and "model" not in self._files and self._fetch.ready():
+            self._files["model"] = self._fetch.path
 
     def _remembered(self) -> dict:
         try:
@@ -154,6 +159,12 @@ class App:
             "notes": [*self._kept, *self._notes],
             "outputs": self._outputs,
             "results": self._results,
+            "getting": {
+                "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
+                "done": self._fetch.done,
+                "all": self._fetch.size,
+                "trouble": self._trouble,
+            },
             "folder": self._out.name if self._out else "",
         }
 
@@ -170,6 +181,43 @@ class App:
                 self._files[kind] = Path(chosen)
                 if kind == "model":
                     self._remember(model=str(chosen))
+        return self.status()
+
+    # --- The model file, from the internet, when the instructor asks for it
+
+    def _new_fetch(self) -> Fetch:
+        return Fetch((self._memory or _memory()).parent / "model")
+
+    def get_model(self) -> dict:
+        with self._lock:
+            if not self._getting:
+                self._fetch, self._trouble, self._getting = self._new_fetch(), "", True
+                # It may be waiting for the network when the window closes. What came is on the disk already.
+                threading.Thread(target=self._get, args=(self._fetch, self._files.get("model")), daemon=True).start()
+        return self.status()
+
+    def _get(self, fetch: Fetch, before: Path | None) -> None:
+        path, trouble = None, ""
+        try:
+            path = fetch.run()
+        except FetchError as e:
+            trouble = str(e)
+        except Exception as e:
+            trouble = f"{type(e).__name__}: {e}"
+        with self._lock:
+            if self._fetch is not fetch or fetch.stopped:
+                return
+            self._getting, self._trouble = False, trouble
+            if path and self._files.get("model") == before:  # not if another was chosen meanwhile
+                self._files["model"] = path
+                self._remember(model=str(path))
+
+    def stop_getting(self) -> dict:
+        """What came is kept, for the next time."""
+        with self._lock:
+            if self._getting:
+                self._fetch.stop()
+                self._getting = False
         return self.status()
 
     def _open_course(self, path: Path) -> None:
@@ -458,6 +506,7 @@ class App:
             _open(self._files[name])
 
     def _close(self) -> None:
+        self.stop_getting()
         self.cancel()
         for thread in (self._thread, self._linker):
             if thread:
@@ -596,13 +645,21 @@ def _stay_here() -> None:
     edgechromium.EdgeChrome = Offline
 
 
+def _show_running():
+    """The installer looks for this name, and asks to close Mateen before it replaces or removes it. Kept until Mateen ends."""
+    import ctypes
+
+    return ctypes.windll.kernel32.CreateMutexW(None, False, "MateenIsOpen")
+
+
 def main() -> None:
     import webview
     from webview.dom import DOMEventHandler
 
     if os.name == "nt":
         _stay_here()
-    app = App(memory=None if "--self-test" in sys.argv else _memory())
+        _show_running()
+    app = App(memory=None if "--self-test" in sys.argv and "--get" not in sys.argv else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
         maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right

@@ -2,7 +2,8 @@
 
 FOLDER holds course.toml, grades.xlsx and model.gguf. With specification.docx and questions.docx beside them, or the same two as .pdf,
 the course is read from those and checked in the window, not taken from course.toml. With --hold the model is left running,
-so that whoever runs the test can end Mateen by force and see whether the model ends too.
+so that whoever runs the test can end Mateen by force and see whether the model ends too. With --get only the button that brings
+the model is pressed: the real file comes from the internet, is stopped once on the way, and must start.
 """
 
 import json
@@ -11,7 +12,10 @@ import time
 import traceback
 from pathlib import Path
 
+from .engine import LocalModel
+
 LIMIT = 240
+GET_LIMIT = 900
 SOURCES = {"course": "course.toml", "grades": "grades.xlsx", "model": "model.gguf"}
 WORD = {"specification": "specification.docx", "papers": "questions.docx", "model": "model.gguf"}
 # What an instructor would type. The links are only spread over the outcomes: this tests the window, not the model.
@@ -42,8 +46,8 @@ CHECK = """(async () => {
 })(); 0"""
 
 
-def _until(test, what: str):
-    end = time.monotonic() + LIMIT
+def _until(test, what: str, limit: float = LIMIT):
+    end = time.monotonic() + limit
     while time.monotonic() < end:
         value = test()
         if value:
@@ -66,6 +70,7 @@ def run(app, window) -> None:
         local = app._local
         return local and local.process and local.process.pid
 
+    begun = time.monotonic()
     try:
         kind = next((k for k in (".docx", ".pdf") if (folder / f"specification{k}").is_file()), "")
         word = kind and "--hold" not in sys.argv
@@ -75,6 +80,24 @@ def run(app, window) -> None:
         _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
         result["browser"] = page("navigator.userAgent")
         result["start_closed_at_first"] = page("document.getElementById('start').disabled")
+
+        if "--get" in sys.argv:
+            result["model_at_first"] = page("document.getElementById('f-model').textContent")
+            if not result["model_at_first"]:
+                page("document.getElementById('get').click()")
+                _until(lambda: app.status()["getting"]["done"] > 50_000_000, "nothing came")
+                page("document.getElementById('getstop').click()")
+                _until(lambda: page("!document.getElementById('get').hidden"), "it did not stop")
+                result["kept"], result["button"] = app._fetch.done, page("document.getElementById('get').textContent")
+                page("document.getElementById('get').click()")
+                _until(lambda: app.status()["getting"]["trouble"] or page("document.getElementById('f-model').textContent"), "the model did not come", GET_LIMIT)
+            result["status"] = app.status()
+            with LocalModel(app._files["model"], app._engine) as local:
+                result["model_pid"] = local.process.pid
+            result["seconds"], result["ok"] = round(time.monotonic() - begun, 1), True
+            save()
+            window.destroy()
+            return
 
         def pick(kinds) -> None:
             for kind in kinds:
