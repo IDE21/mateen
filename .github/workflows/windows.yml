@@ -126,7 +126,7 @@ jobs:
         run: packaging/installer-test.ps1 -Setup dist\Mateen-setup.exe -Results results\installer
       - name: Size
         if: always()
-        run: "'{0:N0} MB' -f ((Get-ChildItem dist\Mateen -Recurse | Measure-Object Length -Sum).Sum / 1MB)"
+        run: "'{0:N0} MB' -f ((Get-ChildItem dist/Mateen -Recurse | Measure-Object Length -Sum).Sum / 1MB)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
