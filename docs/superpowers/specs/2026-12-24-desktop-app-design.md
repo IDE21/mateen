@@ -202,6 +202,18 @@ Not measured: real specifications, real exam files, tables in Word, PDF, Windows
 3. **Electron with a Python sidecar.** Same look on every computer. Adds Node and a large download, and Python
    must still be frozen.
 
+*Trial of option 1, 2026-12-24: passed.* A program packed with PyInstaller (128 MB unpacked, 60 MB zipped, llama.cpp for the
+processor included, no model) ran on a GitHub Windows computer. A self-test pressed the real buttons, in a folder with an
+Arabic name and spaces:
+
+- The window opened, the model started and answered, and the report, matrix, audit and suggestions were written.
+- Every one of the 1,741 matrix cells and all report text equalled the Mac's.
+- The model ended when the window was closed during its work, and when Mateen was ended by force.
+
+Not shown by it: the model on Windows was a 1 MB one that writes nonsense, so speed and memory with the real 3 GB model are
+unknown there. The file chooser was not pressed, only what follows it. No signing, no installer, and no test on a computer
+that lacks WebView2 or has 16 GB. On a Mac with the real model the same job took 8 seconds.
+
 ## Parts
 
 - `intake`: opens DOCX, XLSX and text PDF; returns text and tables with their place. Limits on size, no macros.

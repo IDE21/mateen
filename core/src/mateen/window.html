@@ -1,0 +1,66 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>متين</title>
+<style>
+:root{--bg:#fff;--side:#f3f5f4;--line:#dfe4e2;--ink:#17211f;--mute:#5d6966;--teal:#0b7d72;--onteal:#fff;--warn:#8a5200;--warnbg:#fdf2dd}
+@media(prefers-color-scheme:dark){:root{--bg:#171b1a;--side:#1e2322;--line:#323a38;--ink:#e9eeec;--mute:#9daaa6;--teal:#3fb8aa;--onteal:#08201d;--warn:#f0bd6a;--warnbg:#382c17}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Segoe UI","SF Arabic","Noto Sans Arabic",system-ui,sans-serif}
+header{padding:14px 28px;border-bottom:1px solid var(--line);background:var(--side)}header img{height:44px;display:block}
+main{max-width:720px;margin:0 auto;padding:24px 28px 40px}
+p{margin:0 0 14px}.mute{color:var(--mute);font-size:13px}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 14px}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}button:disabled{opacity:.45;cursor:not-allowed}
+.go{background:var(--teal);border-color:var(--teal);color:var(--onteal);font-weight:600}
+.row{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font-weight:600}
+.name{color:var(--teal);font-weight:600;overflow-wrap:anywhere}
+.note{border:1px solid var(--line);background:var(--side);border-radius:10px;padding:10px 16px;margin:0 0 16px}
+.warn{background:var(--warnbg);border-radius:10px;padding:12px 16px;margin:16px 0}.warn b{color:var(--warn)}
+ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:24px 0 4px}.end{margin-top:20px;display:flex;gap:10px;align-items:center}
+#done{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+</style></head><body>
+<header><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture></header>
+<main>
+<section id="files">
+<p>أهلاً، أنا متين. أحتاج منك ملفين عشان أجهز مسودة تقرير المقرر ومصفوفة المخرجات.</p>
+<div class="note"><b>قبل ما نبدأ:</b> أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.</div>
+<div class="row"><div><b>ملف المقرر</b><span class="mute">المخرجات والأوزان وربط الأسئلة</span><br><bdi dir="ltr" class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div>
+<div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi dir="ltr" class="name" id="f-grades"></bdi></div><button data-pick="grades">اختيار</button></div>
+<div class="row"><div><b>النموذج المحلي</b><span class="mute">اختياري، يقترح نصوصًا للتقرير، ويشتغل على جهازك فقط</span><br><bdi dir="ltr" class="name" id="f-model"></bdi></div><button data-pick="model">اختيار</button></div>
+<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
+</section>
+<div class="warn" id="problems" role="alert" hidden><b>ما كتبت أي ملف. صلّح هذي الأغلاط وابدأ مرة ثانية:</b><ul dir="ltr"></ul></div>
+<div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر ملف المقرر وكشف الدرجات أول.</span></div>
+<section id="working" aria-live="polite" hidden><p id="step"></p><button id="cancel">إيقاف النموذج</button></section>
+<section id="done" hidden>
+<p>المسودة جاهزة، وباقي دورك في التدقيق.</p>
+<div class="note"><b>تذكير:</b> أنا مساعد، ومخرجاتي مو صحيحة 100٪. دقّق الأرقام والنصوص وتأكد منها قبل ما تعتمدها.</div>
+<h2>الملفات</h2><div id="outputs"></div>
+<p class="mute" style="margin-top:12px">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
+<div class="warn" id="notes" hidden><b>انتبه لهذي:</b><ul dir="ltr"></ul></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), api=()=>window.pywebview.api;
+const list=(id,lines)=>{$(id).hidden=!lines.length;$(id).querySelector('ul').replaceChildren(...lines.map(t=>{const li=document.createElement('li');li.textContent=t;return li}))};
+const NAMES={'matrix.xlsx':'مصفوفة المخرجات','audit.json':'سجل التدقيق','drafts.xlsx':'اقتراحات النموذج، تحتاج قبولك'};
+function show(s){
+  const busy=s.phase==='working';
+  for(const k of ['course','grades','model','drafts'])$('f-'+k).textContent=s.files[k]||'';
+  document.querySelectorAll('[data-pick]').forEach(b=>b.disabled=busy);
+  $('begin').hidden=busy;$('start').disabled=!s.ready;$('why').hidden=s.ready;
+  $('working').hidden=!busy;$('cancel').hidden=s.step!=='model';
+  $('step').textContent=s.step==='model'?'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.':'أحسب النتائج وأكتب التقرير.';
+  list('problems',s.problems);$('done').hidden=s.phase!=='done';list('notes',s.notes);
+  $('outputs').replaceChildren(...s.outputs.map(n=>{
+    const row=document.createElement('div'),text=document.createElement('div'),b=document.createElement('b'),f=document.createElement('bdi'),open=document.createElement('button');
+    row.className='row';b.textContent=NAMES[n]||'مسودة تقرير المقرر';f.className='mute';f.dir='ltr';f.textContent=n;open.textContent='فتح';open.onclick=()=>api().open_file(n);
+    text.append(b,f);row.append(text,open);return row}));
+  $('start').textContent=s.phase==='done'?'ابدأ من جديد':'ابدأ';
+  $('folder').textContent=s.folder;const before=document.body.dataset.phase;document.body.dataset.phase=s.phase;
+  if(before==='working'&&!busy)$(s.phase==='done'?'done':'problems').scrollIntoView({block:'start'});
+  if(busy)setTimeout(async()=>show(await api().status()),300);
+}
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=async()=>show(await api().pick(b.dataset.pick)));
+$('start').onclick=async()=>show(await api().start());
+$('cancel').onclick=()=>{$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
+window.addEventListener('pywebviewready',async()=>show(await api().status()));
+</script></body></html>

@@ -19,16 +19,22 @@ from .roster import load_roster
 from .template import write_template
 
 
-def _load(course_path: Path, grades_path: Path) -> tuple[Course, list[Student], Results]:
+def _warn(text: str) -> None:
+    print(f"warning: {text}", file=sys.stderr)
+
+
+def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list[Student], Results]:
     course = load_course(course_path)
     students, warnings = load_grades(grades_path, course)
     for warning in warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+        warn(warning)
     return course, students, evaluate(course, students)
 
 
-def build(course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None) -> list[Path]:
-    course, students, results = _load(course_path, grades_path)
+def build(
+    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn
+) -> list[Path]:
+    course, students, results = load(course_path, grades_path, warn)
     drafts = read_drafts(drafts_path, course, results) if drafts_path else None
 
     out.mkdir(parents=True, exist_ok=True)
@@ -76,7 +82,7 @@ def _report_problems(error: InputError) -> int:
 
 
 def _draft(args) -> None:
-    course, _, results = _load(args.course, args.grades)
+    course, _, results = load(args.course, args.grades)
     if args.out.exists():
         raise FileExistsError  # before the slow part
     print("Writing suggestions on this computer. This can take a few minutes.", file=sys.stderr)

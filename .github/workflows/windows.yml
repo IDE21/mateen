@@ -1,0 +1,67 @@
+# Builds the Windows program and runs it on a real Windows computer.
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feat/windows*"]  # Windows minutes cost double, so not on every branch
+    paths: ["core/**", ".github/workflows/windows.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LLAMA: b13689
+  LLAMA_SHA256: 31a6fbf02585597785f319d1b2a2a28e23af658fb9e9bd67637d7ce36463ed03
+  # A 1 MB model that writes nonsense. It proves that a model starts, answers and stops, not that it writes well.
+  MODEL: https://huggingface.co/ggml-org/models-moved/resolve/main/tinyllamas/stories260K.gguf
+  MODEL_SHA256: 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: core
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install uv && uv sync --locked --extra app --group package
+      - name: Tests
+        run: uv run --no-sync pytest -q
+      - name: Get the engine and the test model
+        run: |
+          function Get-Checked($url, $to, $sha) {
+            Invoke-WebRequest $url -OutFile $to
+            if ((Get-FileHash $to -Algorithm SHA256).Hash -ne $sha) { throw "$to is not the expected file" }
+          }
+          Get-Checked "https://github.com/ggml-org/llama.cpp/releases/download/$env:LLAMA/llama-$env:LLAMA-bin-win-cpu-x64.zip" engine.zip $env:LLAMA_SHA256
+          Get-Checked $env:MODEL tiny.gguf $env:MODEL_SHA256
+          Expand-Archive engine.zip unpacked
+          $server = Get-ChildItem unpacked -Recurse -Filter llama-server.exe | Select-Object -First 1
+          New-Item -ItemType Directory engine | Out-Null
+          Copy-Item "$($server.DirectoryName)\*" engine -Include llama-server.exe, *.dll, *LICENSE* -Recurse
+          Get-ChildItem engine | Format-Table Name, Length
+      - name: Pack
+        run: >
+          uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --icon packaging/mateen.ico --collect-data mateen
+          --exclude-module mateen.photos --exclude-module cv2 --exclude-module numpy
+          --add-data "engine;engine" packaging/start.py
+      - name: Run the packed program
+        run: packaging/windows-test.ps1 -App dist\Mateen\Mateen.exe -Model tiny.gguf -Example ..\examples\data-structures -Results results
+      - name: Size
+        if: always()
+        run: "'{0:N0} MB' -f ((Get-ChildItem dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results
+          path: core/results
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Mateen-windows
+          path: core/dist/Mateen
+          retention-days: 7
