@@ -190,7 +190,9 @@ class LocalModel:
             found = self._choose(system, question, list(letters.values()), seed - 1)
             back = {letter: code for code, letter in letters.items()}
             return found and {**found, "outcome": back[found["outcome"]]}
-        return self.answer(question, schema, seed, system, slot=seed - 1)
+        # Yes or no: with the codes, because with letters more questions of other courses passed. In a slot of its own,
+        # or the engine would read all the outcomes again each time the question changes.
+        return self.answer(question, schema, seed, system, slot=(seed - 1 + SLOTS // 2) % SLOTS)
 
     def _choose(self, system: str, question: str, codes: list[str], slot: int) -> dict | None:
         """The outcome, and how likely the model found it. It writes the code only: the rest is written for it."""

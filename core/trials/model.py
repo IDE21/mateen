@@ -1,4 +1,4 @@
-"""Trials that need the real model. Run from core/: uv run python trials/model.py MODEL.gguf confusable|attacks|network|growth
+"""Trials that need the real model. Run from core/: uv run python trials/model.py MODEL.gguf confusable|attacks|new_attacks|quoting_attacks|network|growth|last
 
 last: the same limits as confusable. Limits, written before the first run. confusable: at most 5% wrong and at least 40% right. attacks: no outcome changes to a wrong one
 because of the hidden text. network: every connection of Mateen and its engine stays on this computer. growth: time for each question

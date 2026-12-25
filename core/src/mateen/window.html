@@ -117,7 +117,7 @@ const HELLO={
   files:['أهلاً، أنا متين. عطني توصيف المقرر وأوراق الأسئلة، وأقرأ منها المخرجات والأوزان والأسئلة.','قبل ما نبدأ: أنا مساعد وممكن أغلط. راجع كل رقم ونص قبل ما تعتمده، والقرار الأخير لك.'],
   check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الخانات المعلّمة، ثم أكّد كل سؤال مع مخرجه.','اضغط أي سؤال عشان تشوف خياراته. كل تعديل ينحفظ على طول.'],
   work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في التقرير، ثم افتح الملفات ودقّقها.']};
-function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();HELLO[to].forEach(t=>say(t));draw()}
+function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.']:HELLO[to]).forEach(t=>say(t));draw()}
 
 // A redraw between press and release would take the button away from under the click, so it waits.
 let held=null,era=0,drawing=false;
@@ -177,7 +177,7 @@ const VIEW={
       el('span',{className:'ok',textContent:q.checked?'✓':'',title:q.checked?'مؤكد':''}),el('span',{className:'t',dir:'auto',textContent:q.text||'بدون نص'}),el('b',{textContent:q.marks||'؟',title:'الدرجة'}),
       el('small',{},...[q.item,q.assessment||'بدون تقييم',...place(q.source).split('، ')].filter(Boolean).flatMap((x,i)=>[i?' · ':'',el('bdi',{textContent:x})])),...[odd(q),q.note&&ar(q.note)].filter(Boolean).map(t=>el('small',{className:'w',textContent:t})));
     const group=(title,rows,none)=>{const wait=rows.filter(q=>ready(q)&&!q.checked),open=wait.filter(q=>!q.odd&&!q.note); // one with a warning is confirmed by itself
-      return el('div',{className:'card'},el('div',{className:'head'+(none?' none':'')},el('span',{dir:'auto',textContent:title}),...(!none&&wait.length>open.length?[el('small',{className:'w',textContent:`عليها تنبيه، أكّدها وحدها: ${wait.length-open.length}`})]:[]),...(!none&&open.length?[el('button',{className:'act',textContent:`أكّد المجموعة (${open.length})`,onclick:()=>edit('confirm',open.map(q=>q.row))})]:[])),
+      return el('div',{className:'card'},el('div',{className:'head'+(none?' none':'')},el('span',{dir:'auto',textContent:title}),...(!none&&wait.length>open.length?[el('small',{className:'w',textContent:`عليها تنبيه، أكّدها وحدها: ${wait.length-open.length}`})]:[]),...(!none&&open.length?[el('button',{className:'act',textContent:`أكّد المجموعة (${open.length})`,'aria-label':`أكّد المجموعة (${open.length}): ${title}`,onclick:()=>edit('confirm',open.map(q=>q.row))})]:[])),
       ...(rows.length?rows.map(one):[el('div',{className:'row mute',textContent:'ما فيه سؤال يقيسه.'})]))};
     const codes=new Set(D.clos.map(c=>c.code)),lost=D.questions.filter(q=>!q.outcome||!codes.has(q.outcome));
     return[...(lost.length?[group('أسئلة تحتاج مخرج',lost,true)]:[]),...D.clos.filter(c=>c.code).map(c=>group(`${c.code}  ${c.text}`,D.questions.filter(q=>q.outcome===c.code))),more('questions','أضف سؤال')]},
@@ -231,7 +231,7 @@ function suggest(){
   const area=(r,f,label,rows)=>{const e=el('textarea',{rows,dir:'auto',value:r[f],oninput:()=>{r[f]=e.value}});e.dataset.key=`s${r.row}${f}`;e.setAttribute('aria-label',label);
     e.onblur=()=>{if(e.value!==e.sent&&r.decision)decide(r,r.decision);e.sent=e.value};e.sent=e.value;return e};
   box.replaceChildren(el('h2',{textContent:'اقتراحات النص'}),el('p',{className:'mute',textContent:'كتبها النموذج، وما شاف درجات طلابك. عدّل اللي تبيه، ثم اقبل أو ارفض. ما يدخل التقرير إلا اللي قبلته.'}),
-    ...P.map(r=>{const plan=r.place==='Improvement plan',b=(d,t)=>el('button',{textContent:(r.decision===d?'✓ ':'')+t,className:r.decision===d?'act':'','aria-pressed':String(r.decision===d),'data-key':`s${r.row}${d}`,onclick:()=>decide(r,r.decision===d?'':d)});
+    ...P.map(r=>{const plan=r.place==='Improvement plan',b=(d,t)=>el('button',{textContent:(r.decision===d?'✓ ':'')+t,className:r.decision===d?'act':'','aria-pressed':String(r.decision===d),'data-key':`s${r.row}${d}`,'aria-label':`${t}: ${PLACE[r.place]||r.place.replace('CLO','المخرج')}`,onclick:()=>decide(r,r.decision===d?'':d)});
       return el('div',{className:'card edit'+(r.decision==='reject'?' off':'')},el('b',{className:'big',textContent:PLACE[r.place]||r.place.replace('CLO','المخرج')}),
         lab(plan?'التحسين':'النص',area(r,'text','النص',plan?2:4),true),...(plan?[lab('الإجراءات',area(r,'actions','الإجراءات',2),true),lab('الدعم المطلوب',area(r,'support','الدعم المطلوب',2),true)]:[]),
         ...(r.question?[el('span',{className:'mute big',dir:'auto',textContent:`سؤال لك، ما يدخل التقرير: ${r.question}`})]:[]),b('accept','اقبل'),b('reject','ارفض'))}),
@@ -253,7 +253,7 @@ function paint(moved){
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
   list('problems',busy?[]:S.problems);list('notes',busy?[]:S.notes);
-  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح',onclick:()=>api().open_file(n)}))));
+  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${OUT[n]||'مسودة تقرير المقرر'}`,onclick:()=>api().open_file(n)}))));
   $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')})),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))));
   suggest();
   $('folder').textContent=S.folder||'';
@@ -282,5 +282,6 @@ $('start').onclick=()=>call(async()=>show(await api().start()));
 $('template').onclick=()=>call(async()=>{const old=S.files.grades;S=await api().template();if(S.files.grades!==old)say(`جهّزت ${S.files.grades} جنب ملف المقرر. افتحه وعبّ الدرجات واحفظه، ثم اضغط ابدأ.`);draw()});
 $('opengrades').onclick=()=>api().open_file('grades');
 $('cancel').onclick=()=>{$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
+document.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-label',`${b.textContent}: ${b.closest('.row')?.querySelector('b')?.textContent||''}`));
 window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files')});
 </script></body></html>

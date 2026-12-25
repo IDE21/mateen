@@ -98,7 +98,7 @@ def test_a_question_is_asked_with_the_outcomes_before_it(monkeypatch):
     system, user = sent[0]["messages"]
     assert system["content"].startswith(LINKING) and system["content"].endswith("Outcomes: X")
     assert user["content"] == "Question: Y"
-    assert sent[0]["id_slot"] == 2  # each try keeps its own place, where its outcomes are already read
+    assert sent[0]["id_slot"] == 4  # each try keeps its own place, where its outcomes are already read
 
 
 def reply(content, *tokens):
@@ -124,6 +124,19 @@ def test_an_outcome_comes_with_how_likely_it_was(monkeypatch):
     assert letters == kept and len(set(letters.values())) == 2  # the same letters in both orders
     assert not any(code in json.dumps(b["messages"]) + b["grammar"] for b in sent for code in ("1.1", "2.1"))
     assert sent[0]["messages"][-1]["role"] == "assistant" and sent[0]["temperature"] == 0
+
+
+def test_another_list_of_outcomes_has_its_own_slot(monkeypatch):
+    """A slot whose text changes is read again from the start, and that is most of the work without a graphics card."""
+    sent = []
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
+    outcomes, read = "Course learning outcomes:\n1.1: One\n2.1: Two", {}
+    for seed in (1, 2):
+        LocalModel("m.gguf").link(outcomes, "Which outcome?", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, seed)
+        LocalModel("m.gguf").link(outcomes, "Does it belong?", {"properties": {"answer": {"enum": ["yes", "no"]}}}, seed)
+    for body in sent:
+        read.setdefault(body["id_slot"], set()).add(body["messages"][0]["content"])
+    assert len(read) == 4 and all(len(texts) == 1 for texts in read.values()) and max(read) < SLOTS
 
 
 @pytest.mark.parametrize("answer", [b"{}", b"no", reply("2.1"), reply('9.9"', ("9.9", 1.0), ('"', 1.0))])
