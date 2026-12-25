@@ -78,6 +78,7 @@ const EXTRA={location:'مكان التدريس',sections:'عدد الشعب',dat
 const NOTICE={value:'هالقيمة ما تنفع هنا أو مستخدمة في سطر ثاني، فرجّعت القديمة. الأرقام تنكتب مثل 7.5، والنسب مثل 75%.',changed:'الملف تغيّر في Excel. عرضت لك آخر نسخة، فأعد اللي عدّلته الحين.',locked:'ما حفظت التعديل. إذا الملف مفتوح في Excel سكّره وحاول مرة ثانية. وإذا كان مسكّر، افتحه في Excel وسكّره من جديد.'};
 const ar=t=>[
   [/Mateen's tries gave different outcomes: ([\d., ]+)\./,'إجاباتي اختلفت بين: $1. اختر الأنسب.'],[/The model gave no answer\./,'ما طلع لي مخرج مناسب.'],[/Choose the outcome\./,'اختر المخرج.'],
+  [/This may not be a question of this course\./,'يمكن السؤال مو من هالمقرر. تأكد منه.'],[/This paper may not belong to this course\. The closest outcome is ([\d.]+)\./,'يمكن الورقة كلها مو لهالمقرر. أقرب مخرج: $1.'],
   [/No marks found\./,'ما لقيت درجته.'],[/Several marks found: ([\d., ]+)\./,'لقيت أكثر من درجة: $1. اكتب درجة السؤال.'],
   [/The paper names outcome ([\d., ]+), which is not in the specification\./,'الورقة تذكر المخرج $1 وهو مو في التوصيف.'],
   [/The paper names more than one outcome: ([\d., ]+)\. Split the question into parts, each with its marks\./,'الورقة تذكر أكثر من مخرج: $1. قسّم السؤال.'],

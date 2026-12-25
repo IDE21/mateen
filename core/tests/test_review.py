@@ -148,6 +148,16 @@ def test_only_complete_questions_are_confirmed(book):
     assert [q["checked"] for q in view(book)["questions"][:2]] == [False, True]
 
 
+@pytest.mark.parametrize("note", ["This may not be a question of this course.",
+                                  "This paper may not belong to this course. The closest outcome is 1.1."])  # fmt: skip
+def test_choosing_settles_a_doubt_about_the_course(book, note):
+    wb = load_workbook(book)
+    wb["Questions"]["G2"] = note
+    wb.save(book)
+    change(book, "questions", 2, "outcome", "2.1")
+    assert view(book)["questions"][0]["note"] == ""
+
+
 def test_choosing_settles_the_note(book, tmp_path):
     path = tmp_path / "other.xlsx"
     make(path, lambda item, seed: "2.2" if seed == 1 else "1.1")

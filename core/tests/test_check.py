@@ -1,3 +1,6 @@
+import threading
+import time
+from dataclasses import replace
 import json
 from pathlib import Path
 
@@ -23,6 +26,9 @@ FILL = {
 }  # fmt: skip
 
 
+YES = {"answer": "yes"}  # to "does the question belong to this course?"
+
+
 def right(item, *_):
     return ANSWERS["item_clo"][item]
 
@@ -32,7 +38,7 @@ def make(path, choose=right):
     found = read_questions(GOLDEN / "questions.docx", [a.name for a in spec.assessments], [c.code for c in spec.clos])
     by_text = {q.text: q.label for q in found}
     if choose:
-        found = propose(found, spec.clos, lambda prompt, schema, seed: {"outcome": choose(next(l for t, l in by_text.items() if t in prompt), seed)})
+        found = propose(found, spec.clos, lambda o, question, schema, seed: YES | {"outcome": choose(next(l for t, l in by_text.items() if t in question), seed)})
     write_check(path, spec, found, "test model" if choose else None)
 
 
@@ -106,18 +112,84 @@ def test_the_outcomes_change_place_between_tries():
     spec = read_specification(GOLDEN / "specification.docx")
     found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
 
-    def ask(prompt, schema, seed):
-        seen.append(tuple(schema["properties"]["outcome"]["enum"]))
-        return {"outcome": "1.1"}
+    def ask(outcomes, question, schema, seed):
+        if "outcome" in schema["properties"]:
+            seen.append(tuple(schema["properties"]["outcome"]["enum"]))
+        return YES | {"outcome": "1.1"}
 
     assert propose(found, spec.clos, ask)[0].outcome == "1.1"
     assert len(seen) == TRIES and len(set(seen)) > 1
 
 
+def test_a_try_shows_every_question_the_same_outcomes():
+    """The model then reads them once, not again with each question."""
+    seen = {}
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])
+
+    def ask(outcomes, question, schema, seed):
+        assert spec.clos[0].text in outcomes and spec.clos[0].text not in question
+        if "outcome" in schema["properties"]:
+            seen.setdefault(seed, []).append((outcomes, question))
+        return YES | {"outcome": "1.1"}
+
+    counted = []
+    propose(found, spec.clos, ask, counted.append)
+    assert all(len({o for o, _ in calls}) == 1 and len({q for _, q in calls}) == len(found) for calls in seen.values())
+    assert counted == list(range(1, len(found) + 1))
+
+
+def test_the_tries_run_side_by_side():
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+    together = threading.Barrier(TRIES, timeout=5)  # broken, and so an error, if they come one by one
+
+    def ask(outcomes, question, schema, seed):
+        if "outcome" in schema["properties"]:
+            together.wait()
+        return YES | {"outcome": "1.1"}
+
+    assert propose(found, spec.clos, ask)[0].outcome == "1.1"
+
+
+def test_a_paper_from_another_course_is_left_empty():
+    """Five equal answers are not enough: the model sends some foreign questions to one outcome every time."""
+    spec = read_specification(GOLDEN / "specification.docx")
+    ours = read_questions(GOLDEN / "questions.docx", [], [])[:3]
+    other = [replace(q, text=f"Foreign {q.text}", source=f"other.docx, table {n}, row 2") for n, q in enumerate(ours)]
+    other[0] = replace(other[0], source="other.docx, paragraph 4")
+    other[2] = replace(other[2], text="Ours after all")  # still the same paper
+    doubt = ours[1].text  # one doubt in a paper of this course: more often the model's mistake than the paper's
+
+    def ask(outcomes, question, schema, seed):
+        return {"outcome": "1.1", "answer": "no" if "Foreign" in question or doubt in question else "yes"}
+
+    out = propose(ours + other, spec.clos, ask)
+    assert [q.outcome for q in out] == ["1.1"] * 3 + [""] * 3
+    assert [q.note for q in out[:3]] == ["", "This may not be a question of this course.", ""]
+    assert all(q.note == "This paper may not belong to this course. The closest outcome is 1.1." for q in out[3:])
+
+
+def test_an_error_in_one_try_ends_the_others():
+    asked = []
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], []) * 50
+
+    def ask(outcomes, question, schema, seed):
+        asked.append(seed)
+        if seed == 1:
+            raise RuntimeError("stopped")
+        time.sleep(0.01)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        propose(found, spec.clos, ask)
+    assert len(asked) < len(found)
+
+
 def test_an_unreadable_answer_is_not_agreement():
     spec = read_specification(GOLDEN / "specification.docx")
     found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
-    assert propose(found, spec.clos, lambda p, s, seed: None if seed == 2 else {"outcome": "1.1"})[0].outcome == ""
+    assert propose(found, spec.clos, lambda o, q, s, seed: None if seed == 2 else YES | {"outcome": "1.1"})[0].outcome == ""
 
 
 def test_an_outcome_from_the_paper_is_not_asked_about(tmp_path):

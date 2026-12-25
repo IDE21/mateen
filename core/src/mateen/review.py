@@ -31,7 +31,8 @@ SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks
 FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
 SETTLED = {  # what a choice answers, so its note can go
-    "outcome": r"Mateen's tries gave different outcomes: [\d., ]+\.|The model gave no answer\.|Choose the outcome\.",
+    "outcome": r"Mateen's tries gave different outcomes: [\d., ]+\.|The model gave no answer\.|Choose the outcome\."
+    r"|This may not be a question of this course\.|This paper may not belong to this course\. The closest outcome is [\d.]+\.",
     "marks": r"No marks found\.|Several marks found: [\d., ]+\.",
 }
 

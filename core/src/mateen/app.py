@@ -15,7 +15,7 @@ from . import review
 from .check import write_check
 from .cli import build, load, read_files
 from .drafts import fingerprint, places, suggest, write_drafts
-from .engine import LINKING, EngineError, LocalModel
+from .engine import EngineError, LocalModel
 from .inputs import load_course
 from .model import InputError
 from .propose import propose
@@ -188,7 +188,7 @@ class App:
             if self._stopped:
                 raise EngineError("Stopped.")
             with self._local as local:
-                return propose(questions, spec.clos, lambda *a: local.answer(*a, system=LINKING), done)
+                return propose(questions, spec.clos, local.link, done)
         finally:
             self._local = None
 

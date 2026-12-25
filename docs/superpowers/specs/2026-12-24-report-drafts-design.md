@@ -24,7 +24,8 @@ report until it is accepted.
   that need work. The model is never given a result, a student key or a student's score.
 - Mateen writes every sentence about results. The model only suggests the next step.
 - A suggestion that states a number or a claim about results ("most students", "failed") is dropped
-  after one retry. In the first trial the model was given the figures and wrote "the majority failed"
+  after one retry, which names the refused words. Every outcome that missed its target gets its own
+  plan, and an Arabic course gets Arabic text. In the first trial the model was given the figures and wrote "the majority failed"
   for an outcome that 62% achieved; checking numbers alone would have let that through.
 - A possible cause of weakness is a question to the instructor, in its own column. It never
   enters the report.

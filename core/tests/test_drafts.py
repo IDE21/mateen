@@ -1,4 +1,6 @@
 import json
+import threading
+from dataclasses import replace
 
 import pytest
 from conftest import GOLDEN_ROWS
@@ -131,7 +133,7 @@ def test_a_good_second_answer_is_used(case):
 
 def test_broken_answer_is_dropped(case):
     _, dropped = suggest(places(*case()), lambda p, attempt: None)
-    assert dropped == ["CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan"]
+    assert dropped == ["CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan for CLO 1.1"]
 
 
 def test_empty_answer_is_dropped(case):
@@ -171,7 +173,7 @@ def test_accepted_rows_come_back_with_edits(saved):
     drafts = read_drafts(path, course, results)
     assert drafts.rows == (
         Row("CLO 1.1", "My words"),
-        Row("Improvement plan", "recommendation text", "actions text", "support text"),
+        Row("Improvement plan", "CLO 1.1: recommendation text", "actions text", "support text"),
     )
     assert drafts.model == "m.gguf"
 
@@ -220,3 +222,69 @@ def test_model_text_is_never_a_formula(case, tmp_path):
     path = tmp_path / "d.xlsx"
     write_drafts(path, [Row("Recommendations", "=HYPERLINK(1)")], "x", "m.gguf")
     assert load_workbook(path)["Drafts"]["C2"].data_type == "s"
+
+
+def test_a_refused_word_is_named_in_the_second_request(case):
+    """"Network failure" is the subject of a course, not a claim, but the same request brings the same word back."""
+    asked = []
+
+    def model(place, attempt):
+        if place.name == "CLO 1.1":
+            asked.append(place.prompt)
+            return answer(place, next_step="Use fault scenarios." if attempt else "Use network failure scenarios.")
+        return answer(place)
+
+    _, dropped = suggest(places(*case()), model)
+    assert dropped == [] and "failure" not in asked[0]
+    assert asked[1].endswith("Do not use these words: failure.")
+
+
+def test_every_missed_outcome_gets_its_own_plan(case):
+    course, results = case([["S1", None, 0, 0, 0, 0], ["S2", None, 20, 20, 30, 30], ["S3", None, 0, 0, 0, 0]])
+    plans = [p for p in places(course, results) if p.name == "Improvement plan"]
+    assert [p.lead for p in plans] == ["CLO 1.1:", "CLO 2.1:"]
+    assert "Explain core structures" in plans[0].prompt and "Choose a structure" not in plans[0].prompt
+    rows, dropped = suggest(places(course, results), lambda p, n: None if p is plans[1] or p.lead == "CLO 2.1:" else answer(p))
+    assert rows[-1].text == "CLO 1.1: recommendation text" and dropped == ["Improvement plan for CLO 2.1"]
+
+
+@pytest.fixture
+def arabic(case):
+    course, results = case()
+    clos = tuple(replace(c, text="يوضح المفاهيم الأساسية للإدارة") for c in course.clos)
+    texts = {c.code: c for c in clos}
+    results = replace(results, clos=tuple(replace(r, clo=texts[r.clo.code]) for r in results.clos))
+    return replace(course, title="مبادئ الإدارة", clos=clos), results
+
+
+def test_an_arabic_course_gets_arabic(arabic):
+    found = {p.name: p for p in places(*arabic)}
+    assert all(p.arabic for p in found.values())
+    assert found["Comment on Student Grades"].lead == "أكمل المقرر 4 من أصل 6: نجح 4 ورسب 0."
+    assert found["CLO 1.1"].lead == "حقق هذا الناتج 3 من أصل 5 من الطلاب المحسوبين (60.0%)؛ المستهدف 75.0%، فلم يتحقق."
+    assert found["Recommendations"].lead == "النواتج التي لم تبلغ المستهدف: 1.1."
+    assert found["Improvement plan"].lead == "الناتج 1.1:"
+
+
+@pytest.mark.parametrize("claim", ["أضف تدريبًا لأن معظم الطلاب لم يفهموا.", "عالج ضعف الطلاب في التحليل.", "كرر الشرح لأن الناتج لم يتحقق.",
+                                   "أضف حالة لرفع النسبة.", "بسبب تدني الأداء أضف تمارين.", "أضف ٣ تمارين."])  # fmt: skip
+def test_arabic_claims_are_refused(arabic, claim):
+    _, dropped = suggest(places(*arabic), lambda p, n: answer(p, next_step=claim))
+    assert "CLO 1.1" in dropped
+
+
+@pytest.mark.parametrize("text", ["أضف حالة عن نقاط القوة والضعف.", "أضف تمرينًا على قياس الأهداف."])
+def test_arabic_subject_words_are_not_claims(arabic, text):
+    assert suggest(places(*arabic), lambda p, n: answer(p, next_step=text))[1] == []
+
+
+def test_places_are_asked_side_by_side_and_stay_in_order(case):
+    found = places(*case())
+    together = threading.Barrier(4, timeout=5)  # the four places with a request
+
+    def model(place, attempt):
+        together.wait()
+        return answer(place)
+
+    rows, dropped = suggest(found, model)
+    assert [r.place for r in rows] == [p.name for p in found] and dropped == []

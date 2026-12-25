@@ -3,6 +3,7 @@ import datetime
 import pytest
 from conftest import GOLDEN_ROWS
 from docx import Document
+from docx.oxml.ns import qn
 
 from mateen.assessment import evaluate
 from mateen.inputs import load_course, load_grades
@@ -204,3 +205,15 @@ def test_domain_title_stays_with_its_outcomes(build):
     for n in (0, 1, 3):  # header, Knowledge, Skills
         assert all(p.paragraph_format.keep_with_next for c in clos.rows[n].cells for p in c.paragraphs)
     assert not clos.cell(2, 0).paragraphs[0].paragraph_format.keep_with_next
+
+
+def test_arabic_text_runs_from_right_to_left(files, tmp_path):
+    files.write_grades(GOLDEN_ROWS)
+    course = load_course(files.course)
+    results = evaluate(course, load_grades(files.grades, course)[0])
+    path = tmp_path / "r.docx"
+    write_report(path, course, results, (Row("Recommendations", "24 من 34 أضف حالة"), Row("CLO 1.1", "حقق هذا الناتج 3 من 5")))
+    doc = Document(path)
+    found = [p for p in [*doc.paragraphs, *(p for t in doc.tables for r in t.rows for c in r.cells for p in c.paragraphs)] if "ناتج" in p.text or "أضف" in p.text]
+    assert len(found) == 2 and all(p._p.pPr.find(qn("w:bidi")) is not None and all(r.font.rtl for r in p.runs) for p in found)
+    assert not any(p._p.pPr is not None and p._p.pPr.find(qn("w:bidi")) is not None for p in doc.paragraphs if p.text.startswith("A."))

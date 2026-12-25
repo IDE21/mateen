@@ -10,6 +10,7 @@ from docx.enum.section import WD_ORIENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 from .assessment import Results
 from .model import Course, Row
@@ -67,6 +68,24 @@ def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
             for cell in column.cells:
                 cell.width = Inches(width)
     return table
+
+
+def _right_to_left(doc) -> None:
+    """Paragraphs that begin in Arabic: without this, Word mixes up the order of their words and numbers."""
+    after = ("adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+             "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")  # fmt: skip
+    for p in doc.element.body.iter(qn("w:p")):
+        paragraph = Paragraph(p, doc)
+        first = re.search(r"[^\W\d_]", paragraph.text)
+        if not first or not "\u0600" <= first[0] <= "\u06ff":
+            continue
+        p.get_or_add_pPr().insert_element_before(OxmlElement("w:bidi"), *(f"w:{n}" for n in after))
+        for run in paragraph.runs:
+            run.font.rtl = True
+            if run.font.size:  # Arabic letters take their size from szCs
+                size = OxmlElement("w:szCs")
+                size.set(qn("w:val"), str(int(run.font.size.pt * 2)))
+                run._r.rPr.find(qn("w:sz")).addnext(size)
 
 
 def write_report(path: Path, course: Course, results: Results, accepted: tuple[Row, ...] = ()) -> None:
@@ -169,4 +188,5 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
     doc.add_heading("F. Course Improvement Plan", 1)
     plan = [[r.text, r.actions, r.support] for r in accepted if r.place == PLAN] or [[TODO] * 3]
     _table(doc, [["Recommendation", "Actions", "Needed Support"], *plan])
+    _right_to_left(doc)
     doc.save(path)

@@ -11,7 +11,7 @@ from .assessment import Results, evaluate
 from .audit import write_audit
 from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
-from .engine import LINKING, EngineError, LocalModel
+from .engine import EngineError, LocalModel
 from .inputs import load_course, load_grades
 from .intake import Question, Specification, read_questions, read_specification
 from .matrix import write_matrix
@@ -119,7 +119,7 @@ def _read(args) -> None:
         print("Linking questions to outcomes on this computer. This can take a few minutes.", file=sys.stderr)
         with LocalModel(args.model, args.engine) as local:
             try:
-                questions = propose(questions, spec.clos, lambda *a: local.answer(*a, system=LINKING))
+                questions = propose(questions, spec.clos, local.link)
             except EngineError as e:  # what was read is still useful
                 model = None
                 print(f"note: {e} No outcome was proposed.", file=sys.stderr)

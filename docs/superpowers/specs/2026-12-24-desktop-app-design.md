@@ -230,7 +230,27 @@ Not shown by it: other universities, Arabic specifications, real question papers
 At first Mateen read 23 of 40 questions right: marking forms stopped the whole reading, "(6)" was not seen as a mark, and parts with their
 own marks stayed one question. Fixed, now 41 of 41. The model linked 31 right, left 9 empty and none wrong. All 81 report figures were right once
 the outcomes were corrected. The same author wrote the papers, the answers and the fixes, so the second number says nothing about new papers.
-Seen in the suggestions: English text for the Arabic course, one plan although several outcomes missed their target, and no suggestion for one missed outcome.
+Seen in the suggestions, and fixed since: English text for the Arabic course, one plan although several outcomes missed their target, and no
+suggestion for one missed outcome (the filter refused "network failure" as a claim about results). The report's own headings are still English.
+
+*Faster and more accurate linking, 2026-12-25.* The outcomes now come first and stay the same through one try, so the model reads them
+once and not again with each question. The five tries run side by side, and so do the suggestions. The model is also asked whether a question belongs to the course:
+if it says no for most of a paper, the whole paper stays empty; a single doubt only adds a warning.
+
+| Mac M5 Pro, same model | Before | After |
+|---|---|---|
+| 72 questions used for tuning: right, wrong | 51, 0 | 57, 1 |
+| 40 new questions, four new courses: right, wrong | 23, 0 | 26, 0 |
+| 33 questions from another field, filled by mistake | 5 | 0 |
+| Linking, with the graphics chip, per question | 1.8 s | 1.0 s |
+| Linking, processor only, per question | 11 to 13 s | 7 s |
+| Suggestions for one course | 8 to 12 s | 4 to 7 s |
+| Engine memory after 13 questions, beside the model file | not measured | 1.7 GB |
+
+The new questions were written before the change and the author labelled them. The rule about whole papers was chosen after seeing them, so the zero for
+foreign questions needs new papers to confirm it. llama-server's own cache of old requests (`--cache-ram`) reached 7.5 GB in this trial and is
+now off, with the same speed and answers. Shorter answers (one letter, or the bare code) were faster and clearly less accurate, so they were not used.
+Not measured: an ordinary laptop with 8 or 16 GB, or this model on Windows.
 
 Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, accepting the
 model's texts inside the window (they are accepted in `drafts.xlsx`), the final "I reviewed" tick, the list of corrections to make in
