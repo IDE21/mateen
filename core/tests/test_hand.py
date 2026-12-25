@@ -2,19 +2,22 @@
 
 import hashlib
 import json
+import sys
 import threading
 import time
 from base64 import b64decode
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from mateen import fetch, hand
 from mateen.app import App
 from mateen.engine import EngineError, LocalModel
 from mateen.fetch import Bundle, Fetch, FetchError
+from mateen.sheet import rows, sheet
 
 
 def shown(pieces):
@@ -109,6 +112,94 @@ def test_a_file_that_is_not_a_picture(tmp_path, name):
     (tmp_path / name).write_bytes(b"not a picture")
     with pytest.raises(OSError):
         hand.prepare(tmp_path / name)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS reads these")
+def test_the_photos_of_an_iphone(tmp_path):
+    page = Image.open(BytesIO(hand.prepare(Path(__file__).parent / "phone.heic")))
+    assert page.height > page.width  # taken with the phone on its side
+    (tmp_path / "bad.heic").write_bytes(b"x")
+    with pytest.raises(OSError):
+        hand.prepare(tmp_path / "bad.heic")
+
+
+# --- Arabic is read several times
+
+
+def test_a_word_is_changed_when_most_readings_agree_on_another():
+    assert hand.vote(["واجه المستشعرون، هنا", "واجه المستكشفون هنا", "واجه المستكشفون هنا"]) == "واجه المستكشفون، هنا"
+    assert hand.vote(["ا ب ج", "ا د ج", "ا ه ج"]) == "ا ب ج"  # no two agree
+    assert hand.vote(["ا ب", "ا د"]) == "ا ب"
+    assert hand.vote(["سطر\nثاني", "سطر ثاني", "سطر ثاني"]) == "سطر\nثاني"
+
+
+def test_a_word_that_most_readings_do_not_see_goes_and_its_place_is_marked():
+    seen = [("نص زايد هنا", True), ("نص هنا", True), ("نص هنا", True)]
+    assert shown(hand.join(("نص هنا", True), *seen)[1]) == "نص  [هنا]"
+
+
+def test_what_the_readings_differ_on_is_marked_even_where_mateens_model_agrees():
+    said = hand.join(("قال العلم نور", True), ("قال العلم نور", True), ("قال القلم نور", True), ("قال العلم نور", True))
+    assert said[0] == "nuqta" and shown(said[1]) == "قال [العلم] نور"
+
+
+def test_a_reading_that_was_cut_has_no_vote():
+    lead, pieces = hand.join(("نص كامل", True), ("نص نص نص", False), ("نص كامل", True), ("نص كامل", True))
+    assert lead == "nuqta" and shown(pieces) == "نص كامل"
+
+
+def test_a_weak_reading_is_told():
+    assert hand.weak([("كلمة " * 9, True), ("كلمة", False)])
+    assert not hand.weak([("كلمة " * 5, True), ("كلمة " * 5, False)])
+    assert not hand.weak([("كلمة كلمة", True)])  # two words say nothing about the photo
+
+
+# --- The sheet in a photo, and its rows
+
+
+def written(size=(1000, 700), count=4):
+    page = Image.new("L", size, 235)
+    draw = ImageDraw.Draw(page)
+    for n in range(count):
+        for x in range(120, size[0] - 120, 60):
+            draw.line([(x, 120 + n * 130), (x + 25, 160 + n * 130), (x + 40, 118 + n * 130)], fill=40, width=5)
+    return page
+
+
+def on_a_table(page, turn=4):
+    photo = Image.new("L", (1500, 1100), 70)
+    mask = Image.new("L", page.size, 255).rotate(turn, expand=True)
+    photo.paste(page.rotate(turn, expand=True), (200, 150), mask)
+    return photo
+
+
+def test_the_sheet_is_cut_out_of_the_photo_and_made_straight():
+    found = sheet(on_a_table(written()))
+    assert abs(found.width - 1000) < 40 and abs(found.height - 700) < 40
+    assert found.crop((0, 0, found.width, 60)).getextrema()[0] > 180  # no table left at the edge
+    assert len(rows(found)) == 4
+
+
+def test_a_page_that_fills_the_picture_is_left_as_it_is():
+    assert sheet(written()) is None
+    assert sheet(Image.new("L", (900, 900), 255)) is None
+
+
+def test_a_shadow_across_the_sheet_is_not_its_edge():
+    photo = on_a_table(written(), turn=0)
+    half = photo.crop((700, 0, 1500, 1100)).point(lambda v: int(v * 0.4))
+    photo.paste(half, (700, 0))
+    found = sheet(photo)
+    assert found is None or found.width > 900
+
+
+def test_printed_rules_are_not_rows():
+    page = written()
+    draw = ImageDraw.Draw(page)
+    for y in range(40, 700, 43):
+        draw.line([(0, y), (1000, y)], fill=120, width=2)
+    assert len(rows(page)) == 4
+    assert rows(Image.new("L", (900, 900), 255)) == []
 
 
 # --- The engine
@@ -358,8 +449,8 @@ def test_other_work_waits_and_is_waited_for(app):
 
 def test_a_blank_page_a_broken_one_and_a_strange_one(app, tmp_path):
     (tmp_path / "bad.png").write_bytes(b"x")
-    (tmp_path / "phone.heic").write_bytes(b"x")
-    app._ask = lambda kind: [str(tmp_path / "bad.png"), str(tmp_path / "phone.heic"), str(tmp_path / "طلاب" / "a.png")]
+    (tmp_path / "page.pdf").write_bytes(b"x")
+    app._ask = lambda kind: [str(tmp_path / "bad.png"), str(tmp_path / "page.pdf"), str(tmp_path / "طلاب" / "a.png")]
     Reader.said.update(mateen="| |", nuqta="")
     app.pick("pictures")
     app.hand_read()
@@ -381,3 +472,47 @@ def test_without_the_readers_nothing_starts(app):
     assert not app.status()["hand"]["ready"]
     app.hand_read()
     assert app.status()["hand"]["reading"] is None
+
+
+def test_arabic_is_read_again_and_code_is_not(app, monkeypatch, tmp_path):
+    asked = []
+    read = Reader.read
+    monkeypatch.setattr(Reader, "read", lambda self, png, prompt: (asked.append((self.name, Image.open(BytesIO(png)).width)), read(self, png, prompt))[1])
+    page = tmp_path / "طلاب" / "page.png"
+    written().save(page)
+    app._ask = lambda kind: [str(page)]
+    app.pick("pictures")
+    app.hand_read()
+    done(app)
+    assert [name for name, _ in asked] == ["mateen"] + ["nuqta"] * 6  # the page, wider, and its four rows
+    assert max(width for _, width in asked) == hand.WIDE
+    app.hand_clear()
+    asked.clear()
+    Reader.said.update(mateen="int x = 1;", nuqta="int x = 1;")
+    app.pick("pictures")
+    app.hand_read()
+    done(app)
+    assert [name for name, _ in asked] == ["mateen", "nuqta"]
+
+
+def test_when_the_sheet_alone_loses_writing_the_whole_photo_is_read(app, monkeypatch):
+    asked = []
+
+    def read(self, png, prompt):
+        size = Image.open(BytesIO(png)).size
+        asked.append((self.name, size))
+        return ("one" if self.name == "nuqta" and size[0] < 200 else "one two three four five", True)
+
+    monkeypatch.setattr(Reader, "read", read)
+    monkeypatch.setattr(hand, "sheet", lambda photo: photo.crop((0, 0, 100, 80)))
+    app.pick("pictures")
+    app.hand_read()
+    s = done(app)
+    assert all(shown(app.hand_paper(p["id"])["pieces"]) == "one two three four five" for p in s["papers"])
+
+
+def test_the_page_is_told_of_a_weak_reading(app):
+    Reader.said.update(mateen="واحد", nuqta="كلمات كثيرة ما يعرفها النموذج الثاني في هذي الصورة أبدًا")
+    app.pick("pictures")
+    app.hand_read()
+    assert [p["weak"] for p in done(app)["papers"]] == [True, True]

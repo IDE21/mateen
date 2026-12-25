@@ -128,3 +128,33 @@ Of the two pictures without writing, one was told as empty, and in the other `1.
 A missed sign is shown by marking the one after it. Not tried: real exam papers, phone photos, a computer without a graphics card
 (it will be slower), Windows. Questions about this page are answered by our code: as one more subject for the model, it made two of its
 other choices worse.
+
+## Better reading of Arabic and of phone photos (2026-12-25)
+
+Tuned on the 12 Arabic pages above. Then tried on 12 fresh pages: 59 lines not used before, their true texts corrected by eye before
+any reading was seen. "Photo" is a simulated phone photo of the same page (turned, from an angle, uneven light, blur, grain, JPEG),
+not a real one.
+
+What is in the program now:
+
+- **Arabic is read three times** by Nuqta: the page at 1800 points, at 1400, and row by row. A word is changed when two readings agree
+  on another. Whatever any reading does not confirm is marked. English and code are read as before.
+- **The sheet is cut out of the photo and made straight** for Nuqta (`sheet.py`, Pillow only). Mateen's model still gets the whole photo,
+  and so does the instructor. Where there is writing beside the found sheet, its edge was a shadow and the whole photo is read;
+  without this check a hard shadow lost half of the page in 33 of 36 photos. The whole photo is read too when the sheet
+  alone gives far fewer words than Mateen's model read.
+- **HEIC** is read on a Mac, by the system's own `sips`. Not on Windows: `pillow-heif` packs a library under the GPL, and `pi-heif` is
+  discontinued with a known hole (CVE-2026-84383).
+- **A weak reading is told**: more than 75% of its words in doubt. The 4 such pages of 36 had 41% to 64% of their words wrong.
+
+| Fresh pages, 12 each | Wrong before | Wrong now | Wrong and not marked, before | now | Marked, before | now |
+|---|---|---|---|---|---|---|
+| Clean | 27.7% | 24.8% | 7.6% | 2.7% | 53% | 59% |
+| Photo | 36.0% | 32.5% | 11.2% | 3.2% | 60% | 64% |
+
+English stayed at 3% wrong (4% in photos) and code at 0.4%. "Before" was measured with the trial scripts, "now" with the program.
+
+Tried and left out, because it did not help Arabic: cleaning the background, darker or thinner strokes, a small turn, smaller pictures,
+more than three readings. Readings that should be alike differ by about two points, so smaller gains say nothing.
+
+Not tried: real phone photos, a computer without a graphics card (Arabic now takes several readings for each page, so it will be slower).

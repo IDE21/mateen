@@ -5,6 +5,9 @@ Measured in docs/superpowers/specs/2026-12-25-exams-design.md.
 """
 
 import re
+import subprocess
+import sys
+import tempfile
 import threading
 from base64 import b64encode
 from collections.abc import Callable
@@ -22,11 +25,16 @@ from .engine import AT_ONCE, EngineError, LocalModel
 from .fetch import Bundle, FetchError, readers
 from .files import new_file, save_new, save_over, stamp
 from .matrix import fit_page, put
+from .sheet import rows, sheet
 
 WIDTH = 1400  # the readers were measured with pictures of this width
+WIDE = 1800  # Arabic is read once more at this one
+MOST_ROWS = 40  # of writing on one page, for the reading row by row
+WEAK = 0.75  # with more of its words in doubt than this, a reading saves the instructor little work
 AREA = WIDTH * 2000  # a whole page: more would not fit in what the model reads at once
 MARGIN = 20
-KINDS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+IPHONE = {".heic", ".heif"}  # read by macOS itself: the free readers are under the GPL, or have a known hole
+KINDS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"} | (IPHONE if sys.platform == "darwin" else set())
 MOST_TEXT = 32_000  # what one Excel cell holds
 # One for all languages: what is on the page is not known before it is read.
 MATEEN = "Copy the student's handwritten answer (text or program code) exactly as it is written. Keep every mistake: do not correct, complete or add anything. Where a word is unclear write [?]. Write the text only."
@@ -40,22 +48,39 @@ class TooLong(Exception):
     """Neither model came to the end of the page."""
 
 
-def prepare(path: Path) -> bytes:
-    """The picture as the models get it and as the page shows it: upright, grey, small, and without where it was taken."""
+def _open(path: Path) -> Image.Image:
+    """Upright and grey."""
+    if path.suffix.lower() in IPHONE:
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "photo.jpg"
+            command = ["/usr/bin/sips", "-s", "format", "jpeg", "-Z", str(WIDTH * 2), str(path.absolute()), "--out", str(copy)]
+            try:
+                subprocess.run(command, capture_output=True, timeout=60, check=True)
+            except subprocess.SubprocessError as e:
+                raise OSError(str(e)) from None
+            return _open(copy)
     try:
         with Image.open(path) as photo:
             photo.draft("L", (WIDTH * 2, WIDTH * 2))  # a large photo is read small at once
-            grey = ImageOps.exif_transpose(photo).convert("L")
-    except (Image.DecompressionBombError, ValueError, SyntaxError) as e:
+            return ImageOps.exif_transpose(photo).convert("L")
+    except (Image.DecompressionBombError, ValueError, SyntaxError, EOFError) as e:
         raise OSError(str(e)) from None
-    sheet = Image.new("L", (grey.width + 2 * MARGIN, grey.height + 2 * MARGIN), 255)
-    sheet.paste(grey, (MARGIN, MARGIN))
-    scale = min(1, WIDTH / sheet.width, (AREA / (sheet.width * sheet.height)) ** 0.5)
-    if scale < 1:
-        sheet = sheet.resize((max(1, int(sheet.width * scale)), max(1, int(sheet.height * scale))), Image.LANCZOS)
+
+
+def _png(grey: Image.Image, width: int = WIDTH, larger: bool = False) -> bytes:
+    page = Image.new("L", (grey.width + 2 * MARGIN, grey.height + 2 * MARGIN), 255)
+    page.paste(grey, (MARGIN, MARGIN))
+    scale = min(width / page.width, (width * 2000 / (page.width * page.height)) ** 0.5)
+    if scale < 1 or larger:
+        page = page.resize((max(1, int(page.width * scale)), max(1, int(page.height * scale))), Image.LANCZOS)
     out = BytesIO()
-    sheet.save(out, "PNG")
+    page.save(out, "PNG")
     return out.getvalue()
+
+
+def prepare(path: Path) -> bytes:
+    """The picture as Mateen's model gets it and as the page shows it: upright, grey, small, and without where it was taken."""
+    return _png(_open(path))
 
 
 def clean(text: str) -> str:
@@ -78,16 +103,21 @@ def _tokens(text: str, signs: bool) -> tuple[list[re.Match], list[str]]:
     return found, [_plain(t[0]) for t in found]
 
 
-def compare(main: str, other: str, signs: bool = False) -> Pieces:
-    """main cut into pieces, with the words the other reading does not confirm. signs: commas and brackets count too."""
-    found, mine = _tokens(main, signs)
-    _, theirs = _tokens(other, signs)
+def _differ(mine: list[str], theirs: list[str]) -> set[int]:
+    """The places in mine that theirs does not confirm."""
     doubt = set()
     for kind, a, b, _, _ in SequenceMatcher(None, mine, theirs, False).get_opcodes():
-        if kind == "insert" and mine:  # something here that main does not have
+        if kind == "insert" and mine:  # something here that mine does not have
             doubt.add(min(a, len(mine) - 1))
         elif kind != "equal":
             doubt.update(range(a, b))
+    return doubt
+
+
+def compare(main: str, *others: str, signs: bool = False) -> Pieces:
+    """main cut into pieces, with the words that some other reading does not confirm. signs: commas and brackets count too."""
+    found, mine = _tokens(main, signs)
+    doubt = set().union(*(_differ(mine, _tokens(other, signs)[1]) for other in others))
     pieces: Pieces = []
     at = 0
     for n in sorted(doubt):
@@ -101,25 +131,54 @@ def compare(main: str, other: str, signs: bool = False) -> Pieces:
     return pieces
 
 
+def vote(readings: list[str]) -> str:
+    """The first reading, with a word changed where more than half of all the readings agree on another, or on none."""
+    found, mine = _tokens(readings[0], False)
+    said: list[list[tuple[str, str]]] = [[(word, token[0])] for word, token in zip(mine, found, strict=True)]
+    for other in readings[1:]:
+        tokens, theirs = _tokens(other, False)
+        for kind, a, b, c, d in SequenceMatcher(None, mine, theirs, False).get_opcodes():
+            for n in range(a, b):
+                if kind == "delete":
+                    said[n].append(("", ""))
+                elif b - a == d - c:  # word for word
+                    said[n].append((theirs[c + n - a], tokens[c + n - a][0]))
+    text, at = "", 0
+    for token, words in zip(found, said, strict=True):
+        text += readings[0][at : token.start()]
+        count = [sum(word == w for w, _ in words) for word, _ in words]
+        best = max(range(len(words)), key=count.__getitem__)
+        text += words[best][1] if 2 * count[best] > len(readings) else token[0]
+        at = token.end()
+    return text + readings[0][at:]
+
+
 def _arabic(text: str) -> bool:
     return len(re.findall(r"[\u0621-\u064a]", text)) >= max(1, len(re.findall(r"[a-zA-Z]", text)))
 
 
-def join(mateen: Reading, nuqta: Reading) -> tuple[str, Pieces]:
-    """Which reader leads, and its text. Nothing: there is no writing on the page."""
-    said = {"mateen": (clean(mateen[0]), mateen[1]), "nuqta": (clean(nuqta[0]), nuqta[1])}
-    found = [name for name, (text, _) in said.items() if re.search(r"\w", text)]
-    if not found:
-        return "", []
-    arabic = _arabic(" ".join(text for text, _ in said.values()))
-    order = ("nuqta", "mateen") if arabic else ("mateen", "nuqta")
-    whole = [name for name in order if name in found and said[name][1]]
-    if not whole:
-        raise TooLong
-    lead, other = whole[0], next(name for name in order if name != whole[0])
+def join(mateen: Reading, *nuqta: Reading) -> tuple[str, Pieces]:
+    """Which reader leads, and its text. Nothing: there is no writing on the page. nuqta: its readings, the best first."""
     # A reading that was cut confirms nothing: it often repeats one line without end.
-    against = said[other][0] if said[other][1] else ""
-    return lead, compare(said[lead][0], against, signs=not arabic)
+    whole = [clean(text) for text, ended in nuqta if ended]
+    seen = [text for text in whole if re.search(r"\w", text)]
+    ours = clean(mateen[0])
+    if not re.search(r"\w", ours + "".join(text for text, _ in nuqta)):
+        return "", []
+    arabic = _arabic(" ".join([ours, *(text for text, _ in nuqta[:1])]))
+    said = {"mateen": ours if mateen[1] and re.search(r"\w", ours) else "", "nuqta": vote(seen) if seen else ""}
+    order = ("nuqta", "mateen") if arabic else ("mateen", "nuqta")
+    lead = next((name for name in order if said[name]), None)
+    if lead is None:
+        raise TooLong
+    against = [said["mateen"], *whole] if lead == "nuqta" else [said["nuqta"]]
+    return lead, compare(said[lead], *against, signs=not arabic)
+
+
+def weak(pieces: Pieces) -> bool:
+    """So much is in doubt that a better photo may help more than correcting."""
+    words = [doubt for text, doubt in pieces for _ in re.findall(_WORD, text)]
+    return len(words) >= 8 and sum(words) > WEAK * len(words)
 
 
 @dataclass
@@ -151,7 +210,7 @@ class Desk:
 
     def status(self) -> dict:
         return {
-            "papers": [{"id": p.id, "name": p.path.name, "state": p.state} for p in self.papers],
+            "papers": [{"id": p.id, "name": p.path.name, "state": p.state, "weak": weak(p.pieces or [])} for p in self.papers],
             "reading": self.progress,
             "ready": self.fetch.ready(),
             "trouble": self.trouble,
@@ -244,13 +303,29 @@ class Desk:
 
     def _second(self, local: LocalModel, paper: Paper) -> None:
         try:
-            nuqta = local.read(prepare(paper.path), NUQTA)
-            lead, paper.pieces = join(paper.mateen, nuqta)
+            photo = _open(paper.path)
+            alone = sheet(photo)
+            nuqta = self._nuqta(local, alone or photo, paper.mateen)
+            # A shadow can look like the edge of the sheet. Then part of the writing is gone: read the whole photo.
+            if alone and paper.mateen[1] and len(nuqta[0][0].split()) < 0.8 * len(paper.mateen[0].split()):
+                nuqta = self._nuqta(local, photo, paper.mateen)
+            lead, paper.pieces = join(paper.mateen, *nuqta)
             paper.state = "read" if lead else "blank"
         except TooLong:
             paper.state = "long"
         except OSError:
             paper.state = "broken"
+
+    def _nuqta(self, local: LocalModel, page: Image.Image, mateen: Reading) -> list[Reading]:
+        """Arabic is read three times: the readings correct one another, and what they differ on is marked."""
+        first = local.read(_png(page), NUQTA)
+        if not _arabic(f"{mateen[0]} {first[0]}"):
+            return [first]
+        found = [local.read(_png(page, WIDE, larger=True), NUQTA), first]
+        if 0 < len(parts := rows(page)) <= MOST_ROWS:
+            each = [local.read(_png(part), NUQTA) for part in parts]
+            found.append(("\n".join(text for text, _ in each), all(ended for _, ended in each)))
+        return found
 
     def stop(self) -> None:
         self._stopped = True

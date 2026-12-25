@@ -23,6 +23,7 @@ from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, wr
 from .engine import EngineError, LocalModel
 from .fetch import Fetch, FetchError
 from .files import new_file, sheet_names, stamp
+from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
 from .intake import read_specification
@@ -44,7 +45,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "grades": ("Excel (*.xlsx)",),
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
-    "pictures": ("Pictures (*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp)",),  # of handwritten answers, one or more
+    "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
 }
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")

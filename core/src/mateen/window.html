@@ -40,7 +40,7 @@ ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-si
 progress{width:100%;accent-color:var(--teal)}
 @media(max-width:1000px){body{grid-template-columns:140px 270px minmax(0,1fr)}.f{grid-template-columns:1fr}.f small{grid-column:1}main{padding:16px}#tabs{margin-top:-16px;padding-top:16px;top:-16px}}
 @media(max-width:700px){html,body{height:auto}body{display:block}nav{flex-direction:row;align-items:center;padding:6px 8px;border:0;border-bottom:1px solid var(--line)}nav img{height:26px;margin:4px 6px}nav button{padding:6px 8px;white-space:nowrap}aside{border:0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;max-height:50vh}#log{padding:12px 16px 4px}#acts{padding:10px 16px}main{overflow:visible}#tabs{position:static;margin-top:0;padding-top:0}}
-#h-paper img{display:block;max-width:100%;max-height:60vh;margin:0 auto;background:#fff}#h-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);line-height:2}mark{background:var(--warnbg);color:var(--warn);border-bottom:2px solid var(--warn);border-radius:3px;cursor:pointer}mark:focus-visible{outline:2px solid var(--teal)}#h-text{line-height:1.8}
+#h-paper .photo{overflow:auto;max-height:60vh;background:#fff;border:0;padding:0;border-radius:0;display:block;width:100%;cursor:zoom-in}#h-paper img{display:block;max-width:100%;max-height:60vh;margin:0 auto}#h-paper .photo.near{cursor:zoom-out}#h-paper .near img{max-width:none;max-height:none;width:250%}#h-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);line-height:2}mark{background:var(--warnbg);color:var(--warn);border-bottom:2px solid var(--warn);border-radius:3px;cursor:pointer}mark.now{outline:2px solid var(--warn)}mark:focus-visible{outline:2px solid var(--teal)}#h-text{line-height:1.8}
 .paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
 @media(max-width:700px){nav .apart{margin:0;border:0;padding-top:6px}}
 </style></head><body>
@@ -82,7 +82,7 @@ progress{width:100%;accent-color:var(--teal)}
 <section id="s-hand" hidden>
 <h2>قراءة الإجابات المكتوبة بخط اليد</h2>
 <div class="card" id="h-need" hidden><div class="row"><div><b id="h-needsaid"></b><span class="mute" id="h-needwhy"></span><progress id="h-needbar" hidden></progress></div><button id="h-needstop" hidden>إيقاف التنزيل</button><button id="h-needgo" class="act"></button></div></div>
-<div class="all"><p><b>عطني صور الإجابات</b><br><span class="mute">صورة لكل إجابة، بدون اسم الطالب ورقمه. عربي أو إنجليزي أو كود، بصيغة JPG أو PNG</span></p><button class="go" id="h-pick">اختر الصور</button></div>
+<div class="all"><p><b>عطني صور الإجابات</b><br><span class="mute">صورة لكل إجابة، بدون اسم الطالب ورقمه. عربي أو إنجليزي أو كود، بصيغة JPG أو PNG. صوّر الورقة كاملة من فوق، بدون ظل عليها</span></p><button class="go" id="h-pick">اختر الصور</button></div>
 <div class="card" id="h-list" hidden></div>
 <div class="end" style="margin:0 0 18px"><button class="go" id="h-read">اقرأ الصور</button><button id="h-stop" hidden>إيقاف</button><button id="h-open" hidden>افتح ملف الإجابات</button><button id="h-clear" hidden>ابدأ صور جديدة</button><span class="mute" id="h-said" role="status"></span></div><progress id="h-bar" hidden></progress>
 <div id="h-paper"></div>
@@ -369,7 +369,7 @@ function hand(){
   if(on){$('h-needbar').max=g.all;$('h-needbar').value=g.done}
   $('h-pick').disabled=!!h.reading;$('h-pick').textContent=h.papers.length?'أضف صور':'اختر الصور';$('h-pick').className=h.papers.length?'':'go';
   $('h-list').hidden=!h.papers.length;
-  $('h-list').replaceChildren(...h.papers.map(p=>el('button',{className:'paper','aria-pressed':String(p.id===open_paper),'data-key':'h'+p.id,onclick:()=>{open_paper=p.id;handpaper(true)}},el('bdi',{textContent:p.name}),el('span',{className:p.state==='approved'?'met':p.state==='read'||p.state==='new'?'mute':'miss',textContent:HSTATE[p.state]}))));
+  $('h-list').replaceChildren(...h.papers.map(p=>el('button',{className:'paper','aria-pressed':String(p.id===open_paper),'data-key':'h'+p.id,onclick:()=>{open_paper=p.id;handpaper(true)}},el('bdi',{textContent:p.name}),el('span',{className:p.state==='approved'?'met':p.state==='read'&&!p.weak||p.state==='new'?'mute':'miss',textContent:p.state==='read'&&p.weak?'قراءة ضعيفة':HSTATE[p.state]}))));
   $('h-read').hidden=!!h.reading||!wait;$('h-read').disabled=!able||!!S.linking;$('h-read').textContent=`اقرأ الصور (${wait})`;$('h-stop').hidden=!h.reading;
   $('h-open').hidden=!h.saved;$('h-clear').hidden=!!h.reading||!h.papers.length;$('h-bar').hidden=!h.reading;
   if(h.reading){$('h-bar').max=h.reading[1];$('h-bar').value=h.reading[0]}
@@ -383,13 +383,21 @@ async function handpaper(move){
   const x=await api().hand_paper(p.id);if(key!==paper_key||!x)return;
   const whole=x.pieces.map(([t])=>t).join(''),marked=x.pieces.filter(([,d])=>d).length,can=['read','approved','blank','long'].includes(x.state);
   const text=el('textarea',{id:'h-text',dir:'auto',rows:Math.min(16,Math.max(4,whole.split('\n').reduce((n,l)=>n+1+Math.floor(l.length/60),1))),value:typedText[p.id]??x.text??whole,oninput:()=>{typedText[p.id]=text.value}});
-  let at=0;const read=el('div',{className:'read',dir:'auto'},...x.pieces.map(([t,d])=>{const from=at;at+=t.length;if(!d)return t;
-    const find=()=>{let best=-1;for(let i=text.value.indexOf(t);i>=0;i=text.value.indexOf(t,i+1))if(best<0||Math.abs(i-from)<Math.abs(best-from))best=i;text.focus();if(best>=0)text.setSelectionRange(best,best+t.length)};
-    return el('mark',{textContent:t,tabIndex:0,role:'button',title:'النموذجين اختلفوا هنا',onclick:find,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();find()}}})}));
+  let at=0,turn=-1;const jump=[];const read=el('div',{className:'read',dir:'auto'},...x.pieces.map(([t,d])=>{const from=at;at+=t.length;if(!d)return t;
+    const find=()=>{let best=-1;for(let i=text.value.indexOf(t);i>=0;i=text.value.indexOf(t,i+1))if(best<0||Math.abs(i-from)<Math.abs(best-from))best=i;text.focus();if(best>=0)text.setSelectionRange(best,best+t.length);return best>=0};
+    jump.push(find);const n=jump.length-1;
+    return el('mark',{textContent:t,tabIndex:0,role:'button',title:'القراءات اختلفت هنا',onclick:()=>{turn=n;show()},onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();turn=n;show()}}})}));
+  const next=el('button',{id:'h-next',type:'button',hidden:!marked,textContent:`الموضع المشكوك فيه التالي (${marked})`,onclick:()=>{ // a word already corrected is passed over
+    for(let k=0;k<jump.length;k++){turn=(turn+1)%jump.length;if(show())return}}});
+  const show=()=>{const found=jump[turn]();read.querySelectorAll('mark').forEach((m,k)=>m.classList.toggle('now',k===turn));if(found)next.textContent=`الموضع المشكوك فيه التالي (${turn+1} من ${jump.length})`;return found};
+  const photo=x.picture&&el('div',{className:'photo',tabIndex:0,role:'button',title:'اضغط لتكبير الصورة','aria-pressed':'false',onclick:e=>{
+    const b=photo.getBoundingClientRect(),i=photo.firstChild.getBoundingClientRect(),fx=e.clientX?(e.clientX-i.left)/i.width:.5,fy=e.clientY?(e.clientY-i.top)/i.height:.5,on=photo.classList.toggle('near');photo.setAttribute('aria-pressed',String(on));
+    if(on){const j=photo.firstChild.getBoundingClientRect(),c=photo.getBoundingClientRect();photo.scrollBy(j.left+fx*j.width-c.left-c.width/2,j.top+fy*j.height-c.top-c.height/2)}},
+    onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();photo.click()}}},el('img',{src:x.picture,alt:`صورة الإجابة ${x.name}`}));
   $('h-paper').replaceChildren(el('div',{className:'card'},el('div',{className:'head'},el('span',{},el('bdi',{textContent:x.name}))),
-    ...(x.picture?[el('img',{src:x.picture,alt:`صورة الإجابة ${x.name}`})]:[]),...(whole?[read]:[]),
-    ...(can?[el('div',{className:'edit'},el('span',{className:'mute big',textContent:!whole?'اكتب الإجابة بنفسك إذا فيها كتابة.':marked?`علّمت المواضع اللي يختلف فيها النموذجين (${marked}). اضغط الموضع ويتحدد لك في النص تحت.`:'النموذجين اتفقوا على النص كله. قارنه بالصورة برضه.'}),
-      el('label',{className:'big'},'النص بعد تصحيحك',text),el('button',{className:'go',id:'h-yes',textContent:x.state==='approved'?'احفظ التعديل':'اعتمد النص',onclick:()=>call(async()=>{
+    ...(photo?[photo]:[]),...(whole?[read]:[]),
+    ...(can?[el('div',{className:'edit'},...(p.weak&&x.state==='read'?[el('span',{className:'miss big',textContent:'أكثر الكلام مشكوك فيه. إذا الصورة مايلة أو مظللة صوّرها مرة ثانية من قرب، أو اكتب الإجابة بنفسك.'})]:[]),el('span',{className:'mute big',textContent:!whole?'اكتب الإجابة بنفسك إذا فيها كتابة.':marked?`علّمت المواضع اللي اختلفت فيها القراءات (${marked}). اضغط الموضع ويتحدد لك في النص تحت.`:'النموذجين اتفقوا على النص كله. قارنه بالصورة برضه.'}),
+      next,el('label',{className:'big'},'النص بعد تصحيحك',text),el('button',{className:'go',id:'h-yes',textContent:x.state==='approved'?'احفظ التعديل':'اعتمد النص',onclick:()=>call(async()=>{
         const why=await api().hand_approve(p.id,text.value);if(why){say(why==='locked'?'ما حفظت النص. إذا ملف الإجابات مفتوح في Excel سكّره وحاول مرة ثانية.':'ما أقدر أعتمد نص فاضي أو طويل جدًا.');return}
         delete typedText[p.id];S=await api().status();if(!S.hand.reading){const next=S.hand.papers.find(q=>q.state==='read');if(next)open_paper=next.id;else say('اعتمدت كل الإجابات المقروءة.')}draw();if(open_paper!==p.id)$('h-paper').scrollIntoView({block:'start'})})}))]:[])));
   if(move)$('h-paper').scrollIntoView({block:'start'})}
