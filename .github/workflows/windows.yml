@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.ref }}-${{ inputs.real_model }}  # the two trials run side by side
   cancel-in-progress: true
 env:
   LLAMA: b13689
