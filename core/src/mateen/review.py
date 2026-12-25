@@ -6,16 +6,14 @@ and texts; everything is checked here. A change to what was confirmed takes the 
 
 import datetime
 import math
-import os
 import re
-import shutil
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
 from openpyxl.styles import Alignment
 
 from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, formulas, open_check
+from .files import save_over
 from .intake import LATIN
 from .matrix import put
 from .model import DOMAINS
@@ -32,7 +30,7 @@ FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
 SETTLED = {  # what a choice answers, so its note can go
     "outcome": r"Mateen's tries gave different outcomes: [\d., ]+\.|The model gave no answer\.|Choose the outcome\."
-    r"|This may not be a question of this course\.|This paper may not belong to this course\. The closest outcome is [\d.]+\.",
+    r"|This may not be a question of this course\.|The model stopped before this question\.|This paper may not belong to this course\. The closest outcome is [\d.]+\.",
     "marks": r"No marks found\.|Several marks found: [\d., ]+\.",
 }
 
@@ -109,20 +107,7 @@ def _edit(path: Path, work: Callable) -> None:
     path = Path(path)
     wb = open_check(path)
     work(wb)
-    save_over(path, wb)
-
-
-def save_over(path: Path, wb) -> None:
-    """Put the whole new file in place, or leave the old one."""
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".mateen-", suffix=".xlsx")
-    os.close(handle)
-    try:
-        wb.save(name)
-        shutil.copymode(path, name)  # mkstemp makes a file that only its owner can read
-        os.replace(name, path)
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
+    save_over(path, wb.save)
 
 
 def _row(wb, part, row) -> dict:

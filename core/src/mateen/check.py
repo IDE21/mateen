@@ -5,11 +5,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from .files import TooLarge, open_book, save_new
 from .intake import LATIN, Question, Specification, key_words, measured_by
 from .matrix import fit_page, put
 from .model import DOMAINS, InputError
@@ -181,16 +182,16 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
         put(guide, n, 1, note).alignment = Alignment(wrap_text=True)
     guide.column_dimensions["A"].width = 120
     fit_page(guide)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "xb") as f:  # "x" refuses an existing file: it may hold the instructor's corrections
-        wb.save(f)
+    save_new(path, wb.save)  # refuses an existing file: it may hold the instructor's corrections
     return items
 
 
 def open_check(path: Path) -> Workbook:
     path = Path(path)
     try:
-        wb = load_workbook(path)
+        wb = open_book(path)
+    except TooLarge:
+        raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     for name, columns in COLUMNS.items():

@@ -8,16 +8,17 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .assessment import Results
+from .files import open_book, save_new, save_over
 from .matrix import fit_page, put
 from .model import Course, InputError, Row
-from .propose import TRIES
+from .propose import SLOTS
 from .report import GRADES, PLAN, RECOMMENDATIONS, percent
-from .review import CONTROL, Refused, save_over
+from .review import CONTROL, Refused
 
 SHEET = "Drafts"
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
@@ -201,7 +202,7 @@ def suggest(
         text = f"{place.lead} {a.get('next_step') or a.get('recommendation', '')}".strip()
         return Row(place.name, text, a.get("actions", ""), a.get("support", ""), a.get("question", ""), place.lead)
 
-    with ThreadPoolExecutor(TRIES) as pool:  # as many as the engine answers at once
+    with ThreadPoolExecutor(SLOTS) as pool:  # as many as the engine answers at once
         rows = list(pool.map(one, found))
     dropped = [
         f"{PLAN} for {p.lead.rstrip(':')}" if p.name == PLAN else p.name for p, r in zip(found, rows, strict=True) if r is None
@@ -236,15 +237,13 @@ def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
     guide.column_dimensions["B"].width = 70
     fit_page(ws)
     fit_page(guide)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "xb") as f:  # "x" refuses an existing file: it may hold the instructor's edits
-        wb.save(f)
+    save_new(path, wb.save)  # refuses an existing file: it may hold the instructor's edits
 
 
 def view_drafts(path: Path) -> list[dict]:
     """The suggestions for the page. All values are texts."""
     names = ("place", "results", "text", "actions", "support", "question", "decision")
-    ws = load_workbook(path)[SHEET]
+    ws = open_book(path)[SHEET]
     return [
         {"row": r[0].row, **{n: str(c.value or "") for n, c in zip(names, r, strict=True)}}
         for r in ws.iter_rows(min_row=2, max_col=len(names)) if r[0].value
@@ -253,7 +252,7 @@ def view_drafts(path: Path) -> list[dict]:
 
 def decide(path: Path, row: int, decision: str, text: str, actions: str, support: str) -> None:
     """Write the instructor's wording and decision for one suggestion."""
-    wb = load_workbook(path)
+    wb = open_book(path)
     ws = wb[SHEET]
     if type(row) is not int or not 2 <= row <= ws.max_row or decision not in ("", "accept", "reject"):
         raise Refused
@@ -264,14 +263,14 @@ def decide(path: Path, row: int, decision: str, text: str, actions: str, support
     for col, value in zip((3, 4, 5, 7), (*words, decision), strict=True):
         put(ws, row, col, None)  # put leaves an empty value alone
         put(ws, row, col, value or None)
-    save_over(path, wb)
+    save_over(path, wb.save)
 
 
 def read_drafts(path: Path, course: Course, results: Results) -> Drafts:
     """The accepted rows, checked against the current results."""
     path = Path(path)
     try:
-        wb = load_workbook(path)
+        wb = open_book(path)
         ws, guide = wb[SHEET], wb["Guide"]
         about = {r[0].value: r[1].value for r in guide.iter_rows(min_col=1, max_col=2)}
         heads = {c.value: c.column - 1 for c in ws[1]}

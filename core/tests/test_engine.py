@@ -1,5 +1,7 @@
 """The engine is tested against a stand-in llama-server, so no model file is needed."""
 
+import json
+import math
 import socket
 
 import pytest
@@ -7,7 +9,7 @@ import pytest
 from conftest import gone
 from mateen.drafts import Place
 from mateen.engine import IDENTITY, LINKING, SYSTEM, EngineError, LocalModel
-from mateen.propose import TRIES
+from mateen.propose import SLOTS
 
 PLACE = Place("CLO 1.1", "", "prompt", {"type": "object", "properties": {"next_step": {"type": "string"}}})
 
@@ -98,11 +100,35 @@ def test_a_question_is_asked_with_the_outcomes_before_it(monkeypatch):
     assert sent[0]["id_slot"] == 2  # each try keeps its own place, where its outcomes are already read
 
 
+def reply(content, *tokens):
+    return json.dumps({"choices": [{"message": {"content": content}, "logprobs": {
+        "content": [{"token": t, "logprob": math.log(p)} for t, p in tokens]}}]}).encode()  # fmt: skip
+
+
+def test_an_outcome_comes_with_how_likely_it_was(monkeypatch):
+    """The model writes the code only, so a question costs four words and not thirteen."""
+    sent = []
+    answer = reply('2.1"', ("2", 0.8), (".", 1.0), ("1", 0.5), ('"', 0.9))
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or answer)
+    schema = {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}
+    found = LocalModel("m.gguf").link("Outcomes: X", "Question: Y", schema, 2)
+    assert found["outcome"] == "2.1" and round(found["sure"], 3) == 0.4
+    assert sent[0]["messages"][-1]["role"] == "assistant" and "1.1" in sent[0]["grammar"] and sent[0]["temperature"] == 0
+    longer = {"properties": {"outcome": {"enum": ["2.1", "2.10"]}}}  # here the end of the code is part of the choice
+    assert round(LocalModel("m.gguf").link("X", "Y", longer, 2)["sure"], 3) == 0.36
+
+
+@pytest.mark.parametrize("answer", [b"{}", b"no", reply("2.1"), reply('9.9"', ("9.9", 1.0), ('"', 1.0))])
+def test_an_outcome_that_cannot_be_read_is_none(monkeypatch, answer):
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: answer)
+    assert LocalModel("m.gguf").link("X", "Y", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, 1) is None
+
+
 def test_the_engine_has_room_for_every_try(fake):
     exe, model, log = fake()
     with LocalModel(model, str(exe)):
         pass
     args = log()[1]
-    assert args[args.index("--parallel") + 1] == str(TRIES)
-    assert args[args.index("--ctx-size") + 1] == str(4096 * TRIES)  # shared between them
+    assert args[args.index("--parallel") + 1] == str(SLOTS)
+    assert args[args.index("--ctx-size") + 1] == str(4096 * SLOTS)  # shared between them
     assert args[args.index("--cache-ram") + 1] == "0"  # else it keeps up to 8 GB of old requests

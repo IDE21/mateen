@@ -19,7 +19,7 @@ from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, wr
 from .engine import EngineError, LocalModel
 from .inputs import load_course
 from .model import InputError
-from .propose import propose
+from .propose import Interrupted, propose
 from .report import percent
 from .roster import load_roster
 from .template import write_template
@@ -92,6 +92,7 @@ class App:
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
         self._approved = False
+        self._kept: list[str] = []  # about the linking: an edit does not clear them
         self._reset("files")
 
     def _reset(self, phase: str) -> None:
@@ -113,7 +114,7 @@ class App:
             "files": {k: p.name for k, p in self._files.items()}
             | ({"papers": "، ".join(p.name for p in self._papers)} if self._papers else {}),
             "problems": self._problems,
-            "notes": self._notes,
+            "notes": [*self._kept, *self._notes],
             "outputs": self._outputs,
             "results": self._results,
             "folder": self._out.name if self._out else "",
@@ -153,6 +154,7 @@ class App:
         for kind in ("grades", "drafts", "students"):
             self._files.pop(kind, None)
         self._files["course"], self._seen, self._approved = path, None, False
+        self._kept = []
 
     # --- Reading the instructor's files, then checking what was read
 
@@ -186,15 +188,31 @@ class App:
             self._phase = phase
 
     def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
+        linked, left, trouble = list(questions), list(range(len(questions))), ""
+
         def done(n: int) -> None:
-            run["progress"] = [n, len(questions)]
+            run["progress"] = [len(questions) - len(left) + n, len(questions)]
 
         try:
-            run["local"] = LocalModel(model, self._engine)
-            if run["stopped"]:
-                return
-            with run["local"] as local:
-                linked = propose(questions, spec.clos, local.link, done)
+            for _ in range(2):  # an engine that dies is started once more, for the questions that remain
+                run["local"] = LocalModel(model, self._engine)
+                if run["stopped"]:
+                    return
+                asked = [questions[n] for n in left]
+                try:
+                    with run["local"] as local:
+                        answers, rest, trouble = propose(asked, spec.clos, local.link, done), [], ""
+                except Interrupted as e:
+                    answers, rest, trouble = e.questions, e.left, str(e)
+                if run["stopped"]:
+                    return
+                for n, answer in zip(left, answers, strict=True):
+                    linked[n] = answer
+                left = [left[n] for n in rest]
+                if not left:
+                    break
+            if trouble:
+                self._kept.append(trouble)
             found = [
                 (q.source, q.text, new.outcome, new.note.removesuffix(q.note).strip())
                 for q, new in zip(questions, linked, strict=True) if not q.outcome
@@ -203,9 +221,9 @@ class App:
                 time.sleep(EXCEL_WAIT)
         except EngineError as e:  # what was read is still useful
             if not run["stopped"]:
-                self._notes.append(str(e))
+                self._kept.append(str(e))
         except Exception as e:
-            self._notes.append(f"{type(e).__name__}: {e}")
+            self._kept.append(f"{type(e).__name__}: {e}")
         finally:
             if self._linking is run:
                 self._linking = None

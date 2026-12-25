@@ -4,15 +4,14 @@ Nothing is guessed: what is not found, or is found twice, stays empty for the in
 """
 
 import re
-import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 from docx import Document
 
+from .files import TooLarge, check_size
 from .model import InputError
 
-MOST_BYTES = 200_000_000  # unpacked: a real course file is far smaller
 LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٪", "01234567890123456789.%")
 DIGITS = {**LATIN, **str.maketrans("أإآ", "ااا")}  # for comparing only: "السؤال الاول" is found too
 LABELS = {
@@ -191,12 +190,10 @@ def _open(path: Path):
     if path.suffix.lower() != ".docx":
         raise InputError([f"{path.name}: open the file in Word and save it as .docx."])
     try:
-        with zipfile.ZipFile(path) as z:
-            if sum(i.file_size for i in z.infolist()) > MOST_BYTES:
-                raise InputError([f"{path.name}: the file is too large."])
+        check_size(path)
         return Document(str(path))
-    except InputError:
-        raise
+    except TooLarge:
+        raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # python-docx and lxml raise many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as a Word file."]) from None
 

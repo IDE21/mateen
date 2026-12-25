@@ -148,7 +148,7 @@ def test_only_complete_questions_are_confirmed(book):
     assert [q["checked"] for q in view(book)["questions"][:2]] == [False, True]
 
 
-@pytest.mark.parametrize("note", ["This may not be a question of this course.",
+@pytest.mark.parametrize("note", ["This may not be a question of this course.", "The model stopped before this question.",
                                   "This paper may not belong to this course. The closest outcome is 1.1."])  # fmt: skip
 def test_choosing_settles_a_doubt_about_the_course(book, note):
     wb = load_workbook(book)
@@ -177,7 +177,7 @@ def test_a_failed_save_leaves_the_file(book, monkeypatch):
     def locked(*a):
         raise PermissionError("open in Excel")
 
-    monkeypatch.setattr("mateen.review.os.replace", locked)
+    monkeypatch.setattr("mateen.files.os.replace", locked)
     with pytest.raises(OSError):
         change(book, "questions", 2, "marks", "4")
     assert book.read_bytes() == before and [p.name for p in book.parent.iterdir()] == [book.name]

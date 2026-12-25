@@ -14,7 +14,7 @@ from mateen.engine import EngineError
 from mateen.inputs import load_course
 from mateen.intake import read_questions, read_specification
 from mateen.model import InputError
-from mateen.propose import TRIES, propose
+from mateen.propose import AGAIN, TRIES, Interrupted, propose
 
 GOLDEN = Path(__file__).parents[2] / "examples" / "golden-course"
 ANSWERS = json.loads((GOLDEN / "answers.json").read_text(encoding="utf-8"))
@@ -153,7 +153,7 @@ def test_the_tries_run_side_by_side():
 
 
 def test_a_paper_from_another_course_is_left_empty():
-    """Five equal answers are not enough: the model sends some foreign questions to one outcome every time."""
+    """Equal answers are not enough: the model sends some foreign questions to one outcome every time."""
     spec = read_specification(GOLDEN / "specification.docx")
     ours = read_questions(GOLDEN / "questions.docx", [], [])[:3]
     other = [replace(q, text=f"Foreign {q.text}", source=f"other.docx, table {n}, row 2") for n, q in enumerate(ours)]
@@ -162,7 +162,7 @@ def test_a_paper_from_another_course_is_left_empty():
     doubt = ours[1].text  # one doubt in a paper of this course: more often the model's mistake than the paper's
 
     def ask(outcomes, question, schema, seed):
-        return {"outcome": "1.1", "answer": "no" if "Foreign" in question or doubt in question else "yes"}
+        return {"outcome": "1.1", "sure": 0.75, "answer": "no" if "Foreign" in question or doubt in question else "yes"}
 
     out = propose(ours + other, spec.clos, ask)
     assert [q.outcome for q in out] == ["1.1"] * 3 + [""] * 3
@@ -181,9 +181,67 @@ def test_an_error_in_one_try_ends_the_others():
             raise RuntimeError("stopped")
         time.sleep(0.01)
 
-    with pytest.raises(RuntimeError, match="stopped"):
+    with pytest.raises(Interrupted, match="stopped"):
         propose(found, spec.clos, ask)
     assert len(asked) < len(found)
+
+
+@pytest.mark.parametrize("again, outcome", [("1.1", "1.1"), ("2.2", "")])
+def test_an_unsure_answer_is_asked_for_in_other_words(again, outcome):
+    """It fills the outcome only if both tries say the same again."""
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+    out = propose(found, spec.clos, lambda o, q, s, seed: YES | {"outcome": again if AGAIN in q and seed == 2 else "1.1", "sure": 0.6})
+    assert out[0].outcome == outcome
+    assert out[0].note == ("" if outcome else "Mateen's tries gave different outcomes: 1.1, 2.2.")
+
+
+def test_only_an_unsure_question_costs_more_than_two_requests():
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:4]
+    asked = []
+
+    def ask(outcomes, question, schema, seed):
+        n = next(n for n, q in enumerate(found) if q.text in question)
+        asked.append((n, "belongs" if "answer" in schema["properties"] else "again" if AGAIN in question else "first"))
+        return YES | {"outcome": "2.2" if (n, seed) == (1, 1) else "1.1", "sure": 0.75 if n == 2 else 0.9}
+
+    counted = []
+    out = propose(found, spec.clos, ask, counted.append)
+    assert [q.outcome for q in out] == ["1.1", "", "1.1", "1.1"]
+    assert sorted(asked) == sorted([(n, "first") for n in range(4)] * 2 + [(2, "again")] * 2 + [(2, "belongs")])
+    assert counted == [1, 2, 3, 4]
+
+
+def test_the_second_try_reads_the_outcomes_from_the_end():
+    """The model leans to what it reads first or last; the two tries lean opposite ways."""
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:1]
+    orders = {}
+
+    def ask(outcomes, question, schema, seed):
+        orders[seed] = outcomes.splitlines()[1:]
+        return YES | {"outcome": "1.1"}
+
+    propose(found, spec.clos, ask)
+    assert orders[1] == orders[2][::-1]
+
+
+def test_an_error_keeps_the_questions_that_are_finished():
+    spec = read_specification(GOLDEN / "specification.docx")
+    found = read_questions(GOLDEN / "questions.docx", [], [])[:4]
+
+    def ask(outcomes, question, schema, seed):
+        time.sleep(0.05)  # the tries keep pace, as with a real engine
+        if found[2].text in question:
+            raise RuntimeError("the engine is gone")
+        return YES | {"outcome": "1.1"}
+
+    with pytest.raises(Interrupted, match="the engine is gone") as e:
+        propose(found, spec.clos, ask)
+    out = e.value.questions
+    assert [q.outcome for q in out] == ["1.1", "1.1", "", ""] and e.value.left == [2, 3]
+    assert out[2].note == "The model stopped before this question."
 
 
 def test_an_unreadable_answer_is_not_agreement():

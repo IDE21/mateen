@@ -16,7 +16,7 @@ from .inputs import load_course, load_grades
 from .intake import Question, Specification, read_questions, read_specification
 from .matrix import write_matrix
 from .model import Course, InputError, Student
-from .propose import propose
+from .propose import Interrupted, propose
 from .report import report_filename, write_report
 from .roster import load_roster
 from .template import write_template
@@ -120,9 +120,9 @@ def _read(args) -> None:
         with LocalModel(args.model, args.engine) as local:
             try:
                 questions = propose(questions, spec.clos, local.link)
-            except EngineError as e:  # what was read is still useful
-                model = None
-                print(f"note: {e} No outcome was proposed.", file=sys.stderr)
+            except Interrupted as e:  # what was finished is still useful
+                questions = e.questions
+                print(f"note: {e} No outcome was proposed for {len(e.left)} questions.", file=sys.stderr)
     items = write_check(args.out, spec, questions, model)
 
     def note(text: str) -> None:

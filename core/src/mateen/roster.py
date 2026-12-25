@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from openpyxl import load_workbook
-
+from .files import TooLarge, open_book
 from .inputs import blank, number, plain
 from .model import Course, InputError
 
@@ -70,7 +69,9 @@ def load_roster(path: Path, course: Course) -> tuple[list[Listed], list[str]]:
     """The students, each with a new random code, and notes for the instructor."""
     path = Path(path)
     try:
-        wb = load_workbook(path, data_only=True)  # totals are often formulas
+        wb = open_book(path, data_only=True)  # totals are often formulas
+    except TooLarge:
+        raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError(
             [f"{path.name}: the file cannot be opened. Save it in Excel as .xlsx and try again."]

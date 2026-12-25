@@ -283,7 +283,7 @@ def test_a_file_open_in_excel(reading, monkeypatch):
     def locked(*a):
         raise PermissionError
 
-    monkeypatch.setattr("mateen.review.os.replace", locked)
+    monkeypatch.setattr("mateen.files.os.replace", locked)
     assert app.change("questions", 2, "marks", "3")["notice"] == "locked"
 
 
@@ -525,3 +525,55 @@ def test_linking_ends_when_it_is_no_longer_wanted(linking, monkeypatch, how):
         assert app.status()["linking"] is None
     finish(app)
     assert (folder / "course.xlsx").read_bytes() == first  # nothing is filled in afterwards
+
+
+class Answers:
+    """A model that ends after a number of answers, as an engine that runs out of memory does."""
+
+    def __init__(self, *limits):
+        self.limits, self.made = list(limits), 0
+
+    def __call__(self, *a):
+        self.made, limit = self.made + 1, self.limits.pop(0)
+
+        class Local:
+            count = 0
+            stop = lambda self: None
+            __enter__ = lambda self: self
+            __exit__ = lambda self, *a: None
+
+            def link(self, outcomes, question, schema, seed):
+                time.sleep(0.01)  # the tries keep pace, as with a real engine
+                with app_lock:
+                    Local.count += 1
+                    if limit is not None and Local.count > limit:
+                        raise EngineError("The model stopped answering (test).")
+                return {"outcome": "1.1", "sure": 0.95}
+
+        return Local()
+
+
+app_lock = threading.Lock()
+
+
+def test_linking_goes_on_after_the_engine_dies(reading, monkeypatch):
+    app, folder = reading
+    monkeypatch.setattr("mateen.app.LocalModel", answers := Answers(9, None))
+    app._files["model"] = folder / "m.gguf"
+    app.read()
+    finish(app)
+    assert answers.made == 2 and all(q["outcome"] == "1.1" for q in app.review()["questions"])
+    assert app.status()["notes"] == []
+
+
+def test_what_was_linked_stays_when_the_engine_dies_twice(reading, monkeypatch):
+    app, folder = reading
+    monkeypatch.setattr("mateen.app.LocalModel", Answers(9, 5))
+    app._files["model"] = folder / "m.gguf"
+    app.read()
+    finish(app)
+    seen = app.review()["questions"]
+    done = sum(bool(q["outcome"]) for q in seen)
+    assert 4 <= done < 14 and sum("stopped before" in q["note"] for q in seen) == 14 - done
+    assert app.change("course", 0, "instructor", "Example")["notice"] == ""
+    assert "stopped answering" in app.status()["notes"][0]  # still there after an edit

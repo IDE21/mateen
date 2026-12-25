@@ -11,9 +11,8 @@ from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
-from openpyxl import load_workbook
-
 from .check import read_check
+from .files import TooLarge, open_book
 from .model import (
     ABSENT,
     DOMAINS,
@@ -297,7 +296,9 @@ def header(cells, course: Course, file: str) -> dict[str, int]:
 def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
     path = Path(path)
     try:
-        wb = load_workbook(path)  # formulas stay visible so they can be rejected
+        wb = open_book(path)  # formulas stay visible so they can be rejected
+    except TooLarge:
+        raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     if SHEET not in wb.sheetnames:
@@ -388,13 +389,13 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
 
 def item_columns(path: Path) -> dict[str, str]:
     """Column letter of each heading in a grade file that already loaded cleanly."""
-    ws = load_workbook(path)[SHEET]
+    ws = open_book(path)[SHEET]
     return {str(c.value).strip(): c.column_letter for c in ws[1] if not blank(c.value)}
 
 
 def photo_papers(path: Path) -> list[dict]:
     """Which assessments were read from photos, how many papers, and by which reader."""
-    wb = load_workbook(path)
+    wb = open_book(path)
     if PHOTOS not in wb.sheetnames:
         return []
     rows = wb[PHOTOS].iter_rows(min_row=2, max_col=7, values_only=True)
