@@ -13,6 +13,11 @@ function New-Case([string]$name) {
     Copy-Item $Model (Join-Path $folder "model.gguf")
     $folder
 }
+function Show-Times([string]$name, [DateTime]$began, $run, $result) {
+    $at = { param($t) [DateTimeOffset]::FromUnixTimeMilliseconds([long](1000 * $t)).UtcDateTime }
+    Write-Host ("time {0}: opened in {1:N1} s, worked {2:N1} s, closed in {3:N1} s" -f $name, ((& $at $result.ready_at) - $began).TotalSeconds,
+        $result.seconds, ($run.ExitTime.ToUniversalTime() - (& $at $result.closing_at)).TotalSeconds)
+}
 function Get-Engines { @(Get-Process llama-server -ErrorAction SilentlyContinue).Count }
 # Every connection seen while Mateen works, by program. Edge WebView2 draws the page: only the one that Mateen started counts.
 $seen = @{}
@@ -56,12 +61,14 @@ function Save-Screen([string]$to) {
 
 # 1. The whole job, then the window closes while the model is working again.
 $case = New-Case "whole"
+$began = [DateTime]::UtcNow
 $run = Start-Process $App -ArgumentList "--self-test", "`"$case`"" -PassThru
 try { Wait-Result $case } finally { Save-Screen "$Results\window.png" }
 if (-not $run.WaitForExit(60000)) { throw "Mateen did not close" }
 Copy-Item (Join-Path $case "result.json") "$Results\whole.json"
 Get-ChildItem $case -Directory | Copy-Item -Destination $Results -Recurse
 $whole = Get-Content "$Results\whole.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+Show-Times "whole, first opening" $began $run $whole
 if (-not $whole.ok) { throw "self-test failed: $($whole.error) $($whole.status.problems) $($whole.status.notes)" }
 if ($whole.status.outputs -notcontains "drafts.xlsx" -and -not $whole.status.notes) { throw "the model gave nothing and said nothing" }
 Start-Sleep 1
@@ -83,11 +90,13 @@ if (Get-Engines) { throw "the model outlived Mateen" }
 $case = New-Case "pdf"
 Remove-Item "$case\*.docx"
 Copy-Item "$Example\pdf\*.pdf" $case
+$began = [DateTime]::UtcNow
 $run = Start-Process $App -ArgumentList "--self-test", "`"$case`"" -PassThru
 Wait-Result $case
 if (-not $run.WaitForExit(60000)) { throw "Mateen did not close" }
 Copy-Item (Join-Path $case "result.json") "$Results\pdf.json"
 $pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+Show-Times "pdf, opened before" $began $run $pdf
 if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
 if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"

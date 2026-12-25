@@ -80,6 +80,7 @@ def run(app, window) -> None:
         sources = {**chosen, "grades": SOURCES["grades"]} if word else SOURCES
         app._ask = lambda kind: [str(folder / sources[kind])] if kind == "papers" else str(folder / sources[kind])
         _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
+        result["ready_at"] = time.time()  # whoever started Mateen knows when that was
         result["browser"] = page("navigator.userAgent")
         result["start_closed_at_first"] = page("document.getElementById('start').disabled")
 
@@ -156,5 +157,6 @@ def run(app, window) -> None:
         result["second_model_pid"] = _until(model_pid, "the model did not start again")
     except Exception:
         result["ok"], result["error"], result["getting"] = False, traceback.format_exc(), app.status()["getting"]
+    result["closing_at"] = time.time()
     save()
     window.destroy()
