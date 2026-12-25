@@ -155,3 +155,11 @@ So words that are added to a question can still move a doubtful answer, whether 
 and fixed: *Continue* that did nothing on the page of weights, the focus lost after each answer, and a question hidden behind the tabs. A screen reader has still not been tried.
 
 **The packed Windows program** reads the example course from Word and from PDF, writes the same four files, and leaves no engine behind when it is closed or ended by force. 157 MB.
+The two gaps that could be closed without a person: a file held open by another program is reported and left whole, and starting the engine alone takes 0.6 s on the Mac.
+
+*The network, from the packed program.* Mateen and the engine reached 127.0.0.1 only. Edge WebView2, the part of Windows that draws the page, **reached two addresses of Microsoft**
+by itself. It is now started without a way out, and the trial fails if anything that Mateen starts reaches another computer: none did. The connections were looked at several times
+a second while it worked, over TCP only, so a very short one could be missed. Microsoft does not promise to keep these arguments, so the trial has to stay.
+
+**The real model on Windows, four courses,** run twice with the same links: 44 of 53 right (38 before), **1 wrong** (0 before), 7 empty and 1 not asked. Figures 108 of 108.
+Linking took 238 to 634 s for a course and suggestions 152 to 240 s, on whatever computer GitHub gave; memory 5.8 GB at most. The last choice makes linking slower than the 213 to 545 s before.
