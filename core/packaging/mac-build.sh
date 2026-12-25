@@ -12,6 +12,8 @@ app=dist/Mateen.app
 # The engine goes in as it is, after PyInstaller, which would take its libraries apart.
 mkdir "$app/Contents/Frameworks/engine"
 cp -R engine/llama-server engine/*.dylib "$app/Contents/Frameworks/engine/"
+# python-docx finds its templates through "docx/parts/..", and a Mac wants that folder to be there.
+mkdir -p "$app/Contents/Frameworks/docx/parts" && touch "$app/Contents/Resources/docx/parts/.keep"
 cp ../LICENSE "$app/Contents/Resources/LICENSE.txt"
 cp engine/LICENSE* "$app/Contents/Resources/" 2>/dev/null || true
 plist="$app/Contents/Info.plist"
