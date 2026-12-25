@@ -47,6 +47,7 @@ progress{width:100%;accent-color:var(--teal)}
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
 <section id="working" aria-live="polite" hidden><div class="card row"><div><p id="step"></p><progress id="bar" hidden></progress></div><button id="cancel">إيقاف النموذج</button></div></section>
 <section id="s-files" hidden>
+<div class="card row" id="news" role="status" hidden><div><b id="newsaid"></b><span class="mute" id="newswhy" dir="auto"></span><progress id="newsbar" hidden></progress></div><button id="newsno">لا</button><button id="newsyes" class="act"></button></div>
 <h2>ملفات المقرر</h2>
 <div class="all"><p><b>عطني ملفات المقرر كلها مرة وحدة</b><br><span class="mute">التوصيف وأوراق الأسئلة، Word أو PDF. اسحبها هنا أو اخترها، وأنا أفرزها</span></p><button class="go" data-pick="files">اختر الملفات</button></div>
 <div class="card">
@@ -56,6 +57,7 @@ progress{width:100%;accent-color:var(--teal)}
 <div class="end"><button class="go" id="read" disabled>اقرأ الملفات</button><span class="mute" id="readwhy"></span></div>
 <h2 style="margin-top:32px">عندك ملف مقرر من قبل؟</h2><div class="card">
 <div class="row"><div><b>ملف المقرر</b><span class="mute">course.xlsx اللي راجعته قبل، أو course.toml</span><br><bdi dir="ltr" class="name" id="f-course"></bdi></div><button data-pick="course">اختيار</button></div></div>
+<p class="mute" id="about"></p>
 </section>
 <section id="s-check" hidden><div id="tabs" role="tablist"></div><div id="table"></div></section>
 <section id="s-work" hidden>
@@ -288,6 +290,20 @@ function watch(){ // the page is redrawn only at the end: a list that is open mu
     watching=false;if(!S.check||stage!=='check'||S.phase==='working'){draw();return}
     const r=await api().review();await held;if(r){D=r;const n=D.questions.filter(q=>!q.outcome).length;if(!sel)say(halted?`وقفت النموذج.${n?` باقي ${n} تختار مخرجها أنت.`:''}`:n?`خلصت ربط الأسئلة. باقي ${n} تختار مخرجها أنت.`:'خلصت ربط الأسئلة. راجعها وأكّدها.')}S=await api().status();draw()}),500);look()}
 const GB=n=>`\u2066${(n/1e9).toFixed(1)} GB\u2069`; // or the unit would come before the number
+let later=false; // the instructor put the update off, until Mateen is opened again
+function news(){ // may I look for updates; there is one; it is coming
+  const u=S.update||{},coming=!!u.state,offer=!!u.new&&!later;
+  $('news').hidden=!(u.ask||offer||coming);$('newsbar').hidden=!coming;$('newsyes').hidden=$('newsno').hidden=coming;
+  if(coming){$('newsaid').textContent=u.state==='ready'?'أسكّر الحين وأثبّت التحديث، وأفتح لك من جديد.':'أنزّل التحديث.';$('newswhy').textContent='';$('newsbar').max=u.all;$('newsbar').value=u.done}
+  else if(offer){$('newsaid').textContent=`فيه نسخة جديدة من متين: ${u.new}`;$('newswhy').textContent=u.trouble?told(u.trouble):u.notes||'';$('newsyes').textContent='حدّث';$('newsno').textContent='بعدين';$('newsyes').disabled=S.phase==='working'||!!S.linking||!!S.getting?.state}
+  else if(u.ask){$('newsaid').textContent='تبيني أشوف إذا فيه تحديث كل ما فتحتني؟';$('newswhy').textContent='أقرأ رقم آخر نسخة من الإنترنت، وما أرسل شي من ملفاتك. وما أثبّت شي إلا إذا وافقت.';$('newsyes').textContent='إيه';$('newsno').textContent='لا';$('newsyes').disabled=false}
+  $('about').replaceChildren(`متين ${u.version||''}`,...(u.able&&!u.ask?[u.on?'، أشوف التحديثات إذا فتحتني. ':'، ما أشوف التحديثات. ',el('button',{textContent:u.on?'وقّفها':'شغّلها',disabled:coming,onclick:()=>permit(!u.on)})]:[]))}
+const permit=on=>call(async()=>{later=false;S=await api().look_for_updates(on);draw();if(on)newswatch(20)});
+let newswatching=false;
+function newswatch(n){ // the answer of the site comes a little later, and the installer comes in pieces
+  if(newswatching)return;newswatching=true;
+  const look=()=>setTimeout(async()=>{let s;try{s=await api().status()}catch{newswatching=false;return}
+    S.update=s.update;news();if(s.update.state||s.update.on&&!s.update.new&&--n>0)look();else newswatching=false},700);look()}
 let rate=null,getwatch=false; // when this download began, to say how long is left
 function getting(){ // the row of the model: what the button does, and how far it is
   const g=S.getting||{},on=!!g.state,part=g.done>0&&g.done<g.all;if(!on)rate=null;
@@ -328,7 +344,7 @@ function paint(moved){
   const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0};
   document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
   for(const x of ['files','check','work','end'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
-  getting();getwatcher();
+  getting();getwatcher();news();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
@@ -369,9 +385,11 @@ document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>b.dataset.sta
 $('read').onclick=()=>call(async()=>{D=null;await show(await api().read())});
 $('start').onclick=()=>call(async()=>show(await api().start()));
 $('template').onclick=()=>call(async()=>{const old=S.files.grades;S=await api().template();if(S.files.grades!==old)say(`جهّزت ${S.files.grades} جنب ملف المقرر. افتحه وعبّ الدرجات واحفظه، ثم اضغط ابدأ.`);draw()});
+$('newsyes').onclick=()=>S.update.new?call(async()=>{S=await api().update();draw();newswatching=false;newswatch(20)}):permit(true);
+$('newsno').onclick=()=>{if(S.update.new){later=true;news()}else permit(false)};
 $('get').onclick=()=>call(async()=>{S=await api().get_model();draw()});
 $('getstop').onclick=()=>call(async()=>{S=await api().stop_getting();draw()});
 $('opengrades').onclick=()=>api().open_file('grades');
 $('cancel').onclick=()=>{halted=true;$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
-window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files')});
+window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files');if(S.update?.on)newswatch(20)});
 </script></body></html>

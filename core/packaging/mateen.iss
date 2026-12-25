@@ -57,10 +57,29 @@ Name: "{autodesktop}\{cm:Icon}"; Filename: "{app}\Mateen.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\Mateen.exe"; Description: "{cm:Open}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Mateen.exe"; Flags: nowait; Check: IsUpdate
 
 [Code]
 const
   WebView = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|no}') = 'yes';
+end;
+
+// Started by Mateen itself, which is still closing.
+function InitializeSetup: Boolean;
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  while IsUpdate and CheckForMutexes('MateenIsOpen') and (Tries < 300) do begin
+    Sleep(200);
+    Tries := Tries + 1;
+  end;
+  Result := True;
+end;
 
 function Found(Root: Integer; Key: String): Boolean;
 var
@@ -85,6 +104,7 @@ begin
      (SuppressibleMsgBox(CustomMessage('RemoveModel'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
   begin
     DelTree(Home + '\model', True, True, True);
+    DelTree(Home + '\update', True, True, True);
     DeleteFile(Home + '\settings.json');
     RemoveDir(Home);
   end;

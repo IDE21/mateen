@@ -1,5 +1,5 @@
 # Installs Mateen as an instructor would, brings the real model with the button, updates, and removes it. Uses the internet.
-param([string]$Setup, [string]$Results)
+param([string]$Setup, [string]$Next, [string]$Results)
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $Results | Out-Null
 $app = "$env:LOCALAPPDATA\Programs\Mateen"
@@ -61,7 +61,34 @@ if (Test-Path "$app\_internal\old.txt") { throw "a part of the earlier version s
 $again = Invoke-Get "after-update"
 if ($again.model_at_first -ne (Split-Path $model -Leaf)) { throw "the model was forgotten after the update" }
 
-# 5. Removed: the program goes, the 3 GB stay unless the instructor says otherwise.
+# 5. Mateen updates itself: it asks, tells, fetches, closes, and the installer opens the new one.
+$folder = Join-Path $env:RUNNER_TEMP "update"
+New-Item -ItemType Directory -Force $folder | Out-Null
+$site = Start-Process uv -ArgumentList "run", "--no-sync", "python", "packaging/update-test.py", $Next, "`"$folder`"" -PassThru -NoNewWindow
+$end = (Get-Date).AddSeconds(40)
+while (-not (Test-Path "$folder\update-test.json")) { if ((Get-Date) -gt $end) { throw "the test's release was not served" }; Start-Sleep 1 }
+Start-Sleep 1
+$before = Start-Process "$app\Mateen.exe" -ArgumentList "--self-test", "`"$folder`"", "--update" -PassThru
+if (-not $before.WaitForExit(300000)) { throw "Mateen did not close for its update" }
+Copy-Item "$folder\result.json" "$Results\update.json"
+$told = Get-Content "$Results\update.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $told.ok) { throw "update: $($told.error) $($told.trouble)" }
+$end = (Get-Date).AddSeconds(180)
+while (-not ($after = Get-Process Mateen -ErrorAction SilentlyContinue)) { if ((Get-Date) -gt $end) { throw "the new Mateen did not open" }; Start-Sleep 1 }
+Start-Sleep 8
+$number = (Get-ItemProperty $key).DisplayVersion
+Write-Host "updated itself to $number"
+if ($number -ne "9.9.9") { throw "still version $number" }
+$after = @(Get-Process Mateen -ErrorAction SilentlyContinue)
+if ($after.Count -ne 1) { throw "$($after.Count) Mateens are open after the update" }
+if (Test-Path "$env:LOCALAPPDATA\Mateen\update") { throw "the old installer was not cleared" }
+$after | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%update-test.py%'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep 3
+if (-not (Test-Path $model)) { throw "the update took the model" }
+if (-not (Get-Content "$env:LOCALAPPDATA\Mateen\settings.json" -Raw | ConvertFrom-Json).updates) { throw "the answer was forgotten" }
+
+# 6. Removed: the program goes, the 3 GB stay unless the instructor says otherwise.
 Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
 $end = (Get-Date).AddSeconds(30)
 while ((Test-Path "$app\Mateen.exe") -and (Get-Date) -lt $end) { Start-Sleep 1 }

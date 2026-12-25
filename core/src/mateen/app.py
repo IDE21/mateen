@@ -7,6 +7,7 @@ The page can call the public methods of App and nothing else. It is given file n
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -14,7 +15,7 @@ import time
 from base64 import b64encode
 from pathlib import Path
 
-from . import review
+from . import review, update
 from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
@@ -101,6 +102,11 @@ class App:
         self._engine = engine or _bundled_engine()
         self._files: dict[str, Path] = {}
         self._ask = lambda kind: None  # opens the file window; set by main
+        self._quit = lambda: None  # closes the window; set by main
+        self._offer: update.Offer | None = None  # a newer Mateen
+        self._setup: Fetch | None = None  # its installer, on the way
+        self._update_file: Path | None = None  # here and checked: main runs it when the window has closed
+        self._update_trouble = ""
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._local: LocalModel | None = None
@@ -165,6 +171,7 @@ class App:
                 "all": self._fetch.size,
                 "trouble": self._trouble,
             },
+            "update": self._update_status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -182,6 +189,72 @@ class App:
                 if kind == "model":
                     self._remember(model=str(chosen))
         return self.status()
+
+    # --- A newer Mateen, looked for only with the instructor's permission
+
+    def _update_status(self) -> dict:
+        able, answer = update.possible(), self._remembered().get("updates")
+        return {
+            "version": update.VERSION,
+            "able": able,
+            "ask": able and not isinstance(answer, bool),
+            "on": able and answer is True,
+            "new": self._offer.version if self._offer else "",
+            "notes": self._offer.notes if self._offer else "",
+            "done": self._setup.done if self._setup else 0,
+            "all": self._offer.size if self._offer else 0,
+            "state": "ready" if self._update_file else "getting" if self._setup else "",
+            "trouble": self._update_trouble,
+        }
+
+    def _look_for_update(self) -> None:
+        if self._memory:
+            shutil.rmtree(self._memory.parent / "update", ignore_errors=True)  # the installer of this version
+        if update.possible() and self._remembered().get("updates") is True:
+
+            def look() -> None:
+                offer = update.newest(update.VERSION)
+                if self._remembered().get("updates") is True:
+                    self._offer = offer
+
+            threading.Thread(target=look, daemon=True).start()
+
+    def look_for_updates(self, allowed: bool) -> dict:
+        if not self._setup:
+            self._remember(updates=allowed is True)
+            self._offer = None
+            self._look_for_update()
+        return self.status()
+
+    def update(self) -> dict:
+        """Fetch the installer, then close: it needs Mateen out of the way. Everything the instructor did is saved already."""
+        with self._lock:
+            if self._offer and self._memory and not self._setup and not self._busy():
+                offer, self._update_trouble = self._offer, ""
+                self._setup = Fetch(self._memory.parent / "update", offer.url, f"Mateen-setup-{offer.version}.exe", offer.size, offer.sha256)
+                threading.Thread(target=self._get_update, args=(self._setup,), daemon=True).start()
+        return self.status()
+
+    def _busy(self) -> bool:
+        return self._phase == "working" or self._linking is not None or self._getting
+
+    def _get_update(self, fetch: Fetch) -> None:
+        try:
+            path = fetch.run()
+        except Exception as e:
+            self._update_trouble = str(e) if isinstance(e, FetchError) else f"{type(e).__name__}: {e}"
+            path = None
+        with self._lock:
+            if path and not self._busy():
+                self._update_file = path
+            else:  # work began meanwhile: the button is there again, and the file is on the disk
+                self._setup = None
+        if self._update_file:
+            self._quit()
+
+    def _start_update(self) -> None:
+        if self._update_file and self._offer:
+            update.start(self._update_file, self._offer)
 
     # --- The model file, from the internet, when the instructor asks for it
 
@@ -506,6 +579,8 @@ class App:
             _open(self._files[name])
 
     def _close(self) -> None:
+        if self._setup:
+            self._setup.stop()
         self.stop_getting()
         self.cancel()
         for thread in (self._thread, self._linker):
@@ -659,7 +734,7 @@ def main() -> None:
     if os.name == "nt":
         _stay_here()
         _show_running()
-    app = App(memory=None if "--self-test" in sys.argv and "--get" not in sys.argv else _memory())
+    app = App(memory=None if "--self-test" in sys.argv and not {"--get", "--update"} & set(sys.argv) else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
         maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
@@ -671,6 +746,8 @@ def main() -> None:
         return (list(chosen) if many else chosen[0]) if chosen else None
 
     app._ask = ask
+    app._quit = window.destroy
+    app._look_for_update()
 
     def drop(event: dict) -> None:
         """Files dropped on the window. The page learns their names only."""
@@ -692,6 +769,7 @@ def main() -> None:
         webview.start(test, (app, window) if test else None)
     finally:
         app._close()
+    app._start_update()
 
 
 if __name__ == "__main__":

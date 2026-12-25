@@ -37,7 +37,7 @@ def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
         "status", "pick", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
-        "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting",
+        "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 

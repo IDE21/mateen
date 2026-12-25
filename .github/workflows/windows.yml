@@ -108,7 +108,7 @@ jobs:
       - name: Pack
         run: >
           uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --icon packaging/mateen.ico --collect-data mateen --collect-data pdfminer
-          --copy-metadata pdfplumber --copy-metadata pdfminer.six --copy-metadata pypdfium2 --copy-metadata cryptography
+          --copy-metadata mateen --copy-metadata pdfplumber --copy-metadata pdfminer.six --copy-metadata pypdfium2 --copy-metadata cryptography
           --copy-metadata cffi --copy-metadata charset-normalizer --copy-metadata pillow --copy-metadata pywebview
           --copy-metadata openpyxl --copy-metadata python-docx --copy-metadata lxml
           --exclude-module mateen.photos --exclude-module cv2 --exclude-module numpy
@@ -120,10 +120,13 @@ jobs:
           $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" packaging\mateen.iss
           if ($LASTEXITCODE) { throw "the installer was not made" }
+          # The same program as a later version, to try the update. It is not kept.
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q /DVersion=9.9.9 /Odist\next packaging\mateen.iss
+          if ($LASTEXITCODE) { throw "the later installer was not made" }
           Get-FileHash dist\Mateen-setup.exe | Format-List
           '{0:N0} MB' -f ((Get-Item dist\Mateen-setup.exe).Length / 1MB)
       - name: Install, bring the real model, update, remove
-        run: packaging/installer-test.ps1 -Setup dist\Mateen-setup.exe -Results results\installer
+        run: packaging/installer-test.ps1 -Setup dist\Mateen-setup.exe -Next dist\next\Mateen-setup.exe -Results results\installer
       - name: Size
         if: always()
         run: "'{0:N0} MB' -f ((Get-ChildItem dist/Mateen -Recurse | Measure-Object Length -Sum).Sum / 1MB)"

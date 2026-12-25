@@ -3,7 +3,8 @@
 FOLDER holds course.toml, grades.xlsx and model.gguf. With specification.docx and questions.docx beside them, or the same two as .pdf,
 the course is read from those and checked in the window, not taken from course.toml. With --hold the model is left running,
 so that whoever runs the test can end Mateen by force and see whether the model ends too. With --get only the button that brings
-the model is pressed: the real file comes from the internet, is stopped once on the way, and must start.
+the model is pressed: the real file comes from the internet, is stopped once on the way, and must start. With --update the
+instructor allows updates and presses the button: FOLDER/update-test.json says where the test's release is and which key signed it.
 """
 
 import json
@@ -12,6 +13,7 @@ import time
 import traceback
 from pathlib import Path
 
+from . import update
 from .engine import LocalModel
 
 LIMIT = 240
@@ -80,6 +82,23 @@ def run(app, window) -> None:
         _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
         result["browser"] = page("navigator.userAgent")
         result["start_closed_at_first"] = page("document.getElementById('start').disabled")
+
+        if "--update" in sys.argv:
+            release = json.loads((folder / "update-test.json").read_text(encoding="utf-8"))
+            result["asked_at_first"] = app.status()["update"]["ask"]  # this Mateen knows no key yet, or was not asked yet
+            update.FEED, update.KEY = release["feed"], release["key"]
+            page("(async()=>{S=await api().status();draw()})(); 0")
+            _until(lambda: page("!document.getElementById('news').hidden"), "permission was not asked")
+            result["question"] = page("document.getElementById('news').innerText")
+            page("document.getElementById('newsyes').click()")
+            _until(lambda: page("document.getElementById('newsyes').textContent") == "حدّث", "the update was not told")
+            result["news"], result["ok"] = page("document.getElementById('news').innerText"), True
+            save()
+            page("document.getElementById('newsyes').click()")
+            _until(lambda: app._update_file or app._update_trouble, "the update did not come")
+            result["trouble"], result["ok"] = app._update_trouble, not app._update_trouble
+            save()
+            return  # Mateen closes by itself, and the installer goes on
 
         if "--get" in sys.argv:
             result["model_at_first"] = page("document.getElementById('f-model').textContent")
