@@ -195,19 +195,17 @@ class LocalModel:
             letters = _letters(outcomes, codes)
             for code, letter in letters.items():
                 system = re.sub(rf"^{re.escape(code)}: ", f"{letter}: ", system, count=1, flags=re.MULTILINE)
-            found = self._choose(system, question, "outcome", list(letters.values()), seed - 1)
+            found = self._choose(system, question, list(letters.values()), seed - 1)
             back = {letter: code for code, letter in letters.items()}
             return found and {**found, "outcome": back[found["outcome"]]}
         # Yes or no: with the codes, because with letters more questions of other courses passed. In a slot of its own,
         # or the engine would read all the outcomes again each time the question changes.
-        slot = (seed - 1 + SLOTS // 2) % SLOTS
-        if words := schema.get("properties", {}).get("answer", {}).get("enum"):
-            return self._choose(system, question, "answer", words, slot)
-        return self.answer(question, schema, seed, system, slot)
+        # Not shortened as the outcome is: that turned some doubtful "no" into "yes", and filled a wrong outcome.
+        return self.answer(question, schema, seed, system, slot=(seed - 1 + SLOTS // 2) % SLOTS)
 
-    def _choose(self, system: str, question: str, name: str, codes: list[str], slot: int) -> dict | None:
-        """One of the codes, and how likely the model found it. It writes the code only: the rest is written for it."""
-        begun = f'{{\n  "{name}": "'
+    def _choose(self, system: str, question: str, codes: list[str], slot: int) -> dict | None:
+        """The outcome, and how likely the model found it. It writes the code only: the rest is written for it."""
+        begun = '{\n  "outcome": "'
         letters = all(len(c) == 1 for c in codes)  # then the first token is the whole choice
         body = {
             "messages": [
@@ -234,7 +232,7 @@ class LocalModel:
                 if at < last:
                     chance += token["logprob"]
                 at += len(token["token"])
-            return {name: code, "sure": math.exp(chance)}
+            return {"outcome": code, "sure": math.exp(chance)}
         except (ValueError, KeyError, IndexError, TypeError):
             return None
 

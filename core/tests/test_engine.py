@@ -133,14 +133,11 @@ def test_the_model_writes_no_more_than_its_choice(monkeypatch):
     def send(self, path, body):
         sent.append(body)
         letter = re.search(r"^([A-Z]): Two$", body["messages"][0]["content"], re.MULTILINE)
-        return reply(letter[1], (letter[1], 0.4)) if letter else reply('yes"', ("yes", 0.7), ('"', 1.0))
+        return reply(letter[1], (letter[1], 0.4))
 
     monkeypatch.setattr(LocalModel, "_send", send)
-    local = LocalModel("m.gguf")
-    found = local.link("Outcomes:\n1.1: One\n2.1: Two", "Question: Y", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, 1)
+    found = LocalModel("m.gguf").link("Outcomes:\n1.1: One\n2.1: Two", "Question: Y", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, 1)
     assert found["outcome"] == "2.1" and round(found["sure"], 3) == 0.4 and sent[0]["max_tokens"] == 1
-    assert local.link("Outcomes: X", "Its own?", {"properties": {"answer": {"enum": ["yes", "no"]}}}, 1)["answer"] == "yes"
-    assert sent[1]["messages"][-1] == {"role": "assistant", "content": '{\n  "answer": "'}
 
 
 def test_another_list_of_outcomes_has_its_own_slot(monkeypatch):
