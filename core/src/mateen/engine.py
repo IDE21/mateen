@@ -98,7 +98,8 @@ class LocalModel:
         # A proxy setting must not carry results off this computer.
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def __enter__(self):
+    def begin(self) -> None:
+        """Start the model and return at once: it loads while Mateen does something else. "with" waits for it."""
         program = shutil.which(self.engine)
         if not program:
             raise EngineError(
@@ -125,6 +126,10 @@ class LocalModel:
             self.log.close()
             raise EngineError(f"The model could not start: {e}") from None
         self.job = _end_with_us(self.process)
+
+    def __enter__(self):
+        if not self.process:
+            self.begin()
         try:
             self._wait()
         except BaseException:
@@ -139,6 +144,9 @@ class LocalModel:
             self.process.terminate()
 
     def __exit__(self, *error) -> None:
+        """Also for a model that began and was not needed."""
+        if not self.process:
+            return
         if self.job and os.name != "nt":  # first: later its number could belong to another program
             self.job.kill()
             self.job.wait()
@@ -187,16 +195,20 @@ class LocalModel:
             letters = _letters(outcomes, codes)
             for code, letter in letters.items():
                 system = re.sub(rf"^{re.escape(code)}: ", f"{letter}: ", system, count=1, flags=re.MULTILINE)
-            found = self._choose(system, question, list(letters.values()), seed - 1)
+            found = self._choose(system, question, "outcome", list(letters.values()), seed - 1)
             back = {letter: code for code, letter in letters.items()}
             return found and {**found, "outcome": back[found["outcome"]]}
         # Yes or no: with the codes, because with letters more questions of other courses passed. In a slot of its own,
         # or the engine would read all the outcomes again each time the question changes.
-        return self.answer(question, schema, seed, system, slot=(seed - 1 + SLOTS // 2) % SLOTS)
+        slot = (seed - 1 + SLOTS // 2) % SLOTS
+        if words := schema.get("properties", {}).get("answer", {}).get("enum"):
+            return self._choose(system, question, "answer", words, slot)
+        return self.answer(question, schema, seed, system, slot)
 
-    def _choose(self, system: str, question: str, codes: list[str], slot: int) -> dict | None:
-        """The outcome, and how likely the model found it. It writes the code only: the rest is written for it."""
-        begun = '{\n  "outcome": "'
+    def _choose(self, system: str, question: str, name: str, codes: list[str], slot: int) -> dict | None:
+        """One of the codes, and how likely the model found it. It writes the code only: the rest is written for it."""
+        begun = f'{{\n  "{name}": "'
+        letters = all(len(c) == 1 for c in codes)  # then the first token is the whole choice
         body = {
             "messages": [
                 {"role": "system", "content": system},
@@ -205,7 +217,7 @@ class LocalModel:
             ],
             "temperature": 0,
             "id_slot": slot,
-            "max_tokens": 40,
+            "max_tokens": 1 if letters else 40,
             "logprobs": True,
             "grammar": "root ::= " + " | ".join(json.dumps(f'{c}"', ensure_ascii=False) for c in codes),
         }
@@ -213,7 +225,7 @@ class LocalModel:
         try:
             choice = json.loads(reply)["choices"][0]
             code, end, _ = choice["message"]["content"].removeprefix(begun).partition('"')
-            if not end or code not in codes:
+            if not (end or letters) or code not in codes:
                 return None
             # The closing quote is part of the choice only where another code goes on after this one.
             last = len(code) + any(c != code and c.startswith(code) for c in codes)
@@ -222,7 +234,7 @@ class LocalModel:
                 if at < last:
                     chance += token["logprob"]
                 at += len(token["token"])
-            return {"outcome": code, "sure": math.exp(chance)}
+            return {name: code, "sure": math.exp(chance)}
         except (ValueError, KeyError, IndexError, TypeError):
             return None
 

@@ -12,9 +12,10 @@ from docx import Document
 from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
-from mateen.app import App, page
+from mateen.app import App, page, read_files
 from mateen.engine import EngineError
 from mateen.inputs import load_course
+from mateen.model import InputError
 
 
 @pytest.fixture
@@ -465,7 +466,7 @@ def linking(reading, monkeypatch):
     class Local:
         link = None
         stop = lambda self: (ended.set(), ready.set())
-        __init__ = lambda self, *a: None
+        __init__ = begin = lambda self, *a: None
         __enter__ = lambda self: self
         __exit__ = lambda self, *a: None
 
@@ -552,7 +553,7 @@ class Answers:
 
         class Local:
             count = 0
-            stop = lambda self: None
+            stop = begin = lambda self: None
             __enter__ = lambda self: self
             __exit__ = lambda self, *a: None
 
@@ -591,6 +592,46 @@ def test_what_was_linked_stays_when_the_engine_dies_twice(reading, monkeypatch):
     assert 4 <= done < 14 and sum("stopped before" in q["note"] for q in seen) == 14 - done
     assert app.change("course", 0, "instructor", "Example")["notice"] == ""
     assert "stopped answering" in app.status()["notes"][0]  # still there after an edit
+
+
+@pytest.fixture
+def order(monkeypatch):
+    """What happened, in order: the model beginning and ending, and the files read."""
+    seen, read = [], read_files
+
+    class Local:
+        link = None
+        __init__ = lambda self, *a: None
+        begin = lambda self: seen.append("begin")
+        stop = lambda self: seen.append("stop")
+        __enter__ = lambda self: seen.append("enter") or self
+        __exit__ = lambda self, *a: seen.append("exit")
+
+    monkeypatch.setattr("mateen.app.LocalModel", Local)
+    monkeypatch.setattr("mateen.app.propose", lambda questions, clos, ask, done: list(questions))
+    monkeypatch.setattr("mateen.app.read_files", lambda *a: seen.append("read") or read(*a))
+    return seen
+
+
+def test_the_model_loads_while_the_files_are_read(reading, order):
+    app, folder = reading
+    app._files["model"] = folder / "m.gguf"
+    app.read()
+    finish(app)
+    assert order == ["begin", "read", "enter", "exit"]  # one model, not a second one for the linking
+
+
+def test_a_model_that_began_ends_when_the_files_cannot_be_read(reading, order, monkeypatch):
+    app, folder = reading
+
+    def broken(*a):
+        raise InputError(["no"])
+
+    monkeypatch.setattr("mateen.app.read_files", broken)
+    app._files["model"] = folder / "m.gguf"
+    app.read()
+    finish(app)
+    assert order == ["begin", "exit"] and app.status()["problems"] == ["no"]
 
 
 def test_mateen_says_it_can_be_wrong_at_the_start_and_at_the_end():
