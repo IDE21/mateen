@@ -157,8 +157,13 @@ def draw(form: Form, dots: int = 12) -> Image.Image:
     return page
 
 
-def print_sheet(form: Form, path: Path) -> None:
-    draw(form).point(lambda v: 255 if v > 128 else 0).convert("1").save(path, "PDF", resolution=12 * 25.4)
+def print_sheet(form: Form, path: Path, key: list[int] | None = None) -> None:
+    """key: with the right answers filled in, to be read beside the sheets of the students."""
+    page = draw(form)
+    for (x, y), dots in [(choices[k], 12) for choices, k in zip(form.answers, key or [], strict=False)]:
+        r = ROUND / 2
+        ImageDraw.Draw(page).ellipse([(x - r) * dots, (y - r) * dots, (x + r) * dots, (y + r) * dots], fill=0)
+    page.point(lambda v: 255 if v > 128 else 0).convert("1").save(path, "PDF", resolution=12 * 25.4)
 
 
 # --- Reading. What is not clear is "?", never a guess

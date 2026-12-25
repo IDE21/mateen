@@ -96,7 +96,7 @@ def sheet(photo: Image.Image) -> Image.Image | None:
     width, height = int(max(far(a, b), far(d, c))), int(max(far(a, d), far(b, c)))
     if min(width, height) < 100:
         return None
-    return photo.transform((width, height), Image.PERSPECTIVE, _straight(width, height, a, b, c, d), Image.BICUBIC)
+    return photo.transform((width, height), Image.PERSPECTIVE, straight(width, height, a, b, c, d), Image.BICUBIC)
 
 
 def _beside(photo: Image.Image, corners: list[tuple[float, float]]) -> float:

@@ -47,7 +47,7 @@ progress{width:100%;accent-color:var(--teal)}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.keys label{display:flex;gap:6px;align-items:center;flex:none!important}.keys span{min-width:20px;text-align:center}.keys select{padding:5px 4px;margin:0}
 </style></head><body>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
-<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="hand" class="apart">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button></nav>
+<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button></nav>
 <aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
 <main>
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
@@ -98,6 +98,26 @@ progress{width:100%;accent-color:var(--teal)}
 </div></div>
 <div class="end" style="margin:0 0 18px"><button class="go" id="m-start"></button><button id="m-stop" hidden>إيقاف</button><button id="m-open" hidden>افتح ملف الدرجات</button><span class="mute" id="m-said" role="status"></span></div><progress id="m-bar" hidden></progress>
 <div class="card" id="m-list" hidden></div><div id="m-paper"></div></div>
+</section>
+<section id="s-exam" hidden>
+<h2>ملفات المحاضرات</h2>
+<div class="all"><p><b>عطني المحاضرات اللي عليها الاختبار</b><br><span class="mute">PowerPoint أو Word أو PDF. أقرأ النص بس، الصور والمعادلات المرسومة ما أقرأها</span></p><button class="go" id="e-pick">اختر الملفات</button></div>
+<div class="card" id="e-files" hidden></div><div class="miss" id="e-troubles" dir="auto"></div>
+<h2>كم سؤال تبي؟</h2>
+<div class="card"><div class="edit">
+<label>اختيارات<input id="e-choice" type="number" min="0" max="60" value="10"></label>
+<label>صح وخطأ<input id="e-judge" type="number" min="0" max="60" value="4"></label>
+<label>مقالي<input id="e-essay" type="number" min="0" max="60" value="2"></label>
+<label>مسائل حسابية<input id="e-problem" type="number" min="0" max="60" value="0"></label>
+<button id="e-write" class="go">اكتب الأسئلة</button>
+<span class="mute big" id="e-why"></span></div></div>
+<progress id="e-bar" hidden></progress><button id="e-stop" hidden>إيقاف</button>
+<div id="e-all" hidden><h2 style="margin-top:26px">الأسئلة</h2>
+<div class="card" id="e-list"></div><div id="e-paper"></div>
+<div class="card"><div class="edit"><label class="big" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="e-sheet" style="width:auto"> جهّز معه ورقة تظليل، وورقة ثانية مظللة بالإجابات الصحيحة</label>
+<label id="e-digitslabel" hidden>خانات الرقم الجامعي<select id="e-digits"><option>7</option><option>8</option><option selected>9</option><option>10</option></select></label>
+<button class="go" id="e-save"></button><button id="e-new">ابدأ اختبار جديد</button><span class="mute big" id="e-said" role="status"></span></div></div>
+<div class="card" id="e-saved" hidden></div></div>
 </section>
 <section id="s-bubbles" hidden>
 <h2>اطبع ورقة التظليل</h2>
@@ -216,6 +236,7 @@ const HELLO={
   check:['هذا اللي قرأته من ملفاتك. قارنه بها، وعبّ الناقص، ثم أكّد كل سؤال مع مخرجه.','اضغط «كمّل» وآخذك للي بعده. كل تعديل ينحفظ على طول.'],
   work:['ملف المقرر جاهز. الحين أحتاج درجات الطلاب لكل سؤال.'],end:['خلصت. هذي النتائج والملفات، وتحتها اقتراحاتي للنص إذا اخترت النموذج.','اقبل اللي يناسبك وأحطه في تقرير جديد، ثم افتح الملفات ودقّقها.',REMIND],
   hand:['أقرأ لك الإجابات المكتوبة بخط اليد وأكتبها نص. نموذجين يقرؤون كل صورة، والكلمة اللي يختلفون عليها أعلّمها لك.','القراءة مسودة وممكن أغلط فيها، حتى في كلمة ما علّمتها، خصوصًا بالعربي. قارن النص بالصورة وصحّحه، وما أحفظ إلا اللي تعتمده.','إذا اعتمدت النصوص أقدر أقترح درجاتها على إجابتك النموذجية، بند بند. الدرجة لك أنت.'],
+  exam:['أكتب لك أسئلة ونموذج إجابتها من محاضراتك. كل سؤال أفحصه أكثر من مرة، واللي ما أتأكد منه ما أعرضه عليك.','الأسئلة مسودة وممكن يطلع فيها غلط. راجع كل سؤال وإجابته قبل ما تعتمده. واللي تعتمده بس يدخل ورقة الاختبار.'],
   bubbles:['أجهز لك ورقة تظليل تطبعها، وبعد الاختبار أقرأ منها الرقم الجامعي والإجابات وأقارنها بالإجابات الصحيحة.','اللي ما يتضح لي، مثل دائرتين مظللة أو رقم ناقص، أتركه لك وما أخمّنه. وأقرأ الورقة اللي أجهزها أنا بس.']};
 function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:HELLO[to]).forEach(t=>say(t));draw()}
 
@@ -499,16 +520,16 @@ function paint(moved){
   for(const k of ['specification','papers','course','grades','model','drafts','students'])$('f-'+k).textContent=S.files[k]||'';
   document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row)return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
   const writing=busy&&S.step==='model'&&S.outputs.length>0; // the report is ready: it can be read meanwhile
-  const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true,bubbles:true};
-  document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false,hand:false,bubbles:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
-  for(const x of ['files','check','work','end','hand','bubbles'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
-  getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();
+  const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true,bubbles:true,exam:true};
+  document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false,hand:false,bubbles:false,exam:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
+  for(const x of ['files','check','work','end','hand','bubbles','exam'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
+  getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();exam();examwatcher();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
-  list('problems',busy||stage==='hand'||stage==='bubbles'?[]:S.problems);list('notes',busy||stage==='hand'||stage==='bubbles'?[]:S.notes);
+  list('problems',busy||['hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['hand','bubbles','exam'].includes(stage)?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${OUT[n]||'مسودة تقرير المقرر'}`,onclick:()=>api().open_file(n)}))));
   $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')})),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))));
   suggest();
@@ -603,6 +624,58 @@ $('b-mark').onchange=()=>sheetdo(()=>api().sheets_mark($('b-mark').value));
 $('b-clear-ones').onclick=()=>sheetdo(()=>api().sheets_approve_clear());
 $('b-open').onclick=()=>{api().open_file('sheets')};
 $('b-new').onclick=()=>call(async()=>{const left=S.sheets.papers.filter(p=>p.state==='read').length;if(left&&!confirm(`باقي ${left} أوراق ما اعتمدتها، وبتضيع قراءتها. أكمل؟`))return;S=await api().sheets_clear();open_sheet=null;typedSheet={};draw()});
+// --- An exam from the lectures
+let open_item=null,item_key='',typedItem={},examwatch=false;
+const EKIND={choice:'اختيارات',true:'عبارة صحيحة',false:'عبارة خاطئة',essay:'مقالي',problem:'مسألة'};
+const EWHY={model:'أحتاج النموذج عشان أكتب الأسئلة. نزّله أو اختره من صفحة الملفات.',busy:'أشتغل على شي ثاني الحين. انتظرني أخلص.',files:'عطني ملفات المحاضرات أول.',value:'راجع الأعداد: من سؤال إلى 60، والدرجة رقم أكبر من صفر.',options:'لازم أربع خيارات مختلفة، وواحد منها محدد إنه الصحيح.',answer:'اكتب الإجابة النموذجية.',none:'اعتمد سؤال واحد على الأقل أول.',locked:'ما قدرت أحفظ في مجلد المحاضرات.'};
+const ESAVED={paper:'ورقة الاختبار',key:'نموذج الإجابة',sheet:'ورقة التظليل',sheetkey:'ورقة التظليل بالإجابات الصحيحة'};
+const examdo=work=>call(async()=>{const why=await work();if(typeof why==='string'&&why)say(EWHY[why]||why);S=await api().status();draw();return why});
+function exam(){
+  const e=S.exam;if(!e||stage!=='exam')return;const busy=!!e.progress;
+  $('e-pick').disabled=busy;$('e-bar').hidden=$('e-stop').hidden=!busy;if(busy){$('e-bar').value=e.progress[0];$('e-bar').max=e.progress[1]}
+  $('e-files').hidden=!e.files.length;$('e-files').replaceChildren(...e.files.map(n=>el('div',{className:'row'},el('bdi',{className:'name',textContent:n}),el('button',{textContent:'شيله',disabled:busy,'aria-label':`شيل ${n}`,onclick:()=>call(async()=>{S=await api().exam_drop_file(n);draw()})}))));
+  $('e-troubles').replaceChildren(...e.troubles.map(t=>el('div',{dir:'auto',textContent:told(t)})));
+  $('e-write').disabled=busy||!e.files.length||!S.files.model;$('e-write').textContent=e.items.length?'اكتب أسئلة زيادة':'اكتب الأسئلة';
+  $('e-why').textContent=busy?`أكتب وأفحص: ${e.progress[0]} من ${e.progress[1]}`:!S.files.model?EWHY.model:!e.files.length?EWHY.files:e.trouble?told(e.trouble):'';
+  $('e-all').hidden=!e.items.length;
+  $('e-list').replaceChildren(...e.items.map((i,n)=>el('button',{className:'paper','aria-pressed':String(i.id===open_item),'data-key':'e'+i.id,onclick:()=>{open_item=i.id;exampaper(true)}},el('bdi',{dir:'auto',textContent:`${n+1}. ${i.question}`}),el('span',{className:i.approved?'met':'mute',textContent:i.approved?'معتمد ✓':EKIND[i.kind]}))));
+  const yes=e.items.filter(i=>i.approved).length;
+  $('e-save').disabled=busy||!yes;$('e-save').textContent=yes?`جهّز ملفات الاختبار (${yes} معتمدة)`:'اعتمد الأسئلة أول';$('e-new').disabled=busy;
+  $('e-sheet').disabled=!e.bubbles;if(!e.bubbles)$('e-sheet').checked=false;$('e-digitslabel').hidden=!$('e-sheet').checked;
+  $('e-saved').hidden=!Object.keys(e.saved).length;$('e-saved').replaceChildren(...Object.entries(e.saved).map(([k,n])=>el('div',{className:'row'},el('div',{},el('b',{textContent:ESAVED[k]}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${ESAVED[k]}`,onclick:()=>api().open_file('exam_'+k)}))));
+  if(!e.items.some(i=>i.id===open_item))open_item=null;exampaper()}
+function exampaper(move){
+  const e=S.exam,i=e.items.find(i=>i.id===open_item),key=i?JSON.stringify(i):'';
+  document.querySelectorAll('#e-list .paper').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==='e'+open_item)));
+  if(key!==item_key){item_key=key;$('e-paper').replaceChildren(...(i?[editor(i)]:[]))}
+  if(move&&i)$('e-paper').scrollIntoView({block:'start'})}
+function editor(i){
+  const now=typedItem[i.id]??={question:i.question,options:[...i.options],right:i.right,answer:i.answer,points:i.points.join('\n'),mark:i.mark};
+  const box=(label,value,set,rows)=>{const t=el('textarea',{dir:'auto',rows,value,oninput:()=>set(t.value)});return el('label',{className:'big'},label,t)};
+  const mark=el('input',{value:now.mark,inputMode:'decimal',dir:'ltr',oninput:()=>{now.mark=mark.value}});
+  const fields=i.kind==='choice'?now.options.map((o,n)=>{const pick=el('input',{type:'radio',name:'right',checked:now.right===n,style:'width:auto;flex:none',onchange:()=>{now.right=n}}),t=el('input',{value:o,dir:'auto',oninput:()=>{now.options[n]=t.value}});pick.setAttribute('aria-label',`الخيار ${n+1} هو الصحيح`);t.setAttribute('aria-label',`الخيار ${n+1}`);return el('div',{className:'big',style:'display:flex;gap:10px;align-items:center'},pick,t)})
+    :i.kind==='essay'?[box('نقاط الإجابة النموذجية، كل نقطة في سطر',now.points,v=>{now.points=v},4)]:i.kind==='problem'?[box('الحل',now.answer,v=>{now.answer=v},2)]:i.kind==='false'?[box('الصواب، يطلع في نموذج الإجابة',now.answer,v=>{now.answer=v},2)]:[];
+  const save=el('button',{className:'go',id:'e-yes',textContent:i.approved?'احفظ التعديل':'اعتمد السؤال',onclick:()=>examdo(async()=>{
+    const why=await api().exam_approve(i.id,now.question,now.options,now.right,now.answer,now.points.split('\n'),now.mark);if(why)return why;delete typedItem[i.id];
+    const left=(await api().status()).exam.items,at=left.findIndex(x=>x.id===i.id),next=[...left.slice(at+1),...left.slice(0,at)].find(x=>!x.approved);open_item=next?next.id:null;if(!next)say('اعتمدت كل الأسئلة. اضغط «جهّز ملفات الاختبار».')})});
+  return el('div',{className:'card'},el('div',{className:'head'},el('span',{textContent:EKIND[i.kind]})),el('div',{className:'edit'},
+    box(i.kind==='true'||i.kind==='false'?'العبارة':'السؤال',now.question,v=>{now.question=v},3),...(i.kind==='choice'?[el('span',{className:'mute big',textContent:'الخيار المحدد هو الإجابة الصحيحة'})]:[]),...fields,
+    el('div',{className:'big'},el('span',{className:'mute',textContent:i.kind==='problem'?'من محاضرة: ':'كتبته من هذي الجملة: '}),...(i.kind==='problem'?[]:[el('bdi',{dir:'auto',textContent:i.source})]),el('div',{className:'mute'},el('bdi',{textContent:i.place.replace(/^(.+?), slide /,F+'، شريحة ').replace(/^(.+?), page /,F+'، صفحة ')}))),
+    el('label',{},'الدرجة',mark),save,...(i.approved?[el('button',{textContent:'ألغ الاعتماد',onclick:()=>call(async()=>{S=await api().exam_reopen(i.id);draw()})})]:[]),
+    el('button',{textContent:'احذف السؤال',onclick:()=>call(async()=>{const items=S.exam.items,at=items.findIndex(x=>x.id===i.id);S=await api().exam_drop(i.id);delete typedItem[i.id];open_item=items[at+1]?.id??null;draw()})})))}
+function examwatcher(){
+  if(examwatch||!S.exam?.progress)return;examwatch=true;const before=S.exam.items.length;
+  const look=()=>setTimeout(()=>call(async()=>{let s;try{s=await api().status()}catch{examwatch=false;return}
+    S.exam=s.exam;if(s.exam.progress){exam();look();return}
+    examwatch=false;if(stage==='exam'){const n=s.exam.items.length-before;
+      if(s.exam.trouble)say(told(s.exam.trouble));else{say(n?`الأسئلة الجاهزة لمراجعتك: ${n}.`+(s.exam.short?` وما كتبت ${s.exam.short} لأني ما تأكدت منها، أو ما بقى في المحاضرات معلومات تكفي.`:''):'ما طلع لي سؤال أثق فيه من هالملفات. جرّب ملفات فيها نص أكثر.');if(n){say(REMIND);open_item=s.exam.items.find(i=>!i.approved)?.id??null}}}
+    S=s;draw()}),600);look()}
+$('e-pick').onclick=()=>call(async()=>{S=await api().pick('lectures');draw()});
+$('e-write').onclick=()=>examdo(()=>api().exam_write(Object.fromEntries(['choice','judge','essay','problem'].map(k=>[k,Number($('e-'+k).value)]))));
+$('e-stop').onclick=()=>{api().exam_stop()};
+$('e-sheet').onchange=()=>draw();
+$('e-save').onclick=()=>examdo(async()=>{const why=await api().exam_save($('e-sheet').checked?Number($('e-digits').value):0);if(!why){say('جهّزت ملفات الاختبار في مجلد المحاضرات. راجعها قبل ما تطبع.'+($('e-sheet').checked?' وبعد الاختبار، اختر من صفحة «ورقة التظليل» أوراق الطلاب ومعها الورقة المظللة بالإجابات الصحيحة.':''));say(REMIND)}return why});
+$('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات والأسئلة من هالصفحة. الملفات المحفوظة تبقى مكانها. أكمل؟'))return;S=await api().exam_clear();open_item=null;typedItem={};draw()});
 // Files dropped on the window: Python takes them, then calls this.
 const dropped=()=>call(async()=>taken(await api().status()));
 for(const t of ['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();document.body.classList.toggle('over',t==='dragover')});

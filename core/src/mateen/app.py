@@ -31,6 +31,8 @@ from .intake import read_specification
 from .marking import Marker
 from .model import InputError
 from .propose import Interrupted, propose
+from .questions import KINDS as LECTURES
+from .questions import Exam
 from .report import percent
 from .roster import load_roster
 from .sheets import KINDS as SHEETS
@@ -51,6 +53,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "model": ("Model (*.gguf)",),
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
     "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
+    "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
     "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
@@ -116,6 +119,7 @@ class App:
         self._hand = Desk(self._engine, (memory or _memory()).parent / "model")  # handwritten answers
         self._marker = Marker(self._engine, self._hand)
         self._sheets = Sheets()
+        self._exam = Exam(self._engine)
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -178,6 +182,7 @@ class App:
             "hand": self._hand.status(),
             "marking": self._marker.status(),
             "sheets": self._sheets.status(),
+            "exam": self._exam.status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -190,6 +195,8 @@ class App:
                 self._hand.take([Path(p) for p in chosen])
             elif chosen and kind == "sheets":
                 self._sheets.take([Path(p) for p in chosen])
+            elif chosen and kind == "lectures":
+                self._exam.take([Path(p) for p in chosen])
             elif chosen and kind == "class":
                 self._sheets.set_class(Path(chosen))
             elif chosen and kind == "papers":
@@ -235,8 +242,8 @@ class App:
         return self.status()
 
     def _at_hand(self) -> bool:
-        """A model reads or marks handwritten answers now."""
-        return bool(self._hand.progress or self._marker.progress)
+        """A model reads or marks handwritten answers now, or writes questions."""
+        return bool(self._hand.progress or self._marker.progress or self._exam.progress)
 
     # --- Marks for the approved texts. All of them answer one question
 
@@ -319,6 +326,43 @@ class App:
 
     def sheets_clear(self) -> dict:
         self._sheets.clear()
+        return self.status()
+
+    # --- An exam from the lectures
+
+    def exam_write(self, counts: dict) -> str:
+        with self._lock:
+            if "model" not in self._files:
+                return "model"
+            if self._phase == "working" or self._linking or self._at_hand():
+                return "busy"
+            self._end_talk()
+            return self._exam.write(self._files["model"], counts)
+
+    def exam_approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str) -> str:
+        return self._exam.approve(n, question, options, right, answer, points, mark)
+
+    def exam_reopen(self, n: int) -> dict:
+        self._exam.reopen(n)
+        return self.status()
+
+    def exam_drop(self, n: int) -> dict:
+        self._exam.drop(n)
+        return self.status()
+
+    def exam_drop_file(self, name: str) -> dict:
+        self._exam.drop_file(name)
+        return self.status()
+
+    def exam_save(self, digits: int) -> str:
+        return self._exam.save(digits)
+
+    def exam_stop(self) -> dict:
+        self._exam.stop()
+        return self.status()
+
+    def exam_clear(self) -> dict:
+        self._exam.clear()
         return self.status()
 
     # --- A newer Mateen, looked for only with the instructor's permission
@@ -777,6 +821,8 @@ class App:
             _open(self._marker.saved)
         elif name == "sheets" and self._sheets.saved:
             _open(self._sheets.saved)
+        elif (part := name.removeprefix("exam_")) != name and part in self._exam.saved:
+            _open(self._exam.saved[part])
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
 
@@ -789,6 +835,7 @@ class App:
         self._hand.close()
         self._marker.close()
         self._sheets.close()
+        self._exam.close()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()
@@ -964,8 +1011,8 @@ def main() -> None:
         """Files dropped on the window. The page learns their names only."""
         found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
         stage = window.evaluate_js("stage") if any(found) else ""
-        if stage in ("files", "work", "hand", "bubbles"):
-            {"hand": app._hand.take, "bubbles": app._sheets.take}.get(stage, app._take)([Path(p) for p in found if p])
+        if stage in ("files", "work", "hand", "bubbles", "exam"):
+            {"hand": app._hand.take, "bubbles": app._sheets.take, "exam": app._exam.take}.get(stage, app._take)([Path(p) for p in found if p])
             window.evaluate_js("dropped(); 0")
 
     def listen() -> None:

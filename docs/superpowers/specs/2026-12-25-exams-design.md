@@ -1,7 +1,8 @@
 # Exams: questions, marking, and the practical part
 
 Asked for by the owner on 2026-12-25. This is the design and what the trials showed. In the program now: the free conversation (see the
-desktop design), reading handwritten answers, and marks proposed for them (the last sections). The rest is not.
+desktop design), reading handwritten answers, marks proposed for them, bubble sheets, and exam questions written from lectures
+(the last sections). Not in it: running code, drawn equations, several questions in one sitting of marking.
 
 ## Rules
 
@@ -197,3 +198,50 @@ Most of the harm was in digits. So marks are proposed for approved texts only.
 
 One run in the window with the real models, 6 pictures of code in handwriting fonts, 24 points: 20 proposed, all right, 4 empty; 48 seconds.
 Not tried: answers of real students, an instructor's own marks to compare with, questions with several pages, Windows with the real model.
+
+## Bubble sheets in the program (built 2026-12-25)
+
+No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or
+English. Sixteen black squares hold the page, and a strip of 15 squares says which form it is, with a check on itself. The page is made
+straight between the squares and the ink in each bubble is measured. Two filled bubbles, a faint one or a missing digit are told as
+unclear and left to the instructor. The right answers are typed in, or taken from a sheet filled with them. Approved sheets go to
+`sheets.xlsx`, where the scores are formulas.
+
+| Tried on | Right | Asked | Wrong |
+|---|---|---|---|
+| 400 simulated phone photos, answers clearly or lightly filled | 13,933 | 107 | 0 |
+| The same, two bubbles filled | | 472 | 0 |
+| The same, left empty | 463 | 2 | 0 |
+| The same, ticks and crosses | 161 | 302 | 0 |
+| The same, digits of the number | 3,722 | 10 | 0 |
+| 50 real phone photos of another sheet (Wild-OMR), with these thresholds | 1,783 | 217 | 0 |
+
+One photo of the 400 was refused, and 35 of the 85 real photos: that sheet has squares in its corners only. A photo takes 0.12 s.
+Not tried: this sheet printed on paper, filled by hand and photographed. Sheets of universities or other companies are not read.
+
+## Exam questions written from lectures (built 2026-12-25)
+
+Text of Word, PowerPoint and PDF files is cut into passages. Each question is written about one sentence, then the same model is asked
+again in other ways, and only what passes everything is offered:
+
+- Options: solved three times with the options in another order, each option judged alone, then answered with no options to see.
+- True: one fact only, no longer than its sentence allows. False: at most four words away from the true statement, no "not", judged wrong twice.
+- Essay: every point proved, and the points answer the question.
+- Problems: three sums must agree and use every number given and none from nowhere. Our code computes the value, not the model.
+  Only passages that show a way to calculate are used. A share where a percentage is asked, or an endless fraction, is refused.
+- A sentence that speaks to a program is taken out before the model sees the lecture.
+
+The instructor sees the sentence and the slide behind each question, corrects it, approves or drops it. Only approved questions go to
+`Exam.docx` and `Exam answers.docx`. A bubble sheet can come with them, and a second one filled with the right answers for the page above.
+
+Lectures and judging by the author, no real course. Each round found faults that were then fixed, so the first rows are not the program as it is:
+
+| Round | Offered | Faulty | What was wrong, and the change |
+|---|---|---|---|
+| 8 old lectures | 55 of 60 | 5 | Facts put together, a sum the lecture never taught, "(true statement)": checks added |
+| 8 fresh lectures | 55 of 59 | 3 | Letters inside the options, 0.07 for 7.5%, an essay question that does not fit its points: the first two fixed |
+| 4 fresh lectures, through the program | 34 of 36 | 3, all problems | A problem the lecture never taught, the formula given away, 208.33 pieces: fixed |
+| Problems again, 8 passages with a calculation | 14 of 24 | 1 gave the formula away | All 14 answers right; that wording is refused now |
+
+Eighteen questions take about 50 seconds on a Mac with an M chip. Questions stay close to the text: they ask for knowledge and simple use more than analysis.
+Not covered: pictures and drawn equations of the slides, the outcome each question measures (the course pages do that when the paper is read), real lectures.

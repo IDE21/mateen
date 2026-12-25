@@ -15,8 +15,8 @@ OTHER = {
     "en": "I cannot answer that. I help with course quality: outcomes, marks, the report and recommendations, and how to use this program.",
 }
 CANNOT = {
-    "ar": "كتابة أسئلة الاختبار ما أقدر أسويها في هذي النسخة. وللتصحيح، من صفحة «خط اليد» أقرأ لك صور الإجابات وأقترح درجاتها على إجابتك النموذجية، والدرجة لك.",
-    "en": "I cannot write exam questions in this version. For marking, the handwriting page (خط اليد) reads photos of answers and proposes marks against your model answer; the mark is yours to decide.",
+    "ar": "هذي لها صفحاتها، مو من المحادثة. «أسئلة الاختبار» أكتب فيها أسئلة ونموذج إجابة من ملفات محاضراتك. «ورقة التظليل» أصحّح منها الأوراق المظللة. «خط اليد» أقرأ منها صور الإجابات وأقترح درجاتها على إجابتك النموذجية. وفي كلها الاعتماد لك.",
+    "en": "That is done on its own page, not in this conversation. The questions page (أسئلة الاختبار) writes questions and model answers from your lecture files. The bubble sheet page (ورقة التظليل) marks filled sheets. The handwriting page (خط اليد) reads photos of answers and proposes marks against your model answer. In all of them the decision is yours.",
 }
 BUSY = {
     "ar": "أشتغل على ملفاتك الحين. اسألني إذا خلصت.",
