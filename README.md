@@ -116,6 +116,7 @@ uv run --project core --extra app mateen-app
 - النموذج المحلي اختياري، وبدونه تختار مخرج كل سؤال بنفسك. بعد التقرير تشوف نتيجة كل مخرج واقتراحات النموذج في نفس الشاشة: تعدّل، وتقبل أو ترفض، وما يدخل التقرير إلا اللي قبلته.
 - النموذج تنزّله من زر «نزّله لي» داخل متين (3 GB، مرة وحدة، من Hugging Face). إذا انقطع النت أو وقّفته يكمّل من وين وقف، وما ينقبل الملف إلا إذا طابق النسخة اللي جرّبنا عليها. وتقدر تختار ملف نموذج عندك بدله.
 - على Windows ثبّته بملف `Mateen-setup.exe`، ينبني في GitHub Actions من `windows` ثم `Mateen-windows`. يتثبّت لحسابك فقط وما يحتاج صلاحية مدير. غير موقّع، فممكن يحذّرك Windows منه أو يمنعه جهاز الجامعة. لتحديثه شغّل المثبّت الجديد فوق القديم، ويبقى النموذج والإعدادات. وعند الحذف يسألك عن النموذج، وما يلمس ملفات مقرراتك.
+- إشعار التحديث: متين يسألك أول مرة إذا تبيه يشوف التحديثات. إذا وافقت يقرأ رقم آخر نسخة كل ما فتحته، وما يثبّت شي إلا إذا ضغطت «حدّث» وكان المثبّت موقّعًا بمفتاح متين. الإشعار ما يشتغل للحين، لأن المفتاح ما انعمل وما نزلت نسخة منشورة.
 - يتذكر مكان النموذج ومعلومات آخر مقرر (مثل الفصل واسمك) في ملف إعدادات على جهازك، وما يعبّيها إلا إذا طلبت.
 - إدخال الصور للحين من الأوامر فقط.
 
@@ -175,7 +176,7 @@ uv run --project core mateen build course.toml grades.xlsx --drafts drafts.xlsx 
 
 ## بيانات الطلاب
 
-البرنامج والنموذج يشتغلون على جهازك. متين ما يتصل بالإنترنت إلا إذا ضغطت زر تنزيل النموذج، ووقتها يطلب ملف النموذج فقط وما يرسل شي من ملفاتك. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. إذا جهّزت الملف من كشف طلابك، تبقى الأسماء والأرقام في `grades.xlsx` عندك فقط وما تنتقل للمصفوفة ولا التقرير ولا `audit.json`، فلا تشارك هذا الملف. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
+البرنامج والنموذج يشتغلون على جهازك. متين ما يتصل بالإنترنت إلا في حالتين باختيارك: زر تنزيل النموذج، والتحديثات إذا سمحت بها. وفي الحالتين ينزّل ملفات عامة وما يرسل شي من ملفاتك. لا تكتب أسماء ولا أرقاماً جامعية في `student_key`، واستخدم رموزاً عشوائية، لأن المصفوفة تعرضها. إذا جهّزت الملف من كشف طلابك، تبقى الأسماء والأرقام في `grades.xlsx` عندك فقط وما تنتقل للمصفوفة ولا التقرير ولا `audit.json`، فلا تشارك هذا الملف. ولا ترفع درجات حقيقية لهذا المستودع. بيانات المثال كلها مصطنعة.
 
 </div>
 
@@ -222,6 +223,8 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 A button brings the model (3 GB, once, from Hugging Face). After a stop or a lost connection it goes on from where it was, and only the exact file Mateen was measured with is accepted; you can also choose a model file of your own. On Windows, install with `Mateen-setup.exe`, which the `windows` workflow builds and tries: for your account only, without an administrator. It is unsigned, so Windows may warn about it and a managed computer may refuse it. To update, run the new installer over the old one; the model and settings stay. Removing Mateen asks about the model and never touches your course files.
 
+Mateen can also tell you of a new version. It asks you first; then it reads one public file each time it opens, and installs only when you press the button and only what was signed with Mateen's own key. This is off until that key is made and a version is published. For the maker: `core/packaging/release.py` makes the key and signs a release.
+
 ## Marks from photos (experimental)
 
 `mateen boxes` prints a mark box for each student, and `mateen photos` reads the marks you wrote in them, in Arabic-Indic or Western digits (commands above). The result has a `Photos` sheet with a picture of each box beside the marks read; `mateen build` refuses the file until you type `yes` beside every one. Unclear marks stay empty, and marks you typed are kept. Marks go in halves, up to 40 per assessment. The box holds a code, not a name, but the printing file shows names.
@@ -238,7 +241,7 @@ An optional `standard = "..."` on a CLO shows the code of the standard you link 
 
 ## Student data
 
-Mateen contacts no other computer, except when you press the button that brings the model: then it asks for that file and sends nothing about your course. `mateen draft` talks to the model over 127.0.0.1 only. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. A grade file made from your class list also holds names and numbers: they never reach the matrix, report or audit file, but keep that file to yourself. Do not commit real grades. The example data is synthetic.
+Mateen contacts no other computer, except when you press the button that brings the model, and to look for updates if you allowed it. Both only fetch public files, and send nothing about your course. `mateen draft` talks to the model over 127.0.0.1 only. Use random codes in `student_key`, never names or university IDs, because the matrix shows them. A grade file made from your class list also holds names and numbers: they never reach the matrix, report or audit file, but keep that file to yourself. Do not commit real grades. The example data is synthetic.
 
 ## Development
 

@@ -385,7 +385,13 @@ file with answers made without Mateen, and the first measurement of the local mo
 - **The Windows installer (Inno Setup) is for one user,** without an administrator. It refuses to replace Mateen while it is open, clears the old
   parts, and says when WebView2 is missing. Removing asks about the model, and a silent removal keeps it.
 - **It is unsigned.** Windows may warn, and a managed university computer may refuse it. Only signing or the university's own IT solves that.
-- **There is no update notice.** Mateen does not look for new versions, because it contacts no one unasked.
+- **Updates are asked about, never assumed.** On the first opening Mateen asks whether it may look. If so it reads `update.json` of the latest
+  release: no version number, name or identifier is sent, though the site sees an internet address as with any page. "No" is kept and can be changed below.
+- **Only a signed release is taken.** `update.json` holds the version, size and SHA-256, signed with Ed25519. The public half is in the program and
+  the private half on the maker's computer only, so taking over the GitHub account is not enough to send instructors a program. An older version is refused.
+  Losing the private key means installed copies can never be updated by the button.
+- **It never happens in the middle of work.** The button is closed while Mateen reads, links or writes. It fetches, checks, closes, and the installer opens the new one.
+- **This is not Windows signing.** That is a certificate that Windows itself checks, and is still missing.
 
 ## Not decided
 
