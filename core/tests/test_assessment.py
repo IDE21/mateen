@@ -22,7 +22,7 @@ def test_golden(files):
     assert [c.weight for c in r.clos] == [50, 50]
     d = r.distribution
     assert list(d) == (
-        "A+ A B+ B C+ C D+ D F Denied Incomplete Pass Fail Withdrawn".split()
+        "A+|A|B+|B|C+|C|D+|D|F|Denied|In Progress|Incomplete|Pass|Fail|Withdrawn".split("|")
     )
     assert (d["A+"], d["B+"], d["B"], d["D+"], d["Incomplete"], d["Withdrawn"]) == (1,) * 6
     assert (d["Pass"], d["Fail"], r.started, r.completed) == (4, 0, 6, 4)
@@ -55,11 +55,11 @@ def test_fully_excused_not_counted(files):
 
 
 def test_all_withdrawn(files):
-    r = run(files, [["S1", "withdrawn"], ["S2", "denied"], ["S3", "incomplete"]])
+    r = run(files, [["S1", "withdrawn"], ["S2", "denied"], ["S3", "incomplete"], ["S4", "in progress"]])
     assert all(c.actual is None and c.met_target is None for c in r.clos)
     d = r.distribution
-    assert (d["Withdrawn"], d["Denied"], d["Incomplete"]) == (1, 1, 1)
-    assert (r.started, r.completed) == (3, 0)
+    assert (d["Withdrawn"], d["Denied"], d["Incomplete"], d["In Progress"]) == (1, 1, 1, 1)
+    assert (r.started, r.completed) == (4, 0)
 
 
 def test_no_target(files):

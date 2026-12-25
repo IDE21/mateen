@@ -1,6 +1,9 @@
+import datetime
+
 import pytest
 from conftest import GOLDEN_ROWS
 from docx import Document
+from docx.oxml.ns import qn
 
 from mateen.assessment import evaluate
 from mateen.inputs import load_course, load_grades
@@ -12,7 +15,9 @@ SECTIONS = [
     "A. Student Results",
     "B. Course Learning Outcomes",
     "C. Topics Not Covered",
-    "D. Course Improvement Plan",
+    "D. Improvement Actions from Last Offering",
+    "E. Overall Student Evaluation and Comments",
+    "F. Course Improvement Plan",
 ]
 
 
@@ -51,7 +56,62 @@ def test_sections_in_order(build):
 def test_identity(build):
     rows = {k: v for r in build().tables[0].rows for k, v in [[c.text for c in r.cells]]}
     assert rows["Course Title"] == "Data Structures" and rows["Course Code"] == "DS2221"
-    assert rows["Students (starting)"] == "6" and rows["Students (completed)"] == "4"
+    assert rows["Number of Students (Starting the Course)"] == "6"
+    assert rows["Number of Students (Completed the Course)"] == "4"
+
+
+REPORT = """
+[report]
+location = "Main campus"
+sections = 2
+date = 2026-12-24
+student_evaluation = "Students asked for more laboratory time."
+
+[[previous_actions]]
+action = "Add a weekly quiz"
+achieved = 0.8
+comment = "Weeks 3 to 13"
+
+[[previous_actions]]
+action = "New laboratory guide"
+achieved = 1
+"""
+
+
+def identity(doc):
+    return dict([c.text for c in r.cells] for r in doc.tables[0].rows)
+
+
+def after(doc, heading):
+    texts = [p.text for p in doc.paragraphs]
+    return texts[texts.index(heading) + 1]
+
+
+def test_facts_the_instructor_gave(files, build):
+    files.write_course(files.course.read_text() + REPORT)
+    doc = build()
+    rows = identity(doc)
+    assert (rows["Location"], rows["Number of Sections"], rows["Report Date"]) == ("Main campus", "2", "2026-12-24")
+    assert after(doc, "E. Overall Student Evaluation and Comments") == "Students asked for more laboratory time."
+    assert table(doc, "Action") == [
+        ["Action", "Percentage of Achievement", "Comments"],
+        ["Add a weekly quiz", "80.0%", "Weeks 3 to 13"],
+        ["New laboratory guide", "100.0%", TODO],
+    ]
+
+
+def test_facts_not_given_are_left_to_the_instructor(build):
+    doc = build()
+    rows = identity(doc)
+    assert (rows["Location"], rows["Number of Sections"]) == (TODO, TODO)
+    assert rows["Report Date"] == datetime.date.today().isoformat()
+    assert after(doc, "E. Overall Student Evaluation and Comments") == TODO
+    assert table(doc, "Action")[1:] == [[TODO] * 3]
+
+
+def test_first_offering_has_no_earlier_actions(files, build):
+    files.write_course(files.course.read_text() + "\n[report]\nfirst_offering = true\n")
+    assert table(build(), "Action")[1:] == [["None", "-", "First offering of this course"]]
 
 
 def test_golden_values(build):
@@ -145,3 +205,15 @@ def test_domain_title_stays_with_its_outcomes(build):
     for n in (0, 1, 3):  # header, Knowledge, Skills
         assert all(p.paragraph_format.keep_with_next for c in clos.rows[n].cells for p in c.paragraphs)
     assert not clos.cell(2, 0).paragraphs[0].paragraph_format.keep_with_next
+
+
+def test_arabic_text_runs_from_right_to_left(files, tmp_path):
+    files.write_grades(GOLDEN_ROWS)
+    course = load_course(files.course)
+    results = evaluate(course, load_grades(files.grades, course)[0])
+    path = tmp_path / "r.docx"
+    write_report(path, course, results, (Row("Recommendations", "24 من 34 أضف حالة"), Row("CLO 1.1", "حقق هذا الناتج 3 من 5")))
+    doc = Document(path)
+    found = [p for p in [*doc.paragraphs, *(p for t in doc.tables for r in t.rows for c in r.cells for p in c.paragraphs)] if "ناتج" in p.text or "أضف" in p.text]
+    assert len(found) == 2 and all(p._p.pPr.find(qn("w:bidi")) is not None and all(r.font.rtl for r in p.runs) for p in found)
+    assert not any(p._p.pPr is not None and p._p.pPr.find(qn("w:bidi")) is not None for p in doc.paragraphs if p.text.startswith("A."))

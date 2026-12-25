@@ -15,12 +15,12 @@ import cv2
 import numpy as np
 from docx import Document
 from docx.shared import Cm
-from openpyxl import load_workbook
 from openpyxl.drawing.image import Image as Picture
 from openpyxl.styles import Alignment, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from PIL import Image
 
+from .files import open_book
 from .inputs import CHECKED_COLUMN, PHOTOS, SHEET, blank, header, number, plain, total_heading
 from .matrix import fit_page, put
 from .model import ABSENT, EXCUSED, Assessment, Course, InputError, Item
@@ -83,7 +83,7 @@ def draw_box(course: Course, name: str, key: str) -> np.ndarray:
 
 def _open(path: Path):
     try:
-        wb = load_workbook(path)
+        wb = open_book(path)
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     if SHEET not in wb.sheetnames:

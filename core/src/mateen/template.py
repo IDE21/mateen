@@ -8,6 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from .files import save_new
 from .inputs import SHEET, plain, total_heading
 from .matrix import fit_page, put
 from .model import ABSENT, EXCUSED, STATUSES, Course
@@ -110,6 +111,4 @@ def write_template(path: Path, course: Course, students: list[Listed] = ()) -> N
 
     fit_page(ws)
     fit_page(guide)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "xb") as f:  # "x" refuses an existing file: it may hold real grades
-        wb.save(f)
+    save_new(path, wb.save)  # refuses an existing file: it may hold real grades

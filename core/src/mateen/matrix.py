@@ -9,6 +9,7 @@ from openpyxl.utils import get_column_letter as letter
 
 from .assessment import Results
 from .model import Course, Student
+from .report import BANNER
 
 HEAD = PatternFill("solid", fgColor="0B7D72")
 SOFT = PatternFill("solid", fgColor="EAF5F3")
@@ -50,6 +51,7 @@ def write_matrix(path: Path, course: Course, students: list[Student], results: R
     _achievement(achievement, course, results, active)
     for ws, freeze in ((mapping, "A5"), (scores, "C2"), (points, "C4"), (achievement, "B4")):
         ws.freeze_panes = freeze
+        ws.oddHeader.center.text = BANNER  # on every printed page
         fit_page(ws)
     wb.save(path)
 
@@ -57,6 +59,7 @@ def write_matrix(path: Path, course: Course, students: list[Student], results: R
 def _mapping(ws, course: Course) -> None:
     put(ws, 1, 1, course.title).font = Font(bold=True, size=14)
     put(ws, 2, 1, f"{course.code} | Section {course.section} | {course.semester} {course.academic_year}")
+    put(ws, 3, 1, BANNER).font = Font(bold=True, color="B02020")
     heads = ("Item", "Assessment", "Assessment weight", "Max score", "Item weight", "CLO", "PLO", "CLO text")
     for col, text in enumerate(heads, 1):
         put(ws, MAP_HEAD, col, text, head=True)

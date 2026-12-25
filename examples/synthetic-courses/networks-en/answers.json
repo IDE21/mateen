@@ -1,0 +1,319 @@
+{
+ "started": 28,
+ "grades": {
+  "A+": [
+   3,
+   "10.7%"
+  ],
+  "A": [
+   2,
+   "7.1%"
+  ],
+  "B+": [
+   9,
+   "32.1%"
+  ],
+  "B": [
+   5,
+   "17.9%"
+  ],
+  "C+": [
+   4,
+   "14.3%"
+  ],
+  "C": [
+   2,
+   "7.1%"
+  ],
+  "D+": [
+   0,
+   "0.0%"
+  ],
+  "D": [
+   0,
+   "0.0%"
+  ],
+  "F": [
+   0,
+   "0.0%"
+  ],
+  "Denied": [
+   1,
+   "3.6%"
+  ],
+  "In Progress": [
+   0,
+   "0.0%"
+  ],
+  "Incomplete": [
+   1,
+   "3.6%"
+  ],
+  "Pass": [
+   25,
+   "89.3%"
+  ],
+  "Fail": [
+   0,
+   "0.0%"
+  ],
+  "Withdrawn": [
+   1,
+   "3.6%"
+  ]
+ },
+ "clos": {
+  "1.1": {
+   "achieved": 24,
+   "counted": 26,
+   "target": "75.0%",
+   "actual": "92.3%",
+   "met": true
+  },
+  "1.2": {
+   "achieved": 15,
+   "counted": 26,
+   "target": "70.0%",
+   "actual": "57.7%",
+   "met": false
+  },
+  "2.1": {
+   "achieved": 10,
+   "counted": 26,
+   "target": "70.0%",
+   "actual": "38.5%",
+   "met": false
+  },
+  "2.2": {
+   "achieved": 26,
+   "counted": 26,
+   "target": "65.0%",
+   "actual": "100.0%",
+   "met": true
+  },
+  "2.3": {
+   "achieved": 15,
+   "counted": 26,
+   "target": "65.0%",
+   "actual": "57.7%",
+   "met": false
+  },
+  "3.1": {
+   "achieved": 14,
+   "counted": 26,
+   "target": "80.0%",
+   "actual": "53.8%",
+   "met": false
+  }
+ },
+ "students": {
+  "990001": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990002": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990003": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "990004": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "990005": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990006": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990007": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990008": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "990009": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990010": {
+   "1.1": false,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990011": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990013": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990014": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990015": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "990016": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990017": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "990018": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990019": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "990021": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "990022": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990023": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990024": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "990025": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990026": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990027": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "990028": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  }
+ }
+}

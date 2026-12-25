@@ -192,6 +192,97 @@ A first trial with Qwen3.5-4B (3 GB) on a Mac with an M5 Pro, 2026-12-24, with q
 
 Not measured: real specifications, real exam files, tables in Word, PDF, Windows, 16 GB without a graphics card.
 
+*Reading and linking inside Mateen, 2026-12-24.* `mateen read` now does the Files stage from the command line, and its
+workbook does the Check stage. Code alone reads the tables and questions; the model only proposes each question's outcome,
+five times with the outcomes in another order. Five equal answers fill the cell; anything else leaves it empty with the candidates.
+
+| Synthetic course | Questions | Right | Left empty | Wrong |
+|---|---|---|---|---|
+| Golden course, English | 14 | 13 | 1 | 0 |
+| Data structures, Arabic, written for this trial | 8 | 4 | 4 | 0 |
+
+With the empty one filled by hand, the golden course's outcome figures equal its answers. Both sets are small and synthetic, the
+Arabic one was labelled by its author, and "no wrong link" is not a promise: every question still needs the instructor's yes.
+PDF came on 2026-12-25 (see the [twenty tests](2026-12-25-twenty-tests.md)). Not yet: a course spread over several tables, and the model file's SHA-256 in the audit.
+
+*The Files and Check stages in the window, 2026-12-24.* The window now goes from Word files to the report. The check workbook stays
+the only copy of the course: each change is written to it at once, whole or not at all, and an edit saved in Excel is noticed.
+Changing a confirmed question, its outcome or a weight takes the confirmation back. With the real model on the Mac, reading and
+linking took about 25 seconds for the golden course (14 questions) and 15 for the Arabic one (8); the golden course's outcome figures,
+made only through the page, equal its answers. The self-test takes this route too. On a GitHub
+Windows computer it passed, and all 2,376 matrix cells and all report text equalled the Mac's for the same input. The model there was
+again the 1 MB one that writes nonsense, and the self-test chose the outcomes itself.
+
+*First real specifications, 2026-12-24.* Four computing specifications (Word, TP-153) that one Saudi university publishes on its own site
+were read without a change to the code: all 26 outcomes and 20 assessments, checked against the text from another converter, and all
+24 identity fields. They are kept outside the repository. Two things came out of it:
+
+- A file called "Final Exam" or "Assignment 1" was not joined to "Final Theory Exam" or "Assignment I". Fixed; an unclear name still stays empty.
+- Real outcomes lie closer together than the synthetic ones. With 8 questions written for the trial on one of these courses, the model
+  filled 2 and left 6 with two candidates each. The specification also says which
+  assessments measure each outcome. Mateen now reads that column to warn, not to choose. On 32 questions written for the four courses
+  (outcomes labelled by the author of the questions, before the run) the model filled 20 right, 0 wrong. Offering it only the outcomes of that
+  assessment, or using the column to settle a tie, also gave 20 right, and 2 wrong, both on the 3 questions that go against the specification.
+
+Not shown by it: other universities, Arabic specifications, real question papers, real marks, or time saved.
+
+*Three synthetic courses from three colleges, 2026-12-24* (`examples/synthetic-courses`, one in Arabic, papers written the way instructors write).
+At first Mateen read 23 of 40 questions right: marking forms stopped the whole reading, "(6)" was not seen as a mark, and parts with their
+own marks stayed one question. Fixed, now 41 of 41. The model linked 31 right, left 9 empty and none wrong. All 81 report figures were right once
+the outcomes were corrected. The same author wrote the papers, the answers and the fixes, so the second number says nothing about new papers.
+Seen in the suggestions, and fixed since: English text for the Arabic course, one plan although several outcomes missed their target, and no
+suggestion for one missed outcome (the filter refused "network failure" as a claim about results). The report's own headings are still English.
+
+*Faster and more accurate linking, 2026-12-25.* The outcomes now come first and stay the same through one try, so the model reads them
+once and not again with each question. The five tries run side by side, and so do the suggestions. The model is also asked whether a question belongs to the course:
+if it says no for most of a paper, the whole paper stays empty; a single doubt only adds a warning.
+
+| Mac M5 Pro, same model | Before | After |
+|---|---|---|
+| 72 questions used for tuning: right, wrong | 51, 0 | 57, 1 |
+| 40 new questions, four new courses: right, wrong | 23, 0 | 26, 0 |
+| 33 questions from another field, filled by mistake | 5 | 0 |
+| Linking, with the graphics chip, per question | 1.8 s | 1.0 s |
+| Linking, processor only, per question | 11 to 13 s | 7 s |
+| Suggestions for one course | 8 to 12 s | 4 to 7 s |
+| Engine memory after 13 questions, beside the model file | not measured | 1.7 GB |
+
+The new questions were written before the change and the author labelled them. The rule about whole papers was chosen after seeing them, so the zero for
+foreign questions needs new papers to confirm it. llama-server's own cache of old requests (`--cache-ram`) reached 7.5 GB in this trial and is
+now off, with the same speed and answers. Shorter answers (one letter, or the bare code) were faster and clearly less accurate, so they were not used.
+Not measured: an ordinary laptop with 8 or 16 GB.
+
+*The real model on Windows, 2026-12-25.* Three synthetic courses on GitHub's computers (one core, 8 GB, no graphics card): 30 of 40 right, 9 empty,
+1 wrong, and all 81 figures right, so the answers are as good as on the Mac. Linking took 13 to 16 minutes for a course and the suggestions 5 to 7.
+The engine used 4.0 GB at most. These computers are weaker than an ordinary laptop, which is still not measured.
+
+*Two tries instead of five, 2026-12-25.* The outcome is now asked for twice, and twice more in other words when the answer is not clear. The model writes one letter and
+never sees the codes, so a sentence hidden in a paper cannot point at one. This replaces the five tries described above. On Windows, four courses: 38 of 53 right, 0 wrong, 15 empty, 3.6 to 9.1 min
+for a course. All results, with the failures: [the twenty tests](2026-12-25-twenty-tests.md).
+
+*The author in the instructor's place, 2026-12-25.* A fourth synthetic course (accounting, in Arabic), done in the window from the first file to the
+finished report. **This is not a trial by faculty:** the author built the window and wrote the course, so it can find what blocks the way, not whether instructors
+understand it, trust it or save time.
+
+| What got in the way | Now |
+|---|---|
+| Linking kept the instructor waiting, 13 minutes or more on a weak computer | The check opens at once and the model links meanwhile, with the time left |
+| 3 clicks for each question the model hesitated on, 21 for 7 questions | The candidates are buttons and the next question opens: 8 clicks |
+| Accepting a suggestion meant Excel, typing "accept" and a second run | Edited and accepted in the window; the report is remade without the model |
+| The last page showed files, not results | Each outcome with its actual share and target |
+| The instructor's own mark sheet gave `sheet "Grades" is missing` | Arabic, and says what to do. The common messages about marks too |
+| Approved without any target, and nothing said so | A reminder beside the approval |
+| "(درجتان)" was not read as 2 marks | Read |
+
+Among candidates, the first is one that the specification measures by the question's assessment. In this course that alone settled 5 of 7, all right;
+the author wrote both, so this needs real courses. It only orders the buttons: the outcome is never filled from it.
+
+Tried and not used: three tries instead of five (40% less work; about 98 instead of 88 right of 125 and 2.5 instead of 1 wrong), and letting the model write only
+the code (9% faster on the processor, 85 right instead of 89, 0 wrong instead of 1).
+
+Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, the final "I reviewed" tick, the list of corrections to make in
+the original files, undo, and marks from photos.
+
 ## Building it: options
 
 1. **pywebview (proposed).** Python window around the system's web view. One language, reuses the engine
@@ -267,6 +358,11 @@ Official TP-154 form: its current version and terms of use are checked now. If a
 supplies their own copy and Mateen fills it on their computer. No form goes in the repository. Otherwise the
 draft follows the form's order and says it is not official.
 
+Checked 2026-12-24: the current form (July 2025) has six sections. Mateen's draft now
+follows all six, in order. What only the instructor knows (location, number of sections, last offering's actions, student
+evaluation) comes from an optional `[report]` table in the course file, and the window must ask for it. The form's terms of use were not checked. `examples/golden-course` holds a full synthetic course
+file with answers made without Mateen, and the first measurement of the local model on reading a specification.
+
 ## Order and gates
 
 1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and
@@ -281,9 +377,24 @@ draft follows the form's order and says it is not official.
 5. **The full four stages,** then installers for Mac and Windows.
 6. **Five courses from three or more instructors** before the public release.
 
+## Installing, and getting the model
+
+- **The model comes when a button is pressed,** never by itself: one public file (Apache-2.0) at a fixed version, checked by size and SHA-256
+  before it gets its name. A stop, a lost connection or a closed window keeps what came. A page that a network puts in its place is refused.
+- **It lives in `%LOCALAPPDATA%\Mateen\model`,** apart from the program, so an update does not bring it again.
+- **The Windows installer (Inno Setup) is for one user,** without an administrator. It refuses to replace Mateen while it is open, clears the old
+  parts, and says when WebView2 is missing. Removing asks about the model, and a silent removal keeps it.
+- **It is unsigned.** Windows may warn, and a managed university computer may refuse it. Only signing or the university's own IT solves that.
+- **Updates are asked about, never assumed.** On the first opening Mateen asks whether it may look. If so it reads `update.json` of the latest
+  release: no version number, name or identifier is sent, though the site sees an internet address as with any page. "No" is kept and can be changed below.
+- **Only a signed release is taken.** `update.json` holds the version, size and SHA-256, signed with Ed25519. The public half is in the program and
+  the private half on the maker's computer only, so taking over the GitHub account is not enough to send instructors a program. An older version is refused.
+  Losing the private key means installed copies can never be updated by the button.
+- **It never happens in the middle of work.** The button is closed while Mateen reads, links or writes. It fetches, checks, closes, and the installer opens the new one.
+- **This is not Windows signing.** That is a certificate that Windows itself checks, and is still missing.
+
 ## Not decided
 
-- How the 3 GB model reaches the instructor, and pinning its SHA-256 either way.
 - Signing the app on Mac and Windows, its cost, and how updates arrive.
 - Which computers are the minimum.
 - Who answers users and follows changes to the forms.

@@ -1,28 +1,60 @@
-"""Mateen in a window: choose the files, make the report, open it.
+"""Mateen in a window: read the course files, check them, make the report, open it.
 
 A trial of the desktop app: one report, with or without the model on this computer.
-The page can call the five public methods of App and nothing else. It is given file names, never places.
+The page can call the public methods of App and nothing else. It is given file names, never places.
 """
 
+import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import threading
+import time
 from base64 import b64encode
 from pathlib import Path
 
-from .cli import build, load
-from .drafts import fingerprint, places, suggest, write_drafts
+from . import review, update
+from .check import write_check
+from .cli import build, load, read_files
+from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
+from .fetch import Fetch, FetchError
+from .files import sheet_names
+from .inputs import load_course
+from .intake import read_specification
 from .model import InputError
+from .propose import Interrupted, propose
+from .report import percent
+from .roster import load_roster
+from .template import write_template
 
 HERE = Path(__file__).parent
+EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
-    "course": ("Course file (*.toml)",),
+    "files": ("Course files (*.docx;*.pdf)",),  # the specification and the papers together
+    "specification": ("Word and PDF (*.docx;*.pdf)",),
+    "papers": ("Word and PDF (*.docx;*.pdf)",),  # one or more
+    "students": ("Excel (*.xlsx)",),
+    "course": ("Course file (*.toml;*.xlsx)",),
     "grades": ("Excel (*.xlsx)",),
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
 }
+# What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
+REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
+
+
+def _memory() -> Path:
+    """Where Mateen keeps the place of the model and the facts that repeat."""
+    if os.name == "nt":
+        home = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    elif sys.platform == "darwin":
+        home = Path.home() / "Library" / "Application Support"
+    else:
+        home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return home / "Mateen" / "settings.json"
 
 
 def _bundled_engine() -> str:
@@ -51,78 +83,523 @@ def _new_folder(beside: Path) -> Path:
             n += 1
 
 
+def _new_file(beside: Path, name: str) -> Path:
+    """name.xlsx, or name 2.xlsx: an earlier file is never replaced."""
+    n, path = 1, beside / f"{name}.xlsx"
+    while path.exists():
+        n += 1
+        path = beside / f"{name} {n}.xlsx"
+    return path
+
+
+def _stamp(path: Path) -> tuple[int, int]:
+    s = path.stat()
+    return s.st_mtime_ns, s.st_size
+
+
 class App:
-    def __init__(self, engine: str | None = None):
+    def __init__(self, engine: str | None = None, memory: Path | None = None):
         self._engine = engine or _bundled_engine()
         self._files: dict[str, Path] = {}
         self._ask = lambda kind: None  # opens the file window; set by main
+        self._quit = lambda: None  # closes the window; set by main
+        self._offer: update.Offer | None = None  # a newer Mateen
+        self._setup: Fetch | None = None  # its installer, on the way
+        self._update_file: Path | None = None  # here and checked: main runs it when the window has closed
+        self._update_trouble = ""
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._local: LocalModel | None = None
         self._stopped = False
+        self._linking: dict | None = None  # the model at work while the instructor checks
+        self._linker: threading.Thread | None = None
         self._out: Path | None = None
+        self._papers: list[Path] = []
+        self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
+        self._approved = False
+        self._kept: list[str] = []  # about the linking: an edit does not clear them
+        self._memory = memory
         self._reset("files")
+        model = self._remembered().get("model")
+        if isinstance(model, str) and Path(model).is_file():
+            self._files["model"] = Path(model)
+        self._fetch = self._new_fetch()
+        self._getting, self._trouble = False, ""
+        if self._memory and "model" not in self._files and self._fetch.ready():
+            self._files["model"] = self._fetch.path
+
+    def _remembered(self) -> dict:
+        try:
+            kept = json.loads(self._memory.read_text(encoding="utf-8")) if self._memory else {}
+        except (OSError, ValueError):
+            kept = {}
+        return kept if isinstance(kept, dict) else {}
+
+    def _remember(self, **kept) -> None:
+        if self._memory:
+            try:
+                self._memory.parent.mkdir(parents=True, exist_ok=True)
+                self._memory.write_text(json.dumps(self._remembered() | kept, ensure_ascii=False, indent=1), encoding="utf-8")
+            except OSError:
+                pass  # only a convenience
 
     def _reset(self, phase: str) -> None:
         self._phase, self._step = phase, ""
         self._problems: list[str] = []
         self._notes: list[str] = []
         self._outputs: list[str] = []
+        self._results: list[dict] = []
+        self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
 
     def status(self) -> dict:
         return {
             "phase": self._phase,
             "step": self._step,
             "ready": {"course", "grades"} <= set(self._files) and self._phase != "working",
-            "files": {k: p.name for k, p in self._files.items()},
+            "linking": self._linking["progress"] if self._linking else None,
+            "approved": self._approved,
+            "check": self._checkable() is not None,
+            "files": {k: p.name for k, p in self._files.items()}
+            | ({"papers": "، ".join(p.name for p in self._papers)} if self._papers else {}),
             "problems": self._problems,
-            "notes": self._notes,
+            "notes": [*self._kept, *self._notes],
             "outputs": self._outputs,
+            "results": self._results,
+            "getting": {
+                "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
+                "done": self._fetch.done,
+                "all": self._fetch.size,
+                "trouble": self._trouble,
+            },
+            "update": self._update_status(),
             "folder": self._out.name if self._out else "",
         }
 
     def pick(self, kind: str) -> dict:
         if kind in KINDS and self._phase != "working":
             chosen = self._ask(kind)
-            if chosen:
+            if chosen and kind == "files":
+                self._take([Path(p) for p in chosen])
+            elif chosen and kind == "papers":
+                self._papers = [Path(p) for p in chosen]
+            elif chosen and kind == "course":
+                self._open_course(Path(chosen))
+            elif chosen:
                 self._files[kind] = Path(chosen)
+                if kind == "model":
+                    self._remember(model=str(chosen))
+        return self.status()
+
+    # --- A newer Mateen, looked for only with the instructor's permission
+
+    def _update_status(self) -> dict:
+        able, answer = update.possible(), self._remembered().get("updates")
+        return {
+            "version": update.VERSION,
+            "able": able,
+            "ask": able and not isinstance(answer, bool),
+            "on": able and answer is True,
+            "new": self._offer.version if self._offer else "",
+            "notes": self._offer.notes if self._offer else "",
+            "done": self._setup.done if self._setup else 0,
+            "all": self._offer.size if self._offer else 0,
+            "state": "ready" if self._update_file else "getting" if self._setup else "",
+            "trouble": self._update_trouble,
+        }
+
+    def _look_for_update(self) -> None:
+        if self._memory:
+            shutil.rmtree(self._memory.parent / "update", ignore_errors=True)  # the installer of this version
+        if update.possible() and self._remembered().get("updates") is True:
+
+            def look() -> None:
+                offer = update.newest(update.VERSION)
+                if self._remembered().get("updates") is True:
+                    self._offer = offer
+
+            threading.Thread(target=look, daemon=True).start()
+
+    def look_for_updates(self, allowed: bool) -> dict:
+        if not self._setup:
+            self._remember(updates=allowed is True)
+            self._offer = None
+            self._look_for_update()
+        return self.status()
+
+    def update(self) -> dict:
+        """Fetch the installer, then close: it needs Mateen out of the way. Everything the instructor did is saved already."""
+        with self._lock:
+            if self._offer and self._memory and not self._setup and not self._busy():
+                offer, self._update_trouble = self._offer, ""
+                self._setup = Fetch(self._memory.parent / "update", offer.url, f"Mateen-setup-{offer.version}.exe", offer.size, offer.sha256)
+                threading.Thread(target=self._get_update, args=(self._setup,), daemon=True).start()
+        return self.status()
+
+    def _busy(self) -> bool:
+        return self._phase == "working" or self._linking is not None or self._getting
+
+    def _get_update(self, fetch: Fetch) -> None:
+        try:
+            path = fetch.run()
+        except Exception as e:
+            self._update_trouble = str(e) if isinstance(e, FetchError) else f"{type(e).__name__}: {e}"
+            path = None
+        with self._lock:
+            if path and not self._busy():
+                self._update_file = path
+            else:  # work began meanwhile: the button is there again, and the file is on the disk
+                self._setup = None
+        if self._update_file:
+            self._quit()
+
+    def _start_update(self) -> None:
+        if self._update_file and self._offer:
+            update.start(self._update_file, self._offer)
+
+    # --- The model file, from the internet, when the instructor asks for it
+
+    def _new_fetch(self) -> Fetch:
+        return Fetch((self._memory or _memory()).parent / "model")
+
+    def get_model(self) -> dict:
+        with self._lock:
+            if not self._getting:
+                self._fetch, self._trouble, self._getting = self._new_fetch(), "", True
+                # It may be waiting for the network when the window closes. What came is on the disk already.
+                threading.Thread(target=self._get, args=(self._fetch, self._files.get("model")), daemon=True).start()
+        return self.status()
+
+    def _get(self, fetch: Fetch, before: Path | None) -> None:
+        path, trouble = None, ""
+        try:
+            path = fetch.run()
+        except FetchError as e:
+            trouble = str(e)
+        except Exception as e:
+            trouble = f"{type(e).__name__}: {e}"
+        with self._lock:
+            if self._fetch is not fetch or fetch.stopped:
+                return
+            self._getting, self._trouble = False, trouble
+            if path and self._files.get("model") == before:  # not if another was chosen meanwhile
+                self._files["model"] = path
+                self._remember(model=str(path))
+
+    def stop_getting(self) -> dict:
+        """What came is kept, for the next time."""
+        with self._lock:
+            if self._getting:
+                self._fetch.stop()
+                self._getting = False
+        return self.status()
+
+    def _open_course(self, path: Path) -> None:
+        self._reset("files")
+        self._new_course(path)
+        if self._checkable():
+            self._phase = "review"
+        else:
+            self.approve()
+
+    def _take(self, paths: list[Path]) -> None:
+        """Files chosen or dropped together: each goes to its place by what is in it."""
+        if self._phase == "working":
+            return
+        self._notes = []
+        for path in paths:
+            kind = path.suffix.lower()
+            if kind == ".gguf":
+                self._files["model"] = path
+                self._remember(model=str(path))
+            elif kind in (".docx", ".pdf"):
+                try:
+                    found = read_specification(path)
+                    outcomes = bool(found.clos)
+                except InputError:  # reading it says why
+                    outcomes = False
+                if outcomes:
+                    self._files["specification"] = path
+                    self._papers = [p for p in self._papers if p != path]
+                elif path not in self._papers:
+                    self._papers = [*self._papers, path]
+            elif kind == ".xlsx" and (sheets := sheet_names(path)):
+                if {"Course", "Questions"} <= sheets:
+                    self._open_course(path)
+                    return
+                if "Grades" in sheets and self._approved:
+                    self._files["grades"] = path
+                else:
+                    self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
+            else:
+                self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
+
+    def restart(self) -> dict:
+        """The next course. The files of this one stay where they are."""
+        if self._phase != "working":
+            self._new_course(Path())
+            for kind in ("course", "specification"):
+                self._files.pop(kind, None)
+            self._papers, self._out = [], None
+            self._reset("files")
         return self.status()
 
     def start(self) -> dict:
         with self._lock:
             if self.status()["ready"]:
-                self._reset("working")
-                self._stopped = False
-                self._thread = threading.Thread(target=self._work, args=(dict(self._files),))
-                self._thread.start()
+                self._go(self._work)
+        return self.status()
+
+    def _go(self, work) -> None:
+        self._reset("working")
+        self._stopped = False
+        self._thread = threading.Thread(target=work, args=(dict(self._files),))
+        self._thread.start()
+
+    def _new_course(self, path: Path) -> None:
+        """Marks of another course can have the same item names, so nothing of the last course stays."""
+        self._stop_linking()
+        for kind in ("grades", "drafts", "students"):
+            self._files.pop(kind, None)
+        self._files["course"], self._seen, self._approved = path, None, False
+        self._kept = []
+
+    # --- Reading the instructor's files, then checking what was read
+
+    def read(self) -> dict:
+        with self._lock:
+            if "specification" in self._files and self._phase != "working":
+                self._approved = False
+                self._stop_linking()
+                self._go(self._read)
+        return self.status()
+
+    def _read(self, files: dict[str, Path]) -> None:
+        phase = "failed"
+        try:
+            self._step = "read"
+            spec, questions = read_files(files["specification"], self._papers)
+            path = _new_file(files["specification"].parent, "course")
+            write_check(path, spec, questions, None)
+            self._new_course(path)
+            if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
+                # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
+                self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": None}
+                self._linker = threading.Thread(target=self._link, args=(run, path, files["model"], spec, questions))
+                self._linker.start()
+            phase = "review"
+        except InputError as e:
+            self._problems = e.problems
+        except Exception as e:
+            self._problems.append(f"{type(e).__name__}: {e}")
+        finally:
+            self._phase = phase
+
+    def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
+        linked, left, trouble = list(questions), list(range(len(questions))), ""
+
+        def done(n: int) -> None:
+            run["progress"] = [len(questions) - len(left) + n, len(questions)]
+
+        try:
+            for _ in range(2):  # an engine that dies is started once more, for the questions that remain
+                run["local"] = LocalModel(model, self._engine)
+                if run["stopped"]:
+                    return
+                asked = [questions[n] for n in left]
+                try:
+                    with run["local"] as local:
+                        answers, rest, trouble = propose(asked, spec.clos, local.link, done), [], ""
+                except Interrupted as e:
+                    answers, rest, trouble = e.questions, e.left, str(e)
+                if run["stopped"]:
+                    return
+                for n, answer in zip(left, answers, strict=True):
+                    linked[n] = answer
+                left = [left[n] for n in rest]
+                if not left:
+                    break
+            if trouble:
+                self._kept.append(trouble)
+            found = [
+                (q.source, q.text, new.outcome, new.note.removesuffix(q.note).strip())
+                for q, new in zip(questions, linked, strict=True) if not q.outcome
+            ]  # fmt: skip
+            while not self._linked(run, path, found, {c.code: c.text for c in spec.clos}, model.name):
+                time.sleep(EXCEL_WAIT)
+        except EngineError as e:  # what was read is still useful
+            if not run["stopped"]:
+                self._kept.append(str(e))
+        except Exception as e:
+            self._kept.append(f"{type(e).__name__}: {e}")
+        finally:
+            if self._linking is run:
+                self._linking = None
+
+    def _linked(self, run: dict, path: Path, *found) -> bool:
+        """Put the outcomes in the workbook. False: Excel has it open, so try again later."""
+        with self._lock:
+            if self._linking is not run:
+                return True  # stopped, or another course is open
+            if (path.parent / f"~${path.name}").exists():
+                return False
+            try:
+                shown = self._seen == _stamp(path)
+                review.link(path, *found)
+                if shown:  # the page has every change made in Excel, and no row has moved
+                    self._seen = _stamp(path)
+            except OSError:
+                return False
+            self._linking = None
+            return True
+
+    def _stop_linking(self) -> None:
+        run, self._linking = self._linking, None
+        if run:
+            run["stopped"] = True
+            if run["local"]:
+                run["local"].stop()
+
+    def _checkable(self) -> Path | None:
+        course = self._files.get("course")
+        return course if course and course.suffix.lower() == ".xlsx" else None
+
+    def review(self) -> dict | None:
+        """What the check workbook holds now."""
+        return self._reviewed("")
+
+    def _reviewed(self, notice: str) -> dict | None:
+        path = self._checkable()
+        if path is None:
+            return None
+        try:
+            stamp = _stamp(path)
+            seen = review.view(path)
+        except (InputError, OSError) as e:
+            self._problems = e.problems if isinstance(e, InputError) else [f"{path.name}: the file cannot be opened."]
+            return None
+        self._seen = stamp
+        kept = self._remembered().get("course")
+        blank = {f: v for f, v in kept.items() if f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
+        return {**seen, "notice": notice, "usual": blank}
+
+    def usual(self) -> dict | None:
+        """Fill the facts that repeat as in the last course, where the instructor has not written another."""
+
+        def work(path: Path) -> None:
+            for field, value in blank.items():
+                review.change(path, "course", 0, field, value)
+
+        blank = (self.review() or {}).get("usual", {})
+        return self._edit(work)
+
+    def _remember_course(self) -> None:
+        if self._memory and (path := self._checkable()):
+            course = review.view(path)["course"]
+            self._remember(course={f: course[f]["value"] for f in REPEATS if course.get(f, {}).get("value")})
+
+    def _edit(self, work, *args) -> dict | None:
+        path, notice = self._checkable(), ""
+        with self._lock:
+            if path is None or self._phase == "working":
+                return None
+            try:
+                if (path.parent / f"~${path.name}").exists():  # Excel has it open, and its next save would undo this one
+                    notice = "locked"
+                elif self._seen not in (None, _stamp(path)):
+                    notice = "changed"  # saved in Excel meanwhile: rows may have moved, so show it first
+                else:
+                    work(path, *args)
+                    self._reset("review")  # an earlier report no longer matches; its files stay in their folder
+                if notice != "locked":
+                    self._approved = False
+            except review.Refused:
+                notice = "value"
+            except InputError as e:
+                self._problems = e.problems
+                return None
+            except OSError:
+                notice = "locked"
+            return self._reviewed(notice)
+
+    def change(self, part: str, row: int, field: str, text: str) -> dict | None:
+        return self._edit(review.change, part, row, field, text)
+
+    def add(self, part: str, row: int | None = None) -> dict | None:
+        return self._edit(review.add, part, row)
+
+    def remove(self, part: str, row: int) -> dict | None:
+        return self._edit(review.remove, part, row)
+
+    def confirm(self, rows: list[int]) -> dict | None:
+        return self._edit(review.confirm, rows)
+
+    def approve(self) -> dict:
+        """Mateen's own checks on the course file. The instructor's yes is already in it."""
+        if "course" in self._files and self._phase != "working":
+            self._problems, self._approved = [], False
+            try:
+                load_course(self._files["course"])
+                self._approved = True
+                self._stop_linking()  # every question has its outcome
+                self._remember_course()
+            except InputError as e:
+                self._problems = e.problems
+        return self.status()
+
+    def template(self) -> dict:
+        """An empty grade file beside the course file, from the class list if one was chosen."""
+        if self._approved and self._phase != "working":
+            self._problems, self._notes = [], []
+            try:
+                course = load_course(self._files["course"])
+                students, notes = load_roster(self._files["students"], course) if "students" in self._files else ([], [])
+                path = _new_file(self._files["course"].parent, "grades")
+                write_template(path, course, students)
+                self._files["grades"] = path
+                self._notes = [n for n in notes if "no column is headed" not in n]  # most lists hold names only
+            except InputError as e:
+                self._problems = e.problems
+            except OSError as e:
+                self._problems = [f"Could not write the file: {e.strerror}"]
         return self.status()
 
     def cancel(self) -> dict:
         """Stops the model. A report that is already finished stays."""
         self._stopped = True
+        self._stop_linking()
         if self._local:
             self._local.stop()
         return self.status()
 
     def open_file(self, name: str) -> None:
+        """One of the files Mateen made, or the course and grade files in use. By name, never by place."""
         if name in self._outputs:
             _open(self._out / name)
+        elif name in ("course", "grades") and name in self._files:
+            _open(self._files[name])
 
     def _close(self) -> None:
+        if self._setup:
+            self._setup.stop()
+        self.stop_getting()
         self.cancel()
-        if self._thread:
-            self._thread.join()
+        for thread in (self._thread, self._linker):
+            if thread:
+                thread.join()
 
     def _work(self, files: dict[str, Path]) -> None:
         phase = "failed"
         try:
             self._step = "report"
-            load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            course, _, results = load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            self._results = [
+                {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
+                for c, r in zip(facts(course, results)["clos"], results.clos, strict=True)
+            ]
             self._out = _new_folder(files["grades"].parent)
-            made = build(files["course"], files["grades"], self._out, files.get("drafts"), self._notes.append)
-            self._outputs = [p.name for p in made]
+            self._build(files, files.get("drafts"))
             phase = "done"
-            if "model" in files and not self._stopped:
+            if "model" in files and "drafts" not in files and not self._stopped:
                 self._step = "model"
                 self._suggest(files)
         except InputError as e:
@@ -138,6 +615,60 @@ class App:
                 self._out.rmdir()
             self._phase = phase
 
+    def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
+        self._outputs = [p.name for p in build(files["course"], files["grades"], self._out, drafts, self._notes.append)]
+
+    # --- The model's suggestions, decided one by one, then the report with the accepted ones
+
+    def suggestions(self) -> list[dict] | None:
+        try:
+            return view_drafts(self._drafts[0]) if self._drafts else None
+        except Exception:  # moved, or damaged in Excel
+            return None
+
+    def decide(self, row: int, decision: str, text: str, actions: str, support: str) -> str:
+        """Saved at once. Returns why it was not, as in a review."""
+        with self._lock:
+            if not self._drafts or self._phase == "working":
+                return "value"
+            path = self._drafts[0]
+            try:
+                if (path.parent / f"~${path.name}").exists():
+                    return "locked"
+                decide(path, row, decision, text, actions, support)
+            except review.Refused:
+                return "value"
+            except OSError:
+                return "locked"
+        return ""
+
+    def finish(self) -> dict:
+        """The report again, with the accepted suggestions, in a folder of its own."""
+        with self._lock:
+            if self._drafts and self._phase == "done":
+                before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out")}
+                self._go(lambda files: self._finish(before))
+        return self.status()
+
+    def _finish(self, before: dict) -> None:
+        drafts, files = before["_drafts"]
+        self._step, made = "report", None
+        try:
+            load(files["course"], files["grades"], lambda text: None)
+            self._out = made = _new_folder(files["grades"].parent)
+            self._build(files, drafts)
+        except InputError as e:
+            self._problems = e.problems
+        except Exception as e:
+            self._problems = [f"{type(e).__name__}: {e}"]
+        finally:
+            if self._problems and made and not any(made.iterdir()):
+                made.rmdir()
+            for name, value in before.items():
+                if self._problems or name in ("_results", "_drafts"):
+                    setattr(self, name, value)
+            self._phase = "done"
+
     def _suggest(self, files: dict[str, Path]) -> None:
         course, _, results = load(files["course"], files["grades"], lambda text: None)
         self._local = LocalModel(files["model"], self._engine)
@@ -150,6 +681,7 @@ class App:
             self._local = None
         write_drafts(self._out / "drafts.xlsx", rows, fingerprint(course, results), files["model"].name)
         self._outputs = [*self._outputs, "drafts.xlsx"]
+        self._drafts = self._out / "drafts.xlsx", files
         if dropped:
             self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
 
@@ -162,17 +694,72 @@ def page() -> str:
     return text
 
 
+def _offline(arguments: str) -> str:
+    """What Edge WebView2 is started with, so that it reaches no other computer. msOneAuthWAM: it would call Microsoft's sign-in by a way of its own."""
+    features = [f for part in re.findall(r"--disable-features=(\S+)", arguments) for f in part.split(",")] + ["msOneAuthWAM"]
+    rest = re.sub(r"\s*--disable-features=\S+", "", arguments).split()
+    return " ".join([*rest, f"--disable-features={','.join(features)}", '--host-resolver-rules="MAP * ~NOTFOUND"', "--proxy-server=http://127.0.0.1:9",
+                     "--disable-background-networking", "--disable-component-update", "--disable-domain-reliability", "--no-pings"])  # fmt: skip
+
+
+def _stay_here() -> None:
+    """Edge WebView2 draws the page on Windows, and by itself it calls Microsoft. The page needs no other computer.
+
+    The arguments are given in code: from the environment they are not read when Mateen runs as an administrator."""
+    from webview.platforms import edgechromium
+
+    class Offline(edgechromium.EdgeChrome):
+        def __init__(self, form, window, cache_dir):
+            def added(_, event):  # after the library has set its own arguments, and before the page's program starts
+                if made := getattr(event.Control, "CreationProperties", None):
+                    made.AdditionalBrowserArguments = _offline(made.AdditionalBrowserArguments or "")
+
+            form.ControlAdded += added
+            super().__init__(form, window, cache_dir)
+
+    edgechromium.EdgeChrome = Offline
+
+
+def _show_running():
+    """The installer looks for this name, and asks to close Mateen before it replaces or removes it. Kept until Mateen ends."""
+    import ctypes
+
+    return ctypes.windll.kernel32.CreateMutexW(None, False, "MateenIsOpen")
+
+
 def main() -> None:
     import webview
+    from webview.dom import DOMEventHandler
 
-    app = App()
-    window = webview.create_window("متين", html=page(), js_api=app, width=900, height=760, min_size=(620, 520))
+    if os.name == "nt":
+        _stay_here()
+        _show_running()
+    app = App(memory=None if "--self-test" in sys.argv and not {"--get", "--update"} & set(sys.argv) else _memory())
+    window = webview.create_window(
+        "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
+        maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
+    )  # fmt: skip
 
-    def ask(kind: str) -> str | None:
-        chosen = window.create_file_dialog(webview.FileDialog.OPEN, file_types=KINDS[kind])
-        return chosen[0] if chosen else None
+    def ask(kind: str) -> str | list[str] | None:
+        many = kind in ("papers", "files")
+        chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
+        return (list(chosen) if many else chosen[0]) if chosen else None
 
     app._ask = ask
+    app._quit = window.destroy
+    app._look_for_update()
+
+    def drop(event: dict) -> None:
+        """Files dropped on the window. The page learns their names only."""
+        found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
+        if any(found) and window.evaluate_js("stage") in ("files", "work"):
+            app._take([Path(p) for p in found if p])
+            window.evaluate_js("dropped(); 0")
+
+    def listen() -> None:
+        window.dom.document.events.drop += DOMEventHandler(drop, prevent_default=True)
+
+    window.events.loaded += listen
     test = None
     if "--self-test" in sys.argv:
         from .selftest import run
@@ -182,6 +769,7 @@ def main() -> None:
         webview.start(test, (app, window) if test else None)
     finally:
         app._close()
+    app._start_update()
 
 
 if __name__ == "__main__":

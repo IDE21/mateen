@@ -9,11 +9,12 @@ from .assessment import Results
 from .drafts import Drafts
 from .inputs import SHEET, item_columns, photo_papers
 from .model import Course, Student
+from .report import BANNER
 
 RULE = (
     "actual = achieved / counted. A student achieves the outcome when marks earned are at least "
     "mastery_threshold x marks available. absent = 0; excused items are left out; "
-    "withdrawn, denied and incomplete students are not counted."
+    "withdrawn, denied, in progress and incomplete students are not counted."
 )
 
 
@@ -49,6 +50,7 @@ def write_audit(
             }
         )
     data = {
+        "notice": BANNER,
         "mateen_version": version("mateen"),
         "inputs": [_source(p) for p in inputs],
         "drafts": drafts

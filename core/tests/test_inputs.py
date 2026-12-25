@@ -200,3 +200,27 @@ def test_formula_student_key_rejected(files):
 def test_control_character_in_course_text_rejected(files):
     files.edit_course('title = "Data Structures"', 'title = "Data\\u0001Structures"')
     assert any("title" in p for p in course_problems(files))
+
+
+@pytest.mark.parametrize(
+    "extra, field",
+    [
+        ("[report]\nsections = 0", "sections"),
+        ("[report]\nsections = 1.5", "sections"),
+        ("[report]\nlocation = 5", "location"),
+        ('[report]\ndate = "yesterday"', "date"),
+        ('[report]\nfirst_offering = "yes"', "first_offering"),
+        ('[report]\nlocaton = "Main campus"', "locaton"),
+        ("report = 5", "report"),
+        ("[[previous_actions]]\nachieved = 0.5", "action"),
+        ('[[previous_actions]]\naction = "Add a quiz"', "achieved"),
+        ('[[previous_actions]]\naction = "Add a quiz"\nachieved = 80', "achieved"),
+        ('[report]\nfirst_offering = true\n[[previous_actions]]\naction = "Add a quiz"\nachieved = 1', "first_offering"),
+    ],
+)
+def test_report_facts_are_checked(files, extra, field):
+    # Bare keys belong before the first table of a TOML file.
+    files.write_course(f"{extra}\n{files.course.read_text()}")
+    with pytest.raises(InputError) as e:
+        load_course(files.course)
+    assert len(e.value.problems) == 1 and field in e.value.problems[0]

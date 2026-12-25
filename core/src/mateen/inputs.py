@@ -6,12 +6,13 @@ Messages name the file and the cell or field, never a student key.
 import re
 import tomllib
 from collections import Counter
+from datetime import date, datetime
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
-from openpyxl import load_workbook
-
+from .check import read_check
+from .files import TooLarge, open_book
 from .model import (
     ABSENT,
     DOMAINS,
@@ -22,6 +23,8 @@ from .model import (
     Course,
     InputError,
     Item,
+    PreviousAction,
+    ReportFacts,
     Student,
 )
 
@@ -103,16 +106,55 @@ class _Reader:
                 self.add(f'{what} "{used}" is used {count} times (capital letters do not count).')
 
 
+def _report_facts(r: _Reader, data: dict) -> ReportFacts:
+    """The optional [report] table and [[previous_actions]] list."""
+    given = r.table(data, "report") if "report" in data else None
+    given = given or {}
+    known = ("location", "sections", "date", "first_offering", "student_evaluation")
+    for field in given:
+        if field not in known:  # a typing mistake would otherwise leave a gap in the report unnoticed
+            r.add(f'[report]: "{field}" is not known. Use: {", ".join(known)}.')
+    texts = {f: r.text(given, f, "[report]") for f in ("location", "student_evaluation") if f in given}
+    sections, day, first = given.get("sections"), given.get("date"), given.get("first_offering", False)
+    if "sections" in given and (type(sections) is not int or sections < 1):
+        r.add('[report]: "sections" must be a whole number, 1 or more.')
+    if "date" in given and (not isinstance(day, date) or isinstance(day, datetime)):
+        r.add('[report]: "date" must be written like 2026-12-24, without quotes.')
+    if not isinstance(first, bool):
+        r.add('[report]: "first_offering" must be true or false, without quotes.')
+
+    actions = []
+    for i, t in enumerate(r.tables(data, "previous_actions") if "previous_actions" in data else [], 1):
+        where = f"previous action {i}"
+        actions.append(
+            PreviousAction(
+                r.text(t, "action", where),
+                r.number(t, "achieved", where, 0, 1, low_ok=True),
+                r.text(t, "comment", where) if "comment" in t else None,
+            )
+        )
+    if first is True and actions:
+        r.add('[report]: "first_offering" is true, so there can be no [[previous_actions]]. Remove one of them.')
+    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions))
+
+
 def load_course(path: Path) -> Course:
+    """From course.toml, or from the workbook that mateen read made and the instructor checked."""
     path = Path(path)
+    return _course(read_check(path) if path.suffix.lower() == ".xlsx" else _toml(path), path.name)
+
+
+def _toml(path: Path) -> dict:
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
     except OSError:
         raise InputError([f"{path.name}: the file cannot be opened."]) from None
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         raise InputError([f"{path.name}: not a valid TOML file ({e})."]) from None
 
-    r = _Reader(path.name)
+
+def _course(data: dict, file: str) -> Course:
+    r = _Reader(file)
     course = r.table(data, "course")
     identity = {f: r.text(course, f, "[course]") for f in COURSE_FIELDS} if course is not None else {}
     policy = r.table(data, "policy")
@@ -155,6 +197,8 @@ def load_course(path: Path) -> Course:
             )
         )
 
+    report = _report_facts(r, data)
+
     r.unique([a.id for a in assessments], "assessment id")
     r.unique([c.code for c in clos], "CLO code")
     r.unique([i.id for i in items], "item id")
@@ -185,6 +229,7 @@ def load_course(path: Path) -> Course:
         assessments=tuple(assessments),
         clos=tuple(clos),
         items=tuple(items),
+        report=report,
     )
 
 
@@ -248,10 +293,17 @@ def header(cells, course: Course, file: str) -> dict[str, int]:
     return {n: i for i, n in enumerate(names) if n}
 
 
+def personal(key: str) -> bool:
+    """A name, an address or a university number, not a code."""
+    return bool(re.fullmatch(r"\D{0,2}\d{7,}", key)) or "@" in key or sum(len(w) > 1 and w.isalpha() for w in re.split(r"[\s.,_]+", key)) > 1
+
+
 def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
     path = Path(path)
     try:
-        wb = load_workbook(path)  # formulas stay visible so they can be rejected
+        wb = open_book(path)  # formulas stay visible so they can be rejected
+    except TooLarge:
+        raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     if SHEET not in wb.sheetnames:
@@ -282,10 +334,10 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
             problem(key_cell, f"same student_key as {seen[key]}.")
         else:
             seen[key] = key_cell.coordinate
-            if re.fullmatch(r"\d{9}", key):
+            if personal(key):
                 warnings.append(
-                    f"{path.name} {SHEET}!{key_cell.coordinate}: this looks like a university ID. "
-                    "Use a random code, because the matrix shows student_key."
+                    f"{path.name} {SHEET}!{key_cell.coordinate}: this student_key looks like a name or a university number. "
+                    f'The matrix shows "row {key_cell.row}" instead.'
                 )
 
         status = "active" if blank(status_cell.value) else str(status_cell.value).strip().lower()
@@ -319,13 +371,17 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                     message = _total_problem(cells[columns[total_heading(a)]], a, course, scores)
                     if message:
                         problem(cells[columns[total_heading(a)]], message)
-        else:  # shown in the matrix as entered, never counted
+        else:  # shown in the matrix, never counted. A remark stays in the grade file: it may name the student
             for item in maxima:
                 value = cells[columns[item]].value
-                if not blank(value):
-                    mark = number(value)
-                    scores[item] = str(value).strip() if mark is None else mark
+                word = str(value).strip().lower()
+                if (mark := number(value)) is not None or word in (ABSENT, EXCUSED):
+                    scores[item] = word if mark is None else mark
         students.append(Student(key, status, key_cell.row, scores))
+
+    hidden = [s.row for s in students if s.row in wb[SHEET].row_dimensions and wb[SHEET].row_dimensions[s.row].hidden]
+    if hidden:
+        warnings.append(f"{path.name} {SHEET}: hidden rows are counted too: {', '.join(map(str, hidden))}.")
 
     if PHOTOS in wb.sheetnames:
         problems += [
@@ -342,13 +398,13 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
 
 def item_columns(path: Path) -> dict[str, str]:
     """Column letter of each heading in a grade file that already loaded cleanly."""
-    ws = load_workbook(path)[SHEET]
+    ws = open_book(path)[SHEET]
     return {str(c.value).strip(): c.column_letter for c in ws[1] if not blank(c.value)}
 
 
 def photo_papers(path: Path) -> list[dict]:
     """Which assessments were read from photos, how many papers, and by which reader."""
-    wb = load_workbook(path)
+    wb = open_book(path)
     if PHOTOS not in wb.sheetnames:
         return []
     rows = wb[PHOTOS].iter_rows(min_row=2, max_col=7, values_only=True)

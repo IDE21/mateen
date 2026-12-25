@@ -1,5 +1,6 @@
 """Write the draft course report: computed facts, plus only the wording the instructor accepted."""
 
+import datetime
 import re
 from fractions import Fraction
 from pathlib import Path
@@ -9,6 +10,7 @@ from docx.enum.section import WD_ORIENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 from .assessment import Results
 from .model import Course, Row
@@ -68,14 +70,34 @@ def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
     return table
 
 
+def _right_to_left(doc) -> None:
+    """Paragraphs that begin in Arabic: without this, Word mixes up the order of their words and numbers."""
+    after = ("adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+             "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")  # fmt: skip
+    for p in doc.element.body.iter(qn("w:p")):
+        paragraph = Paragraph(p, doc)
+        first = re.search(r"[^\W\d_]", paragraph.text)
+        if not first or not "\u0600" <= first[0] <= "\u06ff":
+            continue
+        p.get_or_add_pPr().insert_element_before(OxmlElement("w:bidi"), *(f"w:{n}" for n in after))
+        for run in paragraph.runs:
+            run.font.rtl = True
+            if run.font.size:  # Arabic letters take their size from szCs
+                size = OxmlElement("w:szCs")
+                size.set(qn("w:val"), str(int(run.font.size.pt * 2)))
+                run._r.rPr.find(qn("w:sz")).addnext(size)
+
+
 def write_report(path: Path, course: Course, results: Results, accepted: tuple[Row, ...] = ()) -> None:
     wording = {r.place: r.text for r in accepted}
+    facts = course.report
     doc = Document()
     section = doc.sections[0]
     section.orientation = WD_ORIENT.LANDSCAPE
     section.page_width, section.page_height = section.page_height, section.page_width
     section.left_margin = section.right_margin = Inches(0.75)  # leaves 9.5 in for tables
 
+    section.header.paragraphs[0].text = BANNER  # on every page, also when the first paragraph is deleted
     banner = doc.add_paragraph().add_run(BANNER)
     banner.bold, banner.font.color.rgb = True, RGBColor(0xB0, 0x20, 0x20)
     doc.add_heading("Course Report", 0)
@@ -93,8 +115,11 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
             ["Section", course.section],
             ["Course Instructor", course.instructor],
             ["Course Coordinator", course.coordinator],
-            ["Students (starting)", str(results.started)],
-            ["Students (completed)", str(results.completed)],
+            ["Location", facts.location or TODO],
+            ["Number of Sections", str(facts.sections or TODO)],
+            ["Number of Students (Starting the Course)", str(results.started)],
+            ["Number of Students (Completed the Course)", str(results.completed)],
+            ["Report Date", (facts.date or datetime.date.today()).isoformat()],
         ],
         header=False,
         widths=(2.5, 7),
@@ -109,7 +134,7 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
             ["Number", *(str(n) for n in counts.values())],
             ["Percentage", *(percent(Fraction(n, results.started), "") for n in counts.values())],
         ],
-        widths=(0.9, *[0.55] * 9, 0.65, 0.85, 0.6, 0.6, 0.95),
+        widths=(0.85, *[0.5] * 9, 0.65, 0.75, 0.85, 0.55, 0.5, 0.85),
         size=8,
     )
     doc.add_paragraph(f"Percentages are of the {results.started} students who started the course.")
@@ -153,7 +178,16 @@ def write_report(path: Path, course: Course, results: Results, accepted: tuple[R
 
     doc.add_heading("C. Topics Not Covered", 1)
     _table(doc, [["Topic", "Reason", "Impact on Learning Outcomes", "Compensating Action"], [TODO] * 4])
-    doc.add_heading("D. Course Improvement Plan", 1)
+    doc.add_heading("D. Improvement Actions from Last Offering", 1)
+    if facts.first_offering:
+        earlier = [["None", "-", "First offering of this course"]]
+    else:
+        earlier = [[a.action, percent(a.achieved, ""), a.comment or TODO] for a in facts.previous_actions]
+    _table(doc, [["Action", "Percentage of Achievement", "Comments"], *(earlier or [[TODO] * 3])])
+    doc.add_heading("E. Overall Student Evaluation and Comments", 1)
+    doc.add_paragraph(facts.student_evaluation or TODO)
+    doc.add_heading("F. Course Improvement Plan", 1)
     plan = [[r.text, r.actions, r.support] for r in accepted if r.place == PLAN] or [[TODO] * 3]
     _table(doc, [["Recommendation", "Actions", "Needed Support"], *plan])
+    _right_to_left(doc)
     doc.save(path)

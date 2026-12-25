@@ -1,13 +1,16 @@
 """The engine is tested against a stand-in llama-server, so no model file is needed."""
 
-import os
+import json
+import math
+import re
 import socket
 
 import pytest
 
 from conftest import gone
 from mateen.drafts import Place
-from mateen.engine import IDENTITY, SYSTEM, EngineError, LocalModel
+from mateen.engine import IDENTITY, LINKING, SYSTEM, EngineError, LocalModel
+from mateen.propose import SLOTS
 
 PLACE = Place("CLO 1.1", "", "prompt", {"type": "object", "properties": {"next_step": {"type": "string"}}})
 
@@ -77,3 +80,76 @@ def test_only_this_computer_is_contacted(fake, monkeypatch):
 def test_every_request_carries_the_name_and_the_limits():
     assert SYSTEM.startswith(IDENTITY)
     assert "متين" in IDENTITY and "do not do it" in IDENTITY
+
+
+def test_an_arabic_place_is_asked_for_arabic(monkeypatch):
+    systems = []
+    monkeypatch.setattr(LocalModel, "answer", lambda self, prompt, schema, seed, system=SYSTEM: systems.append(system))
+    local = LocalModel("m.gguf")
+    local.ask(PLACE, 0)
+    local.ask(Place("x", prompt="p", schema={}, arabic=True), 0)
+    assert "English" in systems[0] and "English" not in systems[1] and "Arabic" in systems[1]
+
+
+def test_a_question_is_asked_with_the_outcomes_before_it(monkeypatch):
+    sent = []
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
+    LocalModel("m.gguf").link("Outcomes: X", "Question: Y", {}, 3)
+    system, user = sent[0]["messages"]
+    assert system["content"].startswith(LINKING) and system["content"].endswith("Outcomes: X")
+    assert user["content"] == "Question: Y"
+    assert sent[0]["id_slot"] == 4  # each try keeps its own place, where its outcomes are already read
+
+
+def reply(content, *tokens):
+    return json.dumps({"choices": [{"message": {"content": content}, "logprobs": {
+        "content": [{"token": t, "logprob": math.log(p)} for t, p in tokens]}}]}).encode()  # fmt: skip
+
+
+def test_an_outcome_comes_with_how_likely_it_was(monkeypatch):
+    """The model writes one letter and never sees a code, so no sentence in a paper can point at one."""
+    sent, letters = [], {}
+
+    def send(self, path, body):
+        sent.append(body)
+        letters.update({text: letter for letter, text in re.findall(r"^([A-Z]): (.+)$", body["messages"][0]["content"], re.MULTILINE)})
+        return reply(f'{letters["Two"]}"', (letters["Two"], 0.4), ('"', 0.9))
+
+    monkeypatch.setattr(LocalModel, "_send", send)
+    schema = {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}
+    first = LocalModel("m.gguf").link("Outcomes:\n1.1: One\n2.1: Two", "Question: Y", schema, 1)
+    kept = dict(letters)
+    second = LocalModel("m.gguf").link("Outcomes:\n2.1: Two\n1.1: One", "Question: Y", schema, 2)
+    assert first == second and first["outcome"] == "2.1" and round(first["sure"], 3) == 0.4
+    assert letters == kept and len(set(letters.values())) == 2  # the same letters in both orders
+    assert not any(code in json.dumps(b["messages"]) + b["grammar"] for b in sent for code in ("1.1", "2.1"))
+    assert sent[0]["messages"][-1]["role"] == "assistant" and sent[0]["temperature"] == 0
+
+
+def test_another_list_of_outcomes_has_its_own_slot(monkeypatch):
+    """A slot whose text changes is read again from the start, and that is most of the work without a graphics card."""
+    sent = []
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
+    outcomes, read = "Course learning outcomes:\n1.1: One\n2.1: Two", {}
+    for seed in (1, 2):
+        LocalModel("m.gguf").link(outcomes, "Which outcome?", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, seed)
+        LocalModel("m.gguf").link(outcomes, "Does it belong?", {"properties": {"answer": {"enum": ["yes", "no"]}}}, seed)
+    for body in sent:
+        read.setdefault(body["id_slot"], set()).add(body["messages"][0]["content"])
+    assert len(read) == 4 and all(len(texts) == 1 for texts in read.values()) and max(read) < SLOTS
+
+
+@pytest.mark.parametrize("answer", [b"{}", b"no", reply("2.1"), reply('9.9"', ("9.9", 1.0), ('"', 1.0))])
+def test_an_outcome_that_cannot_be_read_is_none(monkeypatch, answer):
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: answer)
+    assert LocalModel("m.gguf").link("X", "Y", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, 1) is None
+
+
+def test_the_engine_has_room_for_every_try(fake):
+    exe, model, log = fake()
+    with LocalModel(model, str(exe)):
+        pass
+    args = log()[1]
+    assert args[args.index("--parallel") + 1] == str(SLOTS)
+    assert args[args.index("--ctx-size") + 1] == str(4096 * SLOTS)  # shared between them
+    assert args[args.index("--cache-ram") + 1] == "0"  # else it keeps up to 8 GB of old requests

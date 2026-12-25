@@ -4,17 +4,21 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .assessment import Results
+from .files import open_book, save_new, save_over
 from .matrix import fit_page, put
 from .model import Course, InputError, Row
+from .propose import SLOTS
 from .report import GRADES, PLAN, RECOMMENDATIONS, percent
+from .review import CONTROL, Refused
 
 SHEET = "Drafts"
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
@@ -26,11 +30,12 @@ NOTES = (
     "Question for you is for your own thinking. It never goes into the report.",
     "If grades or the course file change the results, run mateen draft again.",
 )
-CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 # Mateen states the results. A model that restates them gets them wrong, so any such wording is refused.
 CLAIM = re.compile(
     r"\d|\b(majority|minority|(most|many|few|some|half)( of the)? students|percent(age)?"
-    r"|targets?|unmet|not met|lack(s|ed|ing)?|failures?|failed|struggled|exceeded|achieved|(under)?performed|scored)\b",
+    r"|targets?|unmet|not met|lack(s|ed|ing)?|failures?|failed|struggled|exceeded|achieved|(under)?performed|scored)\b"
+    r"|\b(أغلب|أغلبية|غالبية|معظم|بعض الطلاب|كثير من الطلاب|نصف الطلاب|نسبة|النسبة|المستهدف|المستهدفة|لم|لن يتحقق|فشل|فشلوا|أخفق|إخفاق"
+    r"|رسوب|تدني|انخفاض|قصور|ضعف|نقص|عجز)\b",
     re.IGNORECASE,
 )
 
@@ -43,6 +48,7 @@ class Place:
     lead: str = ""
     prompt: str = ""
     schema: dict | None = None  # None: Mateen's sentence is enough
+    arabic: bool = False  # the language of the course
 
 
 @dataclass(frozen=True)
@@ -98,23 +104,39 @@ def _prompt(task: str, data: dict) -> str:
     return f"{task}\n\nResults:\n{json.dumps(data, ensure_ascii=False, indent=1)}"
 
 
+def _is_arabic(course: Course) -> bool:
+    text = " ".join([course.title, *(c.text for c in course.clos)])
+    return len(re.findall("[ء-ي]", text)) > len(re.findall("[A-Za-z]", text))
+
+
+def _clo_lead(c: dict, arabic: bool) -> str:
+    if arabic:
+        if not c["counted"]:
+            return "لم يُحسب أي طالب في هذا الناتج، فلم يُقس."
+        ending = {"target met": "فتحقق", "target not met": "فلم يتحقق"}.get(c["result"])
+        lead = f"حقق هذا الناتج {c['achieved']} من أصل {c['counted']} من الطلاب المحسوبين ({c['actual']})"
+        return lead + (f"؛ المستهدف {c['target']}، {ending}." if ending else "، وليس له مستهدف.")
+    if not c["counted"]:
+        return "No student was counted for this outcome, so it was not measured."
+    ending = {"target met": "so it was met", "target not met": "so it was not met"}.get(c["result"])
+    lead = f"{c['achieved']} of {c['counted']} students counted achieved this outcome ({c['actual']})"
+    return lead + (f"; the target is {c['target']}, {ending}." if ending else f"; {c['result']}.")
+
+
 def places(course: Course, results: Results) -> list[Place]:
+    arabic = _is_arabic(course)
     data = facts(course, results)
     passed, failed = results.distribution["Pass"], results.distribution["Fail"]
     found = [
         Place(
             GRADES,
-            f"{results.completed} of {results.started} students completed the course: "
-            f"{passed} passed and {failed} failed.",
+            f"أكمل المقرر {results.completed} من أصل {results.started}: نجح {passed} ورسب {failed}."
+            if arabic
+            else f"{results.completed} of {results.started} students completed the course: {passed} passed and {failed} failed.",
         )
     ]
     told = {}  # what the model sees: no figure, and not even whether a target was met
     for c in data["clos"]:
-        lead = f"{c['achieved']} of {c['counted']} students counted achieved this outcome ({c['actual']})"
-        ending = {"target met": "so it was met", "target not met": "so it was not met"}.get(c["result"])
-        lead += f"; the target is {c['target']}, {ending}." if ending else f"; {c['result']}."
-        if not c["counted"]:
-            lead = "No student was counted for this outcome, so it was not measured."
         told[c["code"]] = {k: c[k] for k in ("outcome", "assessed_by")}
         aim = "strengthen" if c["result"] == "target not met" else "keep up"
         task = (
@@ -122,28 +144,36 @@ def places(course: Course, results: Results) -> list[Place]:
             "question: ask the instructor one question about how this outcome was taught or assessed."
         )
         found.append(
-            Place(f"CLO {c['code']}", lead, _prompt(task, {"course": course.title, **told[c["code"]]}),
+            Place(f"CLO {c['code']}", _clo_lead(c, arabic), _prompt(task, {"course": course.title, **told[c["code"]]}),
                   _schema("next_step", "question"))
         )  # fmt: skip
     missed = [c["code"] for c in data["clos"] if c["result"] == "target not met"]
     if missed:
-        lead = f"Outcomes that missed their target: {', '.join(missed)}."
+        lead = (f"النواتج التي لم تبلغ المستهدف: {'، '.join(missed)}." if arabic
+                else f"Outcomes that missed their target: {', '.join(missed)}.")  # fmt: skip
     else:
         met = all(c["result"] == "target met" for c in data["clos"])
-        lead = "Every outcome met its target." if met else ""
+        lead = ("بلغت كل النواتج المستهدف." if arabic else "Every outcome met its target.") if met else ""
     task = "next_step: suggest the most useful step for teaching the whole course next time."
     outcomes = {"course": course.title, "outcomes": [told[code] for code in missed or told]}
     found.append(Place(RECOMMENDATIONS, lead, _prompt(task, outcomes), _schema("next_step")))
-    if missed:
+    for code in missed:
         task = (
-            "Plan one improvement for the outcomes below.\n"
+            "Plan one improvement for the outcome below.\n"
             "recommendation: what to improve.\nactions: what the instructor will do.\n"
             "support: what is needed from the department."
         )
         found.append(
-            Place(PLAN, "", _prompt(task, outcomes), _schema("recommendation", "actions", "support"))
+            Place(PLAN, f"الناتج {code}:" if arabic else f"CLO {code}:", _prompt(task, {"course": course.title, **told[code]}), _schema("recommendation", "actions", "support"))
         )
-    return found
+    return [replace(p, arabic=arabic) for p in found]
+
+
+def _again(place: Place, answer) -> Place:
+    """The same request, naming the words that were refused: without that the model repeats them."""
+    texts = [str(t) for n, t in answer.items() if n != "question"] if isinstance(answer, dict) else []
+    words = list(dict.fromkeys(m[0] for t in texts for m in CLAIM.finditer(t)))
+    return replace(place, prompt=f"{place.prompt}\n\nDo not use these words: {', '.join(words)}.") if words else place
 
 
 def _usable(place: Place, answer) -> bool:
@@ -160,21 +190,24 @@ def suggest(
     found: list[Place], ask: Callable[[Place, int], dict | None]
 ) -> tuple[list[Row], list[str]]:
     """Ask for each place, twice at most. Returns the rows and the places left without one."""
-    rows, dropped = [], []
-    for place in found:
+    def one(place: Place) -> Row | None:
         a = {}
         if place.schema:
-            a = next((x for n in range(2) if _usable(place, x := ask(place, n))), None)
-            if a is None:
-                dropped.append(place.name)
-                continue
+            a = ask(place, 0)
+            if not _usable(place, a):
+                a = ask(_again(place, a), 1)
+            if not _usable(place, a):
+                return None
             a = {k: " ".join(a[k].split()) for k in place.schema["properties"]}
         text = f"{place.lead} {a.get('next_step') or a.get('recommendation', '')}".strip()
-        rows.append(
-            Row(place.name, text, a.get("actions", ""), a.get("support", ""),
-                a.get("question", ""), place.lead)
-        )  # fmt: skip
-    return rows, dropped
+        return Row(place.name, text, a.get("actions", ""), a.get("support", ""), a.get("question", ""), place.lead)
+
+    with ThreadPoolExecutor(SLOTS) as pool:  # as many as the engine answers at once
+        rows = list(pool.map(one, found))
+    dropped = [
+        f"{PLAN} for {p.lead.rstrip(':')}" if p.name == PLAN else p.name for p, r in zip(found, rows, strict=True) if r is None
+    ]
+    return [r for r in rows if r], dropped
 
 
 def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
@@ -204,16 +237,40 @@ def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
     guide.column_dimensions["B"].width = 70
     fit_page(ws)
     fit_page(guide)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "xb") as f:  # "x" refuses an existing file: it may hold the instructor's edits
-        wb.save(f)
+    save_new(path, wb.save)  # refuses an existing file: it may hold the instructor's edits
+
+
+def view_drafts(path: Path) -> list[dict]:
+    """The suggestions for the page. All values are texts."""
+    names = ("place", "results", "text", "actions", "support", "question", "decision")
+    ws = open_book(path)[SHEET]
+    return [
+        {"row": r[0].row, **{n: str(c.value or "") for n, c in zip(names, r, strict=True)}}
+        for r in ws.iter_rows(min_row=2, max_col=len(names)) if r[0].value
+    ]  # fmt: skip
+
+
+def decide(path: Path, row: int, decision: str, text: str, actions: str, support: str) -> None:
+    """Write the instructor's wording and decision for one suggestion."""
+    wb = open_book(path)
+    ws = wb[SHEET]
+    if type(row) is not int or not 2 <= row <= ws.max_row or decision not in ("", "accept", "reject"):
+        raise Refused
+    words = [str(t or "").strip() for t in (text, actions, support)]
+    used = words if ws.cell(row, 1).value == PLAN else words[:1]
+    if any(CONTROL.search(w) for w in words) or (decision == "accept" and not all(used)):
+        raise Refused
+    for col, value in zip((3, 4, 5, 7), (*words, decision), strict=True):
+        put(ws, row, col, None)  # put leaves an empty value alone
+        put(ws, row, col, value or None)
+    save_over(path, wb.save)
 
 
 def read_drafts(path: Path, course: Course, results: Results) -> Drafts:
     """The accepted rows, checked against the current results."""
     path = Path(path)
     try:
-        wb = load_workbook(path)
+        wb = open_book(path)
         ws, guide = wb[SHEET], wb["Guide"]
         about = {r[0].value: r[1].value for r in guide.iter_rows(min_col=1, max_col=2)}
         heads = {c.value: c.column - 1 for c in ws[1]}

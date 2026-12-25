@@ -1,4 +1,4 @@
-# Runs the packed Mateen.exe on this computer: window, model, report, then two ways of ending it.
+# Runs the packed Mateen.exe on this computer: window, model, report, two ways of ending it, then the same course from PDF files.
 param([string]$App, [string]$Model, [string]$Example, [string]$Results)
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $Results | Out-Null
@@ -9,13 +9,41 @@ function New-Case([string]$name) {
     $folder = Join-Path $env:RUNNER_TEMP "$name $arabic"
     New-Item -ItemType Directory -Force $folder | Out-Null
     Copy-Item "$Example\course.toml", "$Example\grades.xlsx" $folder
+    Get-ChildItem $Example -Filter *.docx | Where-Object Name -in "specification.docx", "questions.docx" | Copy-Item -Destination $folder
     Copy-Item $Model (Join-Path $folder "model.gguf")
     $folder
 }
 function Get-Engines { @(Get-Process llama-server -ErrorAction SilentlyContinue).Count }
+# Every connection seen while Mateen works, by program. Edge WebView2 draws the page: only the one that Mateen started counts.
+$seen = @{}
+$names = @{}
+$lines = @{}
+function Get-Name([int]$id) {
+    if (-not $names.ContainsKey($id)) {
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        $name = [string]$process.Name
+        $above = $process
+        foreach ($i in 1..6) {
+            if (-not $above -or $above.Name -eq "Mateen.exe") { break }
+            $above = Get-CimInstance Win32_Process -Filter "ProcessId=$($above.ParentProcessId)" -ErrorAction SilentlyContinue
+        }
+        if ($name -eq "msedgewebview2.exe" -and $above.Name -eq "Mateen.exe") { $lines["$($process.CommandLine)"] = $true }
+        $names[$id] = if ($above.Name -eq "Mateen.exe") { "own $name" } else { "other $name" }
+    }
+    $names[$id]
+}
+function Watch-Network {
+    $ids = @(Get-Process Mateen, llama-server, msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id })
+    foreach ($id in $ids) { $seen["$(Get-Name $id) ran"] = $true }
+    foreach ($c in Get-NetTCPConnection -ErrorAction SilentlyContinue | Where-Object { [int]$_.OwningProcess -in $ids -and $_.State -ne "Bound" }) {
+        $where = if ($c.State -eq "Listen") { "listens on $($c.LocalAddress)" } else { "reached $($c.RemoteAddress)" }
+        $seen["$(Get-Name $c.OwningProcess) $where"] = $true
+    }
+}
 function Wait-Result([string]$folder) {
     $file = Join-Path $folder "result.json"
-    foreach ($i in 1..180) { if (Test-Path $file) { Start-Sleep 1; return }; Start-Sleep 1 }
+    $end = (Get-Date).AddSeconds(180)
+    while ((Get-Date) -lt $end) { if (Test-Path $file) { Start-Sleep 1; return }; Watch-Network; Start-Sleep -Milliseconds 100 }
     throw "no result after 180 seconds"
 }
 function Save-Screen([string]$to) {
@@ -50,4 +78,23 @@ Start-Sleep 3
 Write-Host "engines after force: $(Get-Engines)"
 if ($before -ne 1) { throw "the model was not running, so this proves nothing" }
 if (Get-Engines) { throw "the model outlived Mateen" }
+
+# 3. The same course from PDF files.
+$case = New-Case "pdf"
+Remove-Item "$case\*.docx"
+Copy-Item "$Example\pdf\*.pdf" $case
+$run = Start-Process $App -ArgumentList "--self-test", "`"$case`"" -PassThru
+Wait-Result $case
+if (-not $run.WaitForExit(60000)) { throw "Mateen did not close" }
+Copy-Item (Join-Path $case "result.json") "$Results\pdf.json"
+$pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
+if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"
+$lines.Keys | Where-Object { $_ -notmatch "--type=" -or $_ -match "NetworkService" } | Out-File "$Results\page-program.txt"
+$seen.Keys | Sort-Object | Tee-Object "$Results\network.txt" | Write-Host
+foreach ($part in "own llama-server.exe reached 127.0.0.1", "own msedgewebview2.exe ran") {
+    if (-not $seen.ContainsKey($part)) { throw "not seen: $part, so the network check proves nothing" }
+}
+$outside = @($seen.Keys | Where-Object { $_ -match "^own .* (reached|listens on) " -and $_ -notmatch " (127\.0\.0\.1|::1)$" })
+if ($outside) { throw "a connection left this computer: $outside" }

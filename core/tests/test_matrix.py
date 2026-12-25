@@ -129,9 +129,9 @@ def test_target_met_row(files, build, recalc):
     assert met([["S1", "withdrawn"]]) == ["N/A", "N/A"]
 
 
-def test_inactive_scores_are_shown_but_not_counted(build, recalc):
+def test_inactive_scores_are_shown_without_remarks_and_not_counted(build, recalc):
     path, results = build([*GOLDEN_ROWS[:5], ["S6", "withdrawn", 12, "late", None, None]])
     wb = recalc(path)
-    assert [c.value for c in wb["Scores"][7]][:5] == ["S6", "withdrawn", 12, "late", None]
+    assert [c.value for c in wb["Scores"][7]][:5] == ["S6", "withdrawn", 12, None, None]
     assert [c.counted for c in results.clos] == [5, 5]
     check_matches_engine(wb, results)

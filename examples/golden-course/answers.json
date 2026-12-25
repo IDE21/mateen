@@ -1,0 +1,505 @@
+{
+ "note": "Synthetic. Decided in design.py and recomputed by verify.py, neither of which uses Mateen.",
+ "shown": {
+  "started": "48",
+  "completed": "38",
+  "grades": {
+   "A+": [
+    "4",
+    "8.3%"
+   ],
+   "A": [
+    "5",
+    "10.4%"
+   ],
+   "B+": [
+    "6",
+    "12.5%"
+   ],
+   "B": [
+    "6",
+    "12.5%"
+   ],
+   "C+": [
+    "5",
+    "10.4%"
+   ],
+   "C": [
+    "4",
+    "8.3%"
+   ],
+   "D+": [
+    "3",
+    "6.3%"
+   ],
+   "D": [
+    "3",
+    "6.3%"
+   ],
+   "F": [
+    "2",
+    "4.2%"
+   ],
+   "Denied": [
+    "3",
+    "6.3%"
+   ],
+   "In Progress": [
+    "0",
+    "0.0%"
+   ],
+   "Incomplete": [
+    "4",
+    "8.3%"
+   ],
+   "Pass": [
+    "36",
+    "75.0%"
+   ],
+   "Fail": [
+    "2",
+    "4.2%"
+   ],
+   "Withdrawn": [
+    "3",
+    "6.3%"
+   ]
+  },
+  "clos": {
+   "1.1": [
+    "75.0%",
+    "75.0%",
+    "Yes"
+   ],
+   "1.2": [
+    "70.0%",
+    "67.5%",
+    "No"
+   ],
+   "2.1": [
+    "75.0%",
+    "80.0%",
+    "Yes"
+   ],
+   "2.2": [
+    "65.0%",
+    "57.5%",
+    "No"
+   ],
+   "2.3": [
+    "66.0%",
+    "66.7%",
+    "Yes"
+   ],
+   "3.1": [
+    "80.0%",
+    "90.0%",
+    "Yes"
+   ]
+  }
+ },
+ "achieved": {
+  "1.1": {
+   "achieved": 30,
+   "counted": 40
+  },
+  "1.2": {
+   "achieved": 27,
+   "counted": 40
+  },
+  "2.1": {
+   "achieved": 32,
+   "counted": 40
+  },
+  "2.2": {
+   "achieved": 23,
+   "counted": 40
+  },
+  "2.3": {
+   "achieved": 26,
+   "counted": 39
+  },
+  "3.1": {
+   "achieved": 36,
+   "counted": 40
+  }
+ },
+ "item_weight": {
+  "quiz_1": 5,
+  "quiz_2": 5,
+  "midterm_q1": 5,
+  "midterm_q2": 5,
+  "midterm_q3": 10,
+  "midterm_q4": 5,
+  "project_design": 8,
+  "project_sql": 6,
+  "project_team": 6,
+  "final_q1": 6,
+  "final_q2": 6,
+  "final_q3": 12,
+  "final_q4": 12,
+  "final_q5": 9
+ },
+ "item_clo": {
+  "quiz_1": "1.1",
+  "quiz_2": "1.2",
+  "midterm_q1": "1.1",
+  "midterm_q2": "1.2",
+  "midterm_q3": "2.1",
+  "midterm_q4": "2.2",
+  "project_design": "2.1",
+  "project_sql": "2.2",
+  "project_team": "3.1",
+  "final_q1": "1.1",
+  "final_q2": "1.2",
+  "final_q3": "2.1",
+  "final_q4": "2.2",
+  "final_q5": "2.3"
+ },
+ "students": {
+  "G002": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G004": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G005": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G006": {
+   "1.1": false,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "G007": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G008": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "G009": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G010": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G011": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G012": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G013": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G014": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G015": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G017": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G018": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G019": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G020": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": false
+  },
+  "G021": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "G022": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G023": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G025": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": null,
+   "3.1": true
+  },
+  "G026": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G027": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": false,
+   "3.1": false
+  },
+  "G029": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G030": {
+   "1.1": false,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G031": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": false,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G032": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G033": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G034": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G036": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": false,
+   "2.3": false,
+   "3.1": true
+  },
+  "G037": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G038": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "G040": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G041": {
+   "1.1": true,
+   "1.2": true,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G043": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G044": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  },
+  "G045": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "G046": {
+   "1.1": false,
+   "1.2": true,
+   "2.1": false,
+   "2.2": false,
+   "2.3": true,
+   "3.1": true
+  },
+  "G047": {
+   "1.1": true,
+   "1.2": false,
+   "2.1": true,
+   "2.2": true,
+   "2.3": false,
+   "3.1": true
+  },
+  "G048": {
+   "1.1": false,
+   "1.2": false,
+   "2.1": false,
+   "2.2": true,
+   "2.3": true,
+   "3.1": true
+  }
+ },
+ "traps": {
+  "G001": "denied: not counted for outcomes",
+  "G003": "withdrawn: not counted for outcomes",
+  "G005": "total is exactly 60: the lowest pass",
+  "G006": "total is 59.875: rounding it to 60 would pass the student",
+  "G008": "total is exactly 80: B starts at 80",
+  "G009": "excused leaves the item out: 16 of 20 is 80%. Counting it as 0 would give 16 of 30",
+  "G012": "total is exactly 95: A+ starts at 95",
+  "G016": "incomplete: not counted for outcomes",
+  "G019": "22 of 28 raw marks (79%) but 13 of 16 course marks (81%): item weights decide",
+  "G024": "withdrawn: not counted for outcomes",
+  "G025": "excused from the only item of 2.3: not counted there, so 39 and not 40",
+  "G028": "withdrawn: not counted for outcomes",
+  "G029": "total is exactly 90: A starts at 90",
+  "G033": "total is 94.875: rounding it to 95 would give A+",
+  "G035": "denied: not counted for outcomes",
+  "G036": "9.5 of 12 is 79.2%: just below the limit",
+  "G039": "incomplete: not counted for outcomes",
+  "G041": "9.6 of 12 is exactly 80%, and 9.6 has no exact binary form",
+  "G042": "denied: not counted for outcomes",
+  "G044": "23 of 28 raw marks (82%) but 12.25 of 16 course marks (77%): item weights decide",
+  "G045": "absent counts as 0: 11 of 16. Leaving the quiz out would give 11 of 11",
+  "G047": "24 of 30 course marks is exactly 80%: at least, not more than"
+ }
+}
