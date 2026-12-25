@@ -1,6 +1,6 @@
 """Mateen --self-test FOLDER: drives the real window and writes what happened to FOLDER/result.json.
 
-FOLDER holds course.toml, grades.xlsx and model.gguf. With specification.docx and questions.docx beside them,
+FOLDER holds course.toml, grades.xlsx and model.gguf. With specification.docx and questions.docx beside them, or the same two as .pdf,
 the course is read from those and checked in the window, not taken from course.toml. With --hold the model is left running,
 so that whoever runs the test can end Mateen by force and see whether the model ends too.
 """
@@ -65,8 +65,10 @@ def run(app, window) -> None:
         return local and local.process and local.process.pid
 
     try:
-        word = (folder / "specification.docx").is_file() and "--hold" not in sys.argv
-        sources = {**WORD, "grades": SOURCES["grades"]} if word else SOURCES
+        kind = next((k for k in (".docx", ".pdf") if (folder / f"specification{k}").is_file()), "")
+        word = kind and "--hold" not in sys.argv
+        chosen = {**WORD, "specification": f"specification{kind}", "papers": f"questions{kind}"}
+        sources = {**chosen, "grades": SOURCES["grades"]} if word else SOURCES
         app._ask = lambda kind: [str(folder / sources[kind])] if kind == "papers" else str(folder / sources[kind])
         _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
         result["browser"] = page("navigator.userAgent")

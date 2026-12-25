@@ -89,7 +89,9 @@ jobs:
           persist-credentials: false
       - run: pip install uv && uv sync --locked --extra app --group package
       - name: Tests
-        run: uv run --no-sync pytest -q
+        run: |
+          uv run --no-sync python -VV
+          uv run --no-sync pytest -q
       - name: Get the engine and the test model
         run: |
           function Get-Checked($url, $to, $sha) {
@@ -105,7 +107,10 @@ jobs:
           Get-ChildItem engine | Format-Table Name, Length
       - name: Pack
         run: >
-          uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --icon packaging/mateen.ico --collect-data mateen
+          uv run --no-sync pyinstaller --noconfirm --windowed --name Mateen --icon packaging/mateen.ico --collect-data mateen --collect-data pdfminer
+          --copy-metadata pdfplumber --copy-metadata pdfminer.six --copy-metadata pypdfium2 --copy-metadata cryptography
+          --copy-metadata cffi --copy-metadata charset-normalizer --copy-metadata pillow --copy-metadata pywebview
+          --copy-metadata openpyxl --copy-metadata python-docx --copy-metadata lxml
           --exclude-module mateen.photos --exclude-module cv2 --exclude-module numpy
           --add-data "engine;engine" packaging/start.py
       - name: Run the packed program

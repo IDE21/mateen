@@ -1,4 +1,4 @@
-# Runs the packed Mateen.exe on this computer: window, model, report, then two ways of ending it.
+# Runs the packed Mateen.exe on this computer: window, model, report, two ways of ending it, then the same course from PDF files.
 param([string]$App, [string]$Model, [string]$Example, [string]$Results)
 $ErrorActionPreference = "Stop"
 New-Item -ItemType Directory -Force $Results | Out-Null
@@ -51,4 +51,16 @@ Start-Sleep 3
 Write-Host "engines after force: $(Get-Engines)"
 if ($before -ne 1) { throw "the model was not running, so this proves nothing" }
 if (Get-Engines) { throw "the model outlived Mateen" }
+
+# 3. The same course from PDF files.
+$case = New-Case "pdf"
+Remove-Item "$case\*.docx"
+Copy-Item "$Example\pdf\*.pdf" $case
+$run = Start-Process $App -ArgumentList "--self-test", "`"$case`"" -PassThru
+Wait-Result $case
+if (-not $run.WaitForExit(60000)) { throw "Mateen did not close" }
+Copy-Item (Join-Path $case "result.json") "$Results\pdf.json"
+$pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
+if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
 Write-Host "passed in $($whole.seconds) seconds"
