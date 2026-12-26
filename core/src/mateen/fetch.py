@@ -1,4 +1,4 @@
-"""Get the model file, once, when the instructor asks for it.
+"""Get the model files, once, when the instructor asks for it.
 
 This is the only place where Mateen reaches another computer. It asks for one public file and sends nothing about the course.
 """
@@ -19,6 +19,16 @@ URL = "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399c
 NAME = "Qwen3.5-4B-Q4_K_M.gguf"
 SIZE = 3032091584
 SHA256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+
+# For reading handwriting (Apache-2.0): the eyes of the model above, then the reader made for Arabic and its eyes.
+READERS = (
+    ("https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-BF16.gguf",
+     "Qwen3.5-4B-mmproj-BF16.gguf", 675569344, "302b92d565080b9cc0281186979ae75a7429ec23d14f6f7607a035539b21f3a6"),
+    ("https://huggingface.co/SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF/resolve/65f1372ac46f891145b453606af0659fd87e5913/nuqta-ocr-0.8b-Q8_0.gguf",
+     "nuqta-ocr-0.8b-Q8_0.gguf", 872607744, "9e668a31aaaa0262134737262298d53f8240f390004f5ff72270334acc90532c"),
+    ("https://huggingface.co/SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF/resolve/65f1372ac46f891145b453606af0659fd87e5913/nuqta-ocr-0.8b-mmproj-f16.gguf",
+     "nuqta-ocr-0.8b-mmproj-f16.gguf", 204986688, "ca24aaf3a572147676411ba661f754eeadb66aa1daf8d133dc001e556370ed41"),
+)  # fmt: skip
 
 SPARE = 10**9  # left free on the disk for everything else
 TRIES = 6  # in a row that bring nothing
@@ -154,6 +164,43 @@ class Fetch:
                     self.done += written
                     if written < len(piece):
                         raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+
+class Bundle:
+    """Several files, one after the other, shown as one."""
+
+    def __init__(self, parts: list[Fetch]):
+        self.parts = parts
+        self.size = sum(p.size for p in parts)
+        self.stopped = False
+
+    @property
+    def done(self) -> int:
+        return sum(p.size if p.ready() else p.done for p in self.parts)
+
+    @property
+    def checking(self) -> bool:
+        return any(p.checking for p in self.parts)
+
+    def ready(self) -> bool:
+        return all(p.ready() for p in self.parts)
+
+    def stop(self) -> None:
+        self.stopped = True
+        for p in self.parts:
+            p.stop()
+
+    def run(self) -> bool:
+        """False: it was stopped."""
+        folder = next((f for f in (self.parts[0].folder, *self.parts[0].folder.parents) if f.is_dir()), Path())
+        need = self.size - self.done + SPARE
+        if not self.ready() and shutil.disk_usage(folder).free < need:
+            raise FetchError(f"Not enough free space for the model: {need / 1e9:.1f} GB are needed.")
+        return all(not self.stopped and p.run() is not None for p in self.parts)
+
+
+def readers(folder: Path) -> Bundle:
+    return Bundle([Fetch(folder, *part) for part in READERS])
 
 
 class _Lost(Exception):

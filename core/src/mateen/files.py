@@ -46,6 +46,21 @@ def sheet_names(path: Path) -> set[str]:
         book.close()
 
 
+def new_file(beside: Path, name: str, kind: str = ".xlsx") -> Path:
+    """name.xlsx, or name 2.xlsx: an earlier file is never replaced."""
+    n, path = 1, beside / f"{name}{kind}"
+    while path.exists():
+        n += 1
+        path = beside / f"{name} {n}{kind}"
+    return path
+
+
+def stamp(path: Path) -> tuple[int, int]:
+    """Changes when the file is saved again."""
+    s = path.stat()
+    return s.st_mtime_ns, s.st_size
+
+
 def _whole(path: Path, write: Callable[[Path], None], put: Callable[[Path], None]) -> None:
     for left in path.parent.glob(".mateen-*.*"):  # by a Mateen that was killed while saving; it may hold names
         try:
@@ -98,3 +113,14 @@ def save_over(path: Path, write: Callable[[Path], None]) -> None:
         os.replace(made, path)
 
     _whole(path, write, put)
+
+
+def keep(saved: tuple[Path, tuple[int, int]] | None, folder: Path, name: str, write: Callable[[Path], None]) -> tuple[Path, tuple[int, int]]:
+    """Save again what Mateen saved before, or in a new file when someone changed that one. PermissionError: it is open in Excel."""
+    path, seen = saved or (None, None)
+    if path and (path.parent / f"~${path.name}").exists():
+        raise PermissionError
+    if not path or path.exists() and stamp(path) != seen:
+        path = new_file(folder, name)
+    (save_over if path.exists() else save_new)(path, write)
+    return path, stamp(path)

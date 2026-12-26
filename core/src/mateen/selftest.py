@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import update
 from .engine import LocalModel
+from .sheets import works
 
 LIMIT = 240
 GET_LIMIT = 900
@@ -149,7 +150,8 @@ def run(app, window) -> None:
         result["seconds"] = round(time.monotonic() - started, 1)
         result["status"] = app.status()
         result["text"] = page("document.querySelector('main').innerText")
-        result["ok"] = result["status"]["phase"] == "done"
+        result["bubbles"] = works()
+        result["ok"] = result["status"]["phase"] == "done" and result["bubbles"]
         save()
         time.sleep(4)  # long enough for a picture of the window
         # Close the window in the middle of the next run: the model must not outlive it.

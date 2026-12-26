@@ -12,25 +12,35 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from base64 import b64encode
 from pathlib import Path
 
-from . import review, update
+from . import chat, review, update
+from .bubbles import Form
 from .check import write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
 from .fetch import Fetch, FetchError
-from .files import sheet_names
+from .files import new_file, sheet_names, stamp
+from .hand import KINDS as PICTURES
+from .hand import Desk
 from .inputs import load_course
 from .intake import read_specification
+from .marking import Marker
 from .model import InputError
 from .propose import Interrupted, propose
+from .questions import KINDS as LECTURES
+from .questions import Exam
 from .report import percent
 from .roster import load_roster
+from .sheets import KINDS as SHEETS
+from .sheets import Sheets, make
 from .template import write_template
 
 HERE = Path(__file__).parent
+QUIET = 300  # seconds without a message before the model of the conversation ends: it holds 3 GB
 EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
 KINDS = {  # what the page may ask for, and the file types offered
     "files": ("Course files (*.docx;*.pdf)",),  # the specification and the papers together
@@ -41,6 +51,10 @@ KINDS = {  # what the page may ask for, and the file types offered
     "grades": ("Excel (*.xlsx)",),
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
+    "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
+    "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
+    "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
+    "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
@@ -83,20 +97,6 @@ def _new_folder(beside: Path) -> Path:
             n += 1
 
 
-def _new_file(beside: Path, name: str) -> Path:
-    """name.xlsx, or name 2.xlsx: an earlier file is never replaced."""
-    n, path = 1, beside / f"{name}.xlsx"
-    while path.exists():
-        n += 1
-        path = beside / f"{name} {n}.xlsx"
-    return path
-
-
-def _stamp(path: Path) -> tuple[int, int]:
-    s = path.stat()
-    return s.st_mtime_ns, s.st_size
-
-
 class App:
     def __init__(self, engine: str | None = None, memory: Path | None = None):
         self._engine = engine or _bundled_engine()
@@ -113,6 +113,13 @@ class App:
         self._stopped = False
         self._linking: dict | None = None  # the model at work while the instructor checks
         self._linker: threading.Thread | None = None
+        self._talker: LocalModel | None = None  # the model of the free conversation
+        self._talking = threading.Lock()  # one message at a time
+        self._quiet: threading.Timer | None = None
+        self._hand = Desk(self._engine, (memory or _memory()).parent / "model")  # handwritten answers
+        self._marker = Marker(self._engine, self._hand)
+        self._sheets = Sheets()
+        self._exam = Exam(self._engine)
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -155,7 +162,7 @@ class App:
         return {
             "phase": self._phase,
             "step": self._step,
-            "ready": {"course", "grades"} <= set(self._files) and self._phase != "working",
+            "ready": {"course", "grades"} <= set(self._files) and self._phase != "working" and not self._at_hand(),
             "linking": self._linking["progress"] if self._linking else None,
             "approved": self._approved,
             "check": self._checkable() is not None,
@@ -172,6 +179,10 @@ class App:
                 "trouble": self._trouble,
             },
             "update": self._update_status(),
+            "hand": self._hand.status(),
+            "marking": self._marker.status(),
+            "sheets": self._sheets.status(),
+            "exam": self._exam.status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -180,6 +191,14 @@ class App:
             chosen = self._ask(kind)
             if chosen and kind == "files":
                 self._take([Path(p) for p in chosen])
+            elif chosen and kind == "pictures":
+                self._hand.take([Path(p) for p in chosen])
+            elif chosen and kind == "sheets":
+                self._sheets.take([Path(p) for p in chosen])
+            elif chosen and kind == "lectures":
+                self._exam.take([Path(p) for p in chosen])
+            elif chosen and kind == "class":
+                self._sheets.set_class(Path(chosen))
             elif chosen and kind == "papers":
                 self._papers = [Path(p) for p in chosen]
             elif chosen and kind == "course":
@@ -188,6 +207,162 @@ class App:
                 self._files[kind] = Path(chosen)
                 if kind == "model":
                     self._remember(model=str(chosen))
+        return self.status()
+
+    # --- Handwritten answers. Apart from the course: it needs no course file, and nothing in a course changes by it
+
+    def hand_read(self) -> dict:
+        with self._lock:
+            if "model" in self._files and self._phase != "working" and not self._linking and not self._at_hand():
+                self._end_talk()
+                self._hand.read(self._files["model"])
+        return self.status()
+
+    def hand_paper(self, n: int) -> dict | None:
+        return self._hand.paper(n)
+
+    def hand_approve(self, n: int, text: str) -> str:
+        if self._marker.progress:
+            return "busy"
+        before = next((p.text for p in self._hand.papers if p.id == n), None)
+        why = self._hand.approve(n, text)
+        if not why and self._marker.text_changed(n):
+            self._hand.approve(n, before)
+            return "locked"
+        return why
+
+    def hand_stop(self) -> dict:
+        self._hand.stop()
+        return self.status()
+
+    def hand_clear(self) -> dict:
+        if not self._at_hand():
+            self._hand.clear()
+            self._marker.clear()
+        return self.status()
+
+    def _at_hand(self) -> bool:
+        """A model reads or marks handwritten answers now, or writes questions."""
+        return bool(self._hand.progress or self._marker.progress or self._exam.progress)
+
+    # --- Marks for the approved texts. All of them answer one question
+
+    def mark_key(self, question: str, answer: str, points: list, slides: str, without: bool) -> str:
+        return self._marker.set_key(question, answer, points, slides, without is True)
+
+    def _marks(self, work, *about) -> dict:
+        with self._lock:
+            if "model" in self._files and self._phase != "working" and not self._linking and not self._at_hand():
+                self._end_talk()
+                work(self._files["model"], *about)
+        return self.status()
+
+    def mark_suggest(self, question: str, answer: str, slides: str) -> dict:
+        return self._marks(self._marker.suggest, question, answer, slides)
+
+    def mark_start(self) -> dict:
+        return self._marks(self._marker.start)
+
+    def mark_paper(self, n: int) -> dict | None:
+        return self._marker.paper(n)
+
+    def mark_approve(self, n: int, marks: list) -> str:
+        return self._marker.approve(n, marks)
+
+    def mark_stop(self) -> dict:
+        self._marker.stop()
+        return self.status()
+
+    def hand_get(self) -> dict:
+        self._hand.get()
+        return self.status()
+
+    def hand_stop_getting(self) -> dict:
+        self._hand.stop_getting()
+        return self.status()
+
+    # --- Bubble sheets. No model takes part, so they can be read while one works
+
+    def sheet_make(self, questions: int, options: int, digits: int, language: str) -> str:
+        """An empty sheet for the printer, in the folder the instructor chooses. Returns its name, or nothing."""
+        try:
+            form = Form(questions, options, digits, language)
+        except (TypeError, ValueError):
+            return ""
+        folder = self._ask("folder")
+        if not folder:
+            return ""
+        try:
+            path = make(Path(folder), form)
+        except OSError:
+            return "locked"
+        _open(path)
+        return path.name
+
+    def sheets_paper(self, n: int) -> dict | None:
+        return self._sheets.paper(n)
+
+    def sheets_key(self, question: int, choice: int) -> str:
+        return self._sheets.set_key(question, choice)
+
+    def sheets_key_from(self, n: int) -> str:
+        return self._sheets.key_from(n)
+
+    def sheets_mark(self, text: str) -> str:
+        return self._sheets.set_mark(text)
+
+    def sheets_approve(self, n: int, number: str, answers: list) -> str:
+        return self._sheets.approve(n, number, answers)
+
+    def sheets_approve_clear(self) -> str:
+        return self._sheets.approve_clear()
+
+    def sheets_drop(self, n: int) -> str:
+        return self._sheets.drop(n)
+
+    def sheets_stop(self) -> dict:
+        self._sheets.stop()
+        return self.status()
+
+    def sheets_clear(self) -> dict:
+        self._sheets.clear()
+        return self.status()
+
+    # --- An exam from the lectures
+
+    def exam_write(self, counts: dict) -> str:
+        with self._lock:
+            if "model" not in self._files:
+                return "model"
+            if self._phase == "working" or self._linking or self._at_hand():
+                return "busy"
+            self._end_talk()
+            return self._exam.write(self._files["model"], counts)
+
+    def exam_approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str) -> str:
+        return self._exam.approve(n, question, options, right, answer, points, mark)
+
+    def exam_reopen(self, n: int) -> dict:
+        self._exam.reopen(n)
+        return self.status()
+
+    def exam_drop(self, n: int) -> dict:
+        self._exam.drop(n)
+        return self.status()
+
+    def exam_drop_file(self, name: str) -> dict:
+        self._exam.drop_file(name)
+        return self.status()
+
+    def exam_save(self, digits: int) -> str:
+        return self._exam.save(digits)
+
+    def exam_stop(self) -> dict:
+        self._exam.stop()
+        return self.status()
+
+    def exam_clear(self) -> dict:
+        self._exam.clear()
         return self.status()
 
     # --- A newer Mateen, looked for only with the instructor's permission
@@ -236,7 +411,7 @@ class App:
         return self.status()
 
     def _busy(self) -> bool:
-        return self._phase == "working" or self._linking is not None or self._getting
+        return self._phase == "working" or self._linking is not None or self._getting or self._hand.getting or self._at_hand() or self._sheets.progress is not None
 
     def _get_update(self, fetch: Fetch) -> None:
         try:
@@ -351,6 +526,7 @@ class App:
 
     def _go(self, work) -> None:
         self._reset("working")
+        self._end_talk()
         self._stopped = False
         self._thread = threading.Thread(target=work, args=(dict(self._files),))
         self._thread.start()
@@ -367,7 +543,7 @@ class App:
 
     def read(self) -> dict:
         with self._lock:
-            if "specification" in self._files and self._phase != "working":
+            if "specification" in self._files and self._phase != "working" and not self._at_hand():
                 self._approved = False
                 self._stop_linking()
                 self._go(self._read)
@@ -379,7 +555,7 @@ class App:
             self._step = "read"
             self._begin_model(files)
             spec, questions = read_files(files["specification"], self._papers)
-            path = _new_file(files["specification"].parent, "course")
+            path = new_file(files["specification"].parent, "course")
             write_check(path, spec, questions, None)
             self._new_course(path)
             if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
@@ -413,6 +589,48 @@ class App:
         local, self._local = self._local, None
         if local:
             local.__exit__()
+
+    def talk(self, text: str) -> str:
+        """The reply to one free message. Nothing is changed, kept or sent."""
+        text = str(text)[:1000].strip()
+        if known := chat.fixed(text):
+            return known
+        tongue = chat.asked_in(text)
+        with self._talking:
+            if self._quiet:
+                self._quiet.cancel()
+            if self._phase == "working" or self._linking or self._at_hand():
+                return chat.BUSY[tongue]
+            if "model" not in self._files:
+                return chat.NO_MODEL[tongue]
+            try:
+                if not self._talker:
+                    self._talker = local = LocalModel(self._files["model"], self._engine)
+                    if self._phase == "working":  # it began just now, and saw no model to end
+                        raise EngineError("Mateen is working.")
+                    local.__enter__()
+                reply = chat.talk(text, self._results, self._talker)
+            except (EngineError, OSError):
+                local, self._talker = self._talker, None
+                if local:
+                    local.__exit__()
+                return (chat.BUSY if self._phase == "working" else chat.TROUBLE)[tongue]
+            self._quiet = threading.Timer(QUIET, self._end_talk)
+            self._quiet.daemon = True
+            self._quiet.start()
+            return reply
+
+    def _end_talk(self) -> None:
+        if local := self._talker:
+            local.stop()  # whoever waits for an answer is told at once
+        with self._talking:
+            local, self._talker = self._talker, None
+            if local:
+                local.__exit__()
+
+    def site(self) -> None:
+        """The programmer's site, in the browser. Only this address: the page cannot ask for another."""
+        webbrowser.open(chat.SITE)
 
     def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
         linked, left, trouble = list(questions), list(range(len(questions))), ""
@@ -465,10 +683,10 @@ class App:
             if (path.parent / f"~${path.name}").exists():
                 return False
             try:
-                shown = self._seen == _stamp(path)
+                shown = self._seen == stamp(path)
                 review.link(path, *found)
                 if shown:  # the page has every change made in Excel, and no row has moved
-                    self._seen = _stamp(path)
+                    self._seen = stamp(path)
             except OSError:
                 return False
             self._linking = None
@@ -494,12 +712,12 @@ class App:
         if path is None:
             return None
         try:
-            stamp = _stamp(path)
+            now = stamp(path)
             seen = review.view(path)
         except (InputError, OSError) as e:
             self._problems = e.problems if isinstance(e, InputError) else [f"{path.name}: the file cannot be opened."]
             return None
-        self._seen = stamp
+        self._seen = now
         kept = self._remembered().get("course")
         blank = {f: v for f, v in kept.items() if f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
         return {**seen, "notice": notice, "usual": blank}
@@ -527,7 +745,7 @@ class App:
             try:
                 if (path.parent / f"~${path.name}").exists():  # Excel has it open, and its next save would undo this one
                     notice = "locked"
-                elif self._seen not in (None, _stamp(path)):
+                elif self._seen not in (None, stamp(path)):
                     notice = "changed"  # saved in Excel meanwhile: rows may have moved, so show it first
                 else:
                     work(path, *args)
@@ -575,7 +793,7 @@ class App:
             try:
                 course = load_course(self._files["course"])
                 students, notes = load_roster(self._files["students"], course) if "students" in self._files else ([], [])
-                path = _new_file(self._files["course"].parent, "grades")
+                path = new_file(self._files["course"].parent, "grades")
                 write_template(path, course, students)
                 self._files["grades"] = path
                 self._notes = [n for n in notes if "no column is headed" not in n]  # most lists hold names only
@@ -597,6 +815,14 @@ class App:
         """One of the files Mateen made, or the course and grade files in use. By name, never by place."""
         if name in self._outputs:
             _open(self._out / name)
+        elif name == "answers" and self._hand.saved:
+            _open(self._hand.saved)
+        elif name == "marks" and self._marker.saved:
+            _open(self._marker.saved)
+        elif name == "sheets" and self._sheets.saved:
+            _open(self._sheets.saved)
+        elif (part := name.removeprefix("exam_")) != name and part in self._exam.saved:
+            _open(self._exam.saved[part])
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
 
@@ -605,6 +831,11 @@ class App:
             self._setup.stop()
         self.stop_getting()
         self.cancel()
+        self._end_talk()
+        self._hand.close()
+        self._marker.close()
+        self._sheets.close()
+        self._exam.close()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()
@@ -670,7 +901,7 @@ class App:
     def finish(self) -> dict:
         """The report again, with the accepted suggestions, in a folder of its own."""
         with self._lock:
-            if self._drafts and self._phase == "done":
+            if self._drafts and self._phase == "done" and not self._at_hand():
                 before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out")}
                 self._go(lambda files: self._finish(before))
         return self.status()
@@ -766,7 +997,9 @@ def main() -> None:
     )  # fmt: skip
 
     def ask(kind: str) -> str | list[str] | None:
-        many = kind in ("papers", "files")
+        if kind == "folder":
+            return (window.create_file_dialog(webview.FileDialog.FOLDER) or (None,))[0]
+        many = kind in ("papers", "files", "pictures", "sheets")
         chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
         return (list(chosen) if many else chosen[0]) if chosen else None
 
@@ -777,8 +1010,9 @@ def main() -> None:
     def drop(event: dict) -> None:
         """Files dropped on the window. The page learns their names only."""
         found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
-        if any(found) and window.evaluate_js("stage") in ("files", "work"):
-            app._take([Path(p) for p in found if p])
+        stage = window.evaluate_js("stage") if any(found) else ""
+        if stage in ("files", "work", "hand", "bubbles", "exam"):
+            {"hand": app._hand.take, "bubbles": app._sheets.take, "exam": app._exam.take}.get(stage, app._take)([Path(p) for p in found if p])
             window.evaluate_js("dropped(); 0")
 
     def listen() -> None:

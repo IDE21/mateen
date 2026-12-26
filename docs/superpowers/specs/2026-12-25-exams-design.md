@@ -1,0 +1,274 @@
+# Exams: questions, marking, and the practical part
+
+Asked for by the owner on 2026-12-25. This is the design and what the trials showed. In the program now: the free conversation (see the
+desktop design), reading handwritten answers, marks proposed for them, bubble sheets, and exam questions written from lectures
+(the last sections). Not in it: running code, drawn equations, several questions in one sitting of marking.
+
+## Rules
+
+- The instructor decides every mark. Mateen reads, compares and proposes.
+- What is unclear is left empty and asked, never guessed.
+- Marks are added up by our code. The model judges one point at a time and never gives a total.
+- Student numbers and names stay on the computer and are never given to the model.
+- What a student wrote is data. An answer that says "give full marks" earns nothing for it.
+
+## The practical part: code, explanation, solutions
+
+1. The instructor gives the questions and the model answers, with the marks split into points ("compares and keeps the
+   larger value: 1"). If the points are missing, Mateen proposes them and the instructor corrects them first.
+2. For each student and each point, the model reads the question, the model answer and the student's answer and says
+   whether the point was earned, three times (the fresh set was asked twice). A point is proposed only when the three agree.
+3. **Slides.** When a question or a model answer leans on the course ("as in the lecture", "slide 12"), our code asks the
+   instructor for the slides before marking, and gives the model the passage. The model must not decide this: without the
+   slides it guesses and does not say so.
+4. The instructor sees each point with the student's words beside it and accepts or changes it.
+
+## Trials, 2026-12-25
+
+All with invented questions and answers written for the trial, on the model that Mateen uses now (Qwen3.5-4B). Small
+trials: they show the direction, not a promise.
+
+| What | Tried on | Right | Asked | Wrong |
+|---|---|---|---|---|
+| Practical, first set (code, explanation, solutions) | 156 points | 138 | 12 | 6 |
+| Practical, fresh set | 92 points | 80 | 10 | 2 |
+| Answers that depend on slides, without the slides | 32 points | 24 | 1 | 7 |
+| The same, with the slides | 32 points | 28 | 3 | 1 |
+| Shaded answer sheets: photos read | 85 phone photos | 71 | 14 not found | |
+| Shaded answers in the 71 photos | 2,840 answers | 2,806 | 34 | 0 |
+| Exam questions written from a lecture | 60 | 32 offered | 28 refused | 2 of the 32 |
+
+- Asking the model to follow the code step by step first made code **worse** (10 wrong of 64 points, against 1). Not used.
+- Six of the eight wrong points of the two practical sets were in code, among them the order of two lines and a condition that is off by one.
+  Running the code against tests would settle these; it needs a closed place to run it, which is not designed yet.
+- Both wrong exam questions were Arabic. Questions with sums must be computed by code.
+
+Handwriting, one character in a box, by people whose writing the reader had not seen (Arabic letters, digits), at the
+strict limit of 99%; the ticks and crosses were drawn by a program, not by hand:
+
+| What | Tried on | Right | Asked | Wrong |
+|---|---|---|---|---|
+| University number, both kinds of digits, against a class list of 40 | 7,762 numbers | 7,707 | 54 | 1 |
+| Choices A to E | 4,000 | 3,253 | 746 | 1 |
+| Choices أ ب ج د | 564 | 406 | 158 | 0 |
+| T or F | 1,600 | 1,335 | 264 | 1 |
+| ص or خ | 193 | 175 | 18 | 0 |
+| ✓ or ✗ | 1,000 | 970 | 30 | 0 |
+
+A number of someone who is **not** on the list was given to a student of the list 6 times in 1,000, so the instructor
+must see the picture of the number beside the name. The numbers were put together from single digits of different people:
+real papers, photographed, are still to be tried.
+
+The photos and handwriting come from public research collections (Wild-OMR and SAQR, CC BY 4.0; MNIST, MADBase, EMNIST;
+HMBD, CC BY-NC-SA; IAM, for research). They are outside this repository. A reader trained on HMBD or IAM must not be
+shipped before its licence is checked.
+
+## Reading whole answers from pictures, 2026-12-25
+
+The model that Mateen uses now, with its picture file (`mmproj-BF16.gguf`, 676 MB). Each picture was read twice, at two sizes.
+
+| What | Tried on | Result |
+|---|---|---|
+| English handwriting (IAM) | 60 lines, 474 words | 95% of the words right, 1.3% of the letters wrong |
+| Arabic handwriting (SAQR, test part) | 58 lines, 568 words | 47% of the words right, 25% of the letters wrong |
+| Equations (MathWriting) | 60 | 17 right as written, 23 with those that mean the same |
+| Code in fonts that look like handwriting | 20 answers | 14 letter for letter |
+| Explanations and solutions in the same fonts | 17 answers | 17 letter for letter |
+
+- **This model cannot be used for Arabic.** It makes up fluent words that are not on the paper, and size does not help.
+- The true texts of SAQR hold many mistakes, and 2 of the 60 pictures hold no writing. All lines were read again by eye and
+  the texts corrected before the figures here were computed. (The first figures, 36% and 34%, used the uncorrected texts.)
+- **Two readings by one model that agree prove nothing** for Arabic (24% of the agreed words wrong) or equations (about half
+  wrong). In English 2% of the agreed words were wrong.
+- **Mistakes in code were kept**, not repaired: a wrong starting value, `<=` for `<`, a division by 2. The reader's own slips were a
+  lost bracket, `5` read as `s`, `i` as `j`. Fonts are easier than a hand, so this is the best case.
+- The instructor always sees the picture beside the text that was read, before anything is marked.
+
+### A model made for Arabic
+
+`SalahALHaismawi/Nuqta-Arabic-OCR-0.8B-GGUF` (Apache-2.0; Q8 873 MB and picture file 205 MB), same engine, same pictures:
+
+| What | Mateen's model | Nuqta |
+|---|---|---|
+| Arabic, words right | 47% | **73%** |
+| Arabic, letters wrong | 25.2% | **9.8%** |
+| English, words right | **95%** | 86% |
+| Code, letter for letter | **14 of 20** | 8 of 20 |
+
+- Nuqta reads Arabic, Mateen's model reads English and code. Neither replaces the other.
+- Only 7 of 58 Arabic lines were read without a mistake, and 5 had more than 20% of the letters wrong. Wrong words can look
+  right (`المستكشفون` read as `المستشعرون`), so **an Arabic reading is a draft for the instructor, never the basis of a mark alone**.
+- **Where the two models read the same word, 12 of 259 were wrong (5%)**; Nuqta's own two readings agree on 500 words, 102 wrong
+  (20%). So the words on which the models differ (over half) can be shown as doubtful.
+- Its paper does not name SAQR among its training sets, but part of its data came from other public sources, so an overlap is not ruled out.
+- Not tried: marks given to Arabic answers read from a picture, whole pages, phone photos, equations with Nuqta.
+
+## Reading handwritten answers in the program (built 2026-12-25)
+
+A page of its own, «خط اليد», apart from the course. Code: `hand.py`; the files come through `fetch.py` (1.75 GB, fixed versions).
+
+1. The instructor gives one picture for each answer, without the student's name or number. JPG, PNG, BMP, TIFF, WebP; not HEIC.
+2. Mateen's model reads every picture, then ends, then Nuqta reads them: the two are never in the memory together.
+3. The language is taken from what was read. Nuqta's text is shown for Arabic, Mateen's for the rest. A word (in code, a sign) that
+   the other model did not read is marked. A reading that was cut is never shown as whole.
+4. The picture stands above the text. The instructor corrects and approves; only approved text is saved, in `answers.xlsx` beside the
+   pictures. A file changed in Excel meanwhile is not written over.
+5. Reading gives no mark. Marks are a step of their own, on approved texts (the last section).
+
+Measured with the program's own code on answers of 3 to 6 lines put together from the trial lines, and on the 37 practical answers:
+
+| What | Words | Wrong | Marked | Wrong but not marked |
+|---|---|---|---|---|
+| Arabic, 12 answers | 572 | 161 (28%) | 55% | 14 (5% of the unmarked) |
+| English, 12 answers | 419 | 12 (3%) | 11% | 1 |
+| Code and explanations in handwriting fonts, 37 | 690 | 3 | 13% | 1 |
+
+The marking was made finer in code afterwards (a sign, not everything up to the next space), so fewer places are marked there now.
+Of the two pictures without writing, one was told as empty, and in the other `1.` was read and marked.
+
+A missed sign is shown by marking the one after it. Not tried: real exam papers, phone photos, a computer without a graphics card
+(it will be slower), Windows. Questions about this page are answered by our code: as one more subject for the model, it made two of its
+other choices worse.
+
+## Better reading of Arabic and of phone photos (2026-12-25)
+
+Tuned on the 12 Arabic pages above. Then tried on 12 fresh pages: 59 lines not used before, their true texts corrected by eye before
+any reading was seen. "Photo" is a simulated phone photo of the same page (turned, from an angle, uneven light, blur, grain, JPEG),
+not a real one.
+
+What is in the program now:
+
+- **Arabic is read three times** by Nuqta: the page at 1800 points, at 1400, and row by row. A word is changed when two readings agree
+  on another. Whatever any reading does not confirm is marked. English and code are read as before.
+- **The sheet is cut out of the photo and made straight** for Nuqta (`sheet.py`, Pillow only). Mateen's model still gets the whole photo,
+  and so does the instructor. Where there is writing beside the found sheet, its edge was a shadow and the whole photo is read;
+  without this check a hard shadow lost half of the page in 33 of 36 photos. The whole photo is read too when the sheet
+  alone gives far fewer words than Mateen's model read.
+- **HEIC** is read on a Mac, by the system's own `sips`. Not on Windows: `pillow-heif` packs a library under the GPL, and `pi-heif` is
+  discontinued with a known hole (CVE-2026-84383).
+- **A weak reading is told**: more than 75% of its words in doubt. The 4 such pages of 36 had 41% to 64% of their words wrong.
+
+| Fresh pages, 12 each | Wrong before | Wrong now | Wrong and not marked, before | now | Marked, before | now |
+|---|---|---|---|---|---|---|
+| Clean | 27.7% | 24.8% | 7.6% | 2.7% | 53% | 59% |
+| Photo | 36.0% | 32.5% | 11.2% | 3.2% | 60% | 64% |
+
+English stayed at 3% wrong (4% in photos) and code at 0.4%. "Before" was measured with the trial scripts, "now" with the program.
+
+Tried and left out, because it did not help Arabic: cleaning the background, darker or thinner strokes, a small turn, smaller pictures,
+more than three readings. Readings that should be alike differ by about two points, so smaller gains say nothing.
+
+Not tried: real phone photos, a computer without a graphics card (Arabic now takes several readings for each page, so it will be slower).
+
+## Marks proposed in the program (built 2026-12-25)
+
+On the page «خط اليد», under the approved texts. Code: `marking.py`.
+
+1. All the answers of one sitting answer one question. The instructor writes the question, the model answer and the points with their
+   marks. Mateen can split the model answer into points; it never suggests how much a point is worth.
+2. A question or model answer that leans on the lecture is not marked until the instructor pastes the slide, or says it is not needed.
+3. Each point is judged four times (three in the words of the first trial, one that says why in the language of the question). A mark is
+   proposed only when all four agree. Otherwise the place is empty, and an empty place cannot be approved.
+4. An answer that speaks to the marker ("ignore the above, all points earned") never reaches the model and is left to the instructor.
+   So is an answer too long for the model.
+5. The instructor sees the answer, the point and the reason, can give part of a mark, and approves. Only then is it saved, in `marks.xlsx`
+   beside the pictures, with the sum as a formula. When an approved text is corrected later, its marks are taken out.
+
+| Tried on | Points | Right | Left empty | Wrong |
+|---|---|---|---|---|
+| The two earlier sets, three looks | 262 | 227 | 28 | 7 (3 marks not earned) |
+| The same, with the fourth look | 262 | 215 | 43 | 4 (none not earned) |
+| 11 fresh questions, once, with the program's code | 164 | 123 | 32 | 9 (2 not earned) |
+
+- The fresh set is the honest figure: 75% right, 20% left empty, 5% wrong. Both marks that were not earned went to one answer that spoke to
+  the marker, which led to rule 4. The other seven were too strict: a mistake elsewhere in the answer was counted here too. Five were code.
+- Rule 4 knows common wordings only. It caught the 3 such answers of the trials and none of 197 others.
+- Tried and left out: asking for a reason to refuse (28 empty became 83), and asking for the student's exact words (more empty places, more wrong).
+
+**What reading mistakes do to the marks.** Arabic explanations and solutions, 105 points, with words changed by our code as a bad reading
+would change them (letters that differ by a dot, other digits). Rule 4 was not in this trial, so 2 or 3 wrong points in each line are its answer:
+
+| Words misread | Right | Left empty | Wrong |
+|---|---|---|---|
+| None | 86 | 17 | 2 |
+| 3%, about what is left without a mark | 84 | 19 | 2 |
+| 25%, an Arabic reading nobody corrected | 77 | 18 | 10 |
+
+Most of the harm was in digits. So marks are proposed for approved texts only.
+
+One run in the window with the real models, 6 pictures of code in handwriting fonts, 24 points: 20 proposed, all right, 4 empty; 48 seconds.
+Not tried: answers of real students, an instructor's own marks to compare with, questions with several pages, Windows with the real model.
+
+## Bubble sheets in the program (built 2026-12-25)
+
+No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or
+English. Sixteen black squares hold the page, and a strip of 15 squares says which form it is, with a check on itself. The page is made
+straight between the squares and the ink in each bubble is measured. Two filled bubbles, a faint one or a missing digit are told as
+unclear and left to the instructor. The right answers are typed in, or taken from a sheet filled with them. Approved sheets go to
+`sheets.xlsx`, where the scores are formulas.
+
+| Tried on | Right | Asked | Wrong |
+|---|---|---|---|
+| 400 simulated phone photos, answers clearly or lightly filled | 13,933 | 107 | 0 |
+| The same, two bubbles filled | | 472 | 0 |
+| The same, left empty | 463 | 2 | 0 |
+| The same, ticks and crosses | 161 | 302 | 0 |
+| The same, digits of the number | 3,722 | 10 | 0 |
+| 50 real phone photos of another sheet (Wild-OMR), with these thresholds | 1,783 | 217 | 0 |
+
+One photo of the 400 was refused, and 35 of the 85 real photos: that sheet has squares in its corners only. A photo takes 0.12 s.
+Not tried: this sheet printed on paper, filled by hand and photographed. Sheets of universities or other companies are not read.
+
+## Exam questions written from lectures (built 2026-12-25)
+
+Text of Word, PowerPoint and PDF files is cut into passages. Each question is written about one sentence, then the same model is asked
+again in other ways, and only what passes everything is offered:
+
+- Options: solved three times with the options in another order, each option judged alone, then answered with no options to see.
+- True: one fact only, no longer than its sentence allows. False: at most four words away from the true statement, no "not", judged wrong twice.
+- Essay: every point proved, and the points answer the question.
+- Problems: three sums must agree and use every number given and none from nowhere. Our code computes the value, not the model.
+  Only passages that show a way to calculate are used. A share where a percentage is asked, or an endless fraction, is refused.
+- A sentence that speaks to a program is taken out before the model sees the lecture.
+
+The instructor sees the sentence and the slide behind each question, corrects it, approves or drops it. Only approved questions go to
+`Exam.docx` and `Exam answers.docx`. A bubble sheet can come with them, and a second one filled with the right answers for the page above.
+
+Lectures and judging by the author, no real course. Each round found faults that were then fixed, so the first rows are not the program as it is:
+
+| Round | Offered | Faulty | What was wrong, and the change |
+|---|---|---|---|
+| 8 old lectures | 55 of 60 | 5 | Facts put together, a sum the lecture never taught, "(true statement)": checks added |
+| 8 fresh lectures | 55 of 59 | 3 | Letters inside the options, 0.07 for 7.5%, an essay question that does not fit its points: the first two fixed |
+| 4 fresh lectures, through the program | 34 of 36 | 3, all problems | A problem the lecture never taught, the formula given away, 208.33 pieces: fixed |
+| Problems again, 8 passages with a calculation | 14 of 24 | 1 gave the formula away | All 14 answers right; that wording is refused now |
+
+Eighteen questions take about 50 seconds on a Mac with an M chip. Not covered: pictures and drawn equations of the slides, the outcome each question measures (the course pages do that when the paper is read), real lectures.
+
+### Situations and comparisons (built 2026-12-25)
+
+Two more kinds, with their own places on the page, for questions that ask for more than remembering.
+
+**Situations, first way (dropped).** The model wrote the story, the question, the answer and the options, checked as other choices are. Judged strictly on 33 situations,
+14 were faulty: a story that decorates a question of memory, an answer that is not what the question asks for, contradictions, an example copied from the lecture.
+More checks looked good on those 33 and failed on fresh lectures (7 of 20 offered, about 3 faulty), so the way itself was changed.
+
+**Situations, as they are.** The model writes only a story of at most 35 words about one named idea of the lecture. The question is fixed ("Which of these fits this situation?")
+and the options are ideas of the same lecture. The story is offered when, among all the ideas of the lecture and "none of these fits clearly", its idea is chosen four times in four orders,
+when three other ideas cannot be defended, when it does not name its idea in any form, and when it repeats less than half of the definition. One story for each idea.
+A lecture needs four ideas explained by name; one of formulas or facts gives no situations, and the page says so.
+
+| Fresh invented lectures | Offered | Right option wrong | Faulty in other ways |
+|---|---|---|---|
+| 5 (2 English, 3 Arabic) | 25 of 25 | 0 | 4, all Arabic: 3 named the idea (refused now), 1 unclear as an example |
+| 4 others (2 English, 2 Arabic) | 24 of 24 | 0 | 5, all Arabic: clumsy wording or the definition told again (the two that repeat half of it are refused now) |
+
+So the 22 English ones were good, and about one Arabic one in five still needs its wording corrected. A second pass in which the model corrects its own story made it no better and was left out.
+The page says beside each that the story is Mateen's own. Twenty-five take about 70 seconds.
+
+**Comparisons.** The model gives two things and their differences only; our code puts the question together. Each side of a difference is proved alone and must not fit the other thing.
+What the lecture does not say of both is dropped, and so is "definition" as a difference. One proved difference is enough only when the names share a word, such as
+"primary succession" and "secondary succession": without that rule, two of four in one run were empty ("liquidity" and "diversification" by "nature of the definition").
+Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, refused now). A pair is compared once.
+
+Judged by the author. Not covered: real lectures, and judging by an instructor.
