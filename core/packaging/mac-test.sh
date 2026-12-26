@@ -30,6 +30,7 @@ new_case() {
 }
 try() { # name, seconds, arguments
   local folder=$1 limit=$2; shift 2
+  began=$(python3 -c "import time; print(time.time())")
   open -n "$app" --args --self-test "$folder" "$@"
   for _ in $(seq "$limit"); do
     for p in $(pgrep -x Mateen llama-server || true); do lsof -nP -i -a -p "$p" 2>/dev/null | awk 'NR>1{print $1, $9, $10}' >> "$work/network" || true; done
@@ -41,10 +42,10 @@ try() { # name, seconds, arguments
 }
 closed() { for _ in $(seq 60); do pgrep -x Mateen >/dev/null || break; sleep 1; done; ! pgrep -x Mateen >/dev/null || { echo "Mateen did not close"; exit 1; }
   sleep 1; ! pgrep -x llama-server >/dev/null || { echo "the model outlived Mateen"; exit 1; }; }
-passed() { python3 - "$1" <<'P'
+passed() { python3 - "$1" "$began" <<'P'
 import json, sys
 r = json.load(open(sys.argv[1], encoding="utf-8"))
-print(r["ok"], r.get("seconds"), r.get("error", ""), r.get("status", {}).get("notes"))
+print(r["ok"], r.get("seconds"), r.get("error", ""), r.get("status", {}).get("notes"), f"opened in {r['ready_at'] - float(sys.argv[2]):.1f} s" if "ready_at" in r else "")
 sys.exit(not r["ok"])
 P
 }

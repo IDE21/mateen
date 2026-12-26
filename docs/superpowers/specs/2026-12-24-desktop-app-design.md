@@ -283,6 +283,21 @@ the code (9% faster on the processor, 85 right instead of 89, 0 wrong instead of
 Not in the window yet, though decided above: a few questions mapped by the instructor before the proposal is shown, the final "I reviewed" tick, the list of corrections to make in
 the original files, undo, and marks from photos.
 
+*Faster, with the same answers, 2026-12-25.* A speed-up stays only if no answer gets worse.
+
+| | Before | After |
+|---|---|---|
+| Linking a course, Mac with the graphics chip (four courses) | 7.2 to 8.4 s | 5.0 to 5.9 s |
+| Linking 6 questions, four processor cores of the same Mac, one course | 29.5 s | 26.4 s |
+| 53 questions of the four courses | | every outcome and note the same |
+| 180 trial questions (`foreign`, `fresh`, `confusable`) | 0 filled of 60; 48 right, 1 wrong; 51 right, 2 wrong | the same |
+
+The model stops after the letter it chose, questions torn between the same outcomes follow one another, and the model loads while the files are read or written.
+
+Tried and not used: the same shortcut for "does this question belong to the course". It turned a doubtful "no" into "yes" and filled a wrong outcome.
+Nothing to gain: writing the outputs takes 0.1 s, and the Mac window opens in under a second and closes at once. On Windows the first opening after the computer starts
+took 8 s, 6.5 of them in Edge WebView2, and the next one 1.9 s. The window goes 0.5 s after it is closed. Not tried: a graphics card on Windows, which needs a computer that has one.
+
 ## Building it: options
 
 1. **pywebview (proposed).** Python window around the system's web view. One language, reuses the engine

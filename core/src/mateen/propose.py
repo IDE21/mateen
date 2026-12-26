@@ -198,7 +198,7 @@ def propose(
         side_by_side(first, asked)
         side_by_side(second, unsure)
         known = set(belongs)
-        side_by_side(third, list(torn))
+        side_by_side(third, sorted(torn, key=torn.get))  # the same outcomes one after another are read once
     except Exception as e:
         error = e
     papers: dict[str, list[bool]] = {}

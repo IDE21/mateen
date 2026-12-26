@@ -377,13 +377,15 @@ class App:
         phase = "failed"
         try:
             self._step = "read"
+            self._begin_model(files)
             spec, questions = read_files(files["specification"], self._papers)
             path = _new_file(files["specification"].parent, "course")
             write_check(path, spec, questions, None)
             self._new_course(path)
             if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
                 # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
-                self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": None}
+                self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": self._local}
+                self._local = None
                 self._linker = threading.Thread(target=self._link, args=(run, path, files["model"], spec, questions))
                 self._linker.start()
             phase = "review"
@@ -392,7 +394,25 @@ class App:
         except Exception as e:
             self._problems.append(f"{type(e).__name__}: {e}")
         finally:
+            self._end_model()
             self._phase = phase
+
+    def _begin_model(self, files: dict[str, Path]) -> None:
+        """It loads while Mateen reads or writes the files. A model that cannot start says so where it is used."""
+        if "model" in files and not self._stopped:
+            local = LocalModel(files["model"], self._engine)
+            try:
+                local.begin()
+            except EngineError:
+                return
+            self._local = local
+            if self._stopped:  # asked to stop just before the model existed
+                local.stop()
+
+    def _end_model(self) -> None:
+        local, self._local = self._local, None
+        if local:
+            local.__exit__()
 
     def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
         linked, left, trouble = list(questions), list(range(len(questions))), ""
@@ -402,8 +422,9 @@ class App:
 
         try:
             for _ in range(2):  # an engine that dies is started once more, for the questions that remain
-                run["local"] = LocalModel(model, self._engine)
+                run["local"] = run["local"] or LocalModel(model, self._engine)
                 if run["stopped"]:
+                    run["local"].__exit__()
                     return
                 asked = [questions[n] for n in left]
                 try:
@@ -411,6 +432,7 @@ class App:
                         answers, rest, trouble = propose(asked, spec.clos, local.link, done), [], ""
                 except Interrupted as e:
                     answers, rest, trouble = e.questions, e.left, str(e)
+                    run["local"] = None
                 if run["stopped"]:
                     return
                 for n, answer in zip(left, answers, strict=True):
@@ -456,8 +478,8 @@ class App:
         run, self._linking = self._linking, None
         if run:
             run["stopped"] = True
-            if run["local"]:
-                run["local"].stop()
+            if local := run["local"]:
+                local.stop()
 
     def _checkable(self) -> Path | None:
         course = self._files.get("course")
@@ -567,8 +589,8 @@ class App:
         """Stops the model. A report that is already finished stays."""
         self._stopped = True
         self._stop_linking()
-        if self._local:
-            self._local.stop()
+        if local := self._local:  # another thread may be done with it just now
+            local.stop()
         return self.status()
 
     def open_file(self, name: str) -> None:
@@ -591,6 +613,8 @@ class App:
         phase = "failed"
         try:
             self._step = "report"
+            if "drafts" not in files:
+                self._begin_model(files)
             course, _, results = load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
             self._results = [
                 {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
@@ -611,6 +635,7 @@ class App:
             lines = self._notes if self._outputs else self._problems
             lines.append(f"{type(e).__name__}: {e}")
         finally:
+            self._end_model()
             if self._out and not self._outputs and self._out.is_dir() and not any(self._out.iterdir()):
                 self._out.rmdir()
             self._phase = phase
@@ -671,14 +696,13 @@ class App:
 
     def _suggest(self, files: dict[str, Path]) -> None:
         course, _, results = load(files["course"], files["grades"], lambda text: None)
-        self._local = LocalModel(files["model"], self._engine)
-        try:
-            if self._stopped:  # asked to stop just before the model existed
-                return
-            with self._local as local:
-                rows, dropped = suggest(places(course, results), local.ask)
-        finally:
-            self._local = None
+        if not self._local:
+            self._local = LocalModel(files["model"], self._engine)
+        if self._stopped:  # asked to stop just before the model existed
+            return
+        with self._local as local:
+            rows, dropped = suggest(places(course, results), local.ask)
+        self._local = None
         write_drafts(self._out / "drafts.xlsx", rows, fingerprint(course, results), files["model"].name)
         self._outputs = [*self._outputs, "drafts.xlsx"]
         self._drafts = self._out / "drafts.xlsx", files
