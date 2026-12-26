@@ -35,6 +35,13 @@ An open-source assistant for course-quality files that runs on your own computer
 - **ملف تدقيق** يبيّن مصدر كل رقم.
 - **تنبيهات** على الأخطاء اللي يلقاها في ملفاتك، مثل درجة ناقصة أو مجموع ما يطابق.
 
+وللاختبارات (جديد في 0.2.0):
+
+- **أسئلة اختبار من محاضراتك** مع إجاباتها النموذجية، وتعتمد كل سؤال بنفسك.
+- **ورقة تظليل** تطبعها، ويقرأ صورها ويصححها على إجاباتك.
+- **قراءة الإجابات المكتوبة بخط اليد** واقتراح درجاتها على نموذج إجابتك. يعلّم الكلمات اللي شاك فيها، وما ينحفظ شي قبل اعتمادك.
+- **محادثة** تسأله فيها عن شغله ونتائج مقررك.
+
 ### كيف تستخدمه؟
 
 1. **ثبّته** من [صفحة الإصدارات](../../releases/latest):
@@ -57,9 +64,11 @@ An open-source assistant for course-quality files that runs on your own computer
 الخصوصية أساس في تصميم متين:
 
 - القراءة والحساب والنموذج كلها **على جهازك**، وملفاتك ما تطلع منه.
-- النموذج **ما يشوف درجات الطلاب ولا أسماءهم**.
+- النموذج **ما ينعطى كشف الدرجات ولا أسماء الطلاب**.
+- صور الإجابات بخط اليد تقرأها نماذج **على جهازك**، وما تطلع منه. صوّر الإجابة بدون اسم الطالب ورقمه.
+- ملف نتائج ورقة التظليل `sheets.xlsx` فيه الأرقام الجامعية، فخله عندك.
 - أسماء الطلاب وأرقامهم ما تنكتب في المصفوفة ولا التقرير ولا ملف التدقيق. وإذا جهّزت كشف الدرجات من قائمة طلابك تبقى الأسماء فيه، فخله عندك.
-- ما يتصل بالإنترنت إلا في حالتين باختيارك: تنزيل النموذج، والتحقق من التحديثات. وفي الحالتين ما يرسل شي من ملفاتك.
+- ما يتصل بالإنترنت إلا في حالتين باختيارك: تنزيل النماذج، والتحقق من التحديثات. وفي الحالتين ما يرسل شي من ملفاتك.
 
 ### البيانات اللي اختبرناه عليها
 
@@ -99,6 +108,13 @@ Mateen does the repetitive part: it reads your files, proposes an outcome for ea
 - **An audit file** showing where every number came from.
 - **Warnings** about mistakes it finds in your files, such as a missing mark or a total that does not add up.
 
+And for exams (new in 0.2.0):
+
+- **Exam questions from your lectures**, with model answers. You approve each question yourself.
+- **A bubble sheet** to print; Mateen reads its photos and marks them against your answers.
+- **Reading of handwritten answers**, with marks proposed against your model answer. Doubtful words are marked, and nothing is saved before you approve it.
+- **A conversation** about its own work and your course's results.
+
 ### How to use it
 
 The window is in Arabic.
@@ -121,9 +137,11 @@ The window is in Arabic.
 Privacy is at the core of how Mateen is built:
 
 - Reading, calculating and the model all run **on your computer**, and your files do not leave it.
-- The model **never sees students' marks or names**.
+- The model **is never given the grade sheet or students' names**.
+- Photos of handwritten answers are read by models **on your computer** and do not leave it. Photograph the answer without the student's name or number.
+- The bubble sheet results, `sheets.xlsx`, hold university numbers, so keep that file to yourself.
 - Student names and numbers are never written to the matrix, the report or the audit file. A grade sheet made from your class list does hold names, so keep that file to yourself.
-- It goes online in only two cases, both your choice: getting the model, and checking for updates. Neither sends anything from your files.
+- It goes online in only two cases, both your choice: getting the models, and checking for updates. Neither sends anything from your files.
 
 ### The data we tested it on
 
