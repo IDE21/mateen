@@ -149,6 +149,11 @@ dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:10
 <div class="card" id="m-list" hidden></div><div id="m-paper"></div></div>
 </section>
 <section id="s-exam" hidden>
+<div class="card"><div class="row" style="flex-wrap:wrap"><div style="flex:1 1 260px"><b>عندك اختبار كتبته أنت؟</b><span class="mute" id="o-hint">أفحصه قبل ما تطبعه: مجموع الدرجات، والترقيم، والإجابات المنسية، والأسئلة المكررة، والمخرجات. وما أغيّر في ملفك شي.</span></div><button id="o-open" hidden>افتحه</button><button id="o-pick">اختر الاختبار</button><button id="o-clear" hidden>شيله</button></div>
+<div class="edit miss" id="o-why" dir="auto" hidden></div>
+<div id="o-all" hidden><div class="edit"><span class="big" id="o-sum"></span><label id="o-forlabel" class="big">هذا الاختبار هو<select id="o-for"></select></label><button id="o-link"></button><button id="o-stop" hidden>إيقاف</button><button id="o-old">قارنه باختبارات سابقة</button><button id="o-oldclear" hidden>شيل الاختبارات السابقة</button><span class="mute big" id="o-said" role="status"></span></div>
+<div id="o-paper"></div><div id="o-list"></div><div class="edit" id="o-cover" hidden></div>
+<div class="edit"><span class="mute big">هذي ملاحظات تساعدك، وممكن يفوتني شي. ما أحكم على صحة السؤال ولا إجابته، والقرار لك. صلّح في ملفك واحفظه وارجع هنا، وأفحصه من جديد لحالي.</span></div></div></div>
 <h2>ملفات المحاضرات</h2>
 <div class="all"><p><b>عطني المحاضرات اللي عليها الاختبار</b><br><span class="mute">PowerPoint أو Word أو PDF. أقرأ النص بس، الصور والمعادلات المرسومة ما أقرأها</span></p><button class="go" id="e-pick">اختر الملفات</button></div>
 <div class="card" id="e-files" hidden></div><div class="miss" id="e-troubles" dir="auto"></div>
@@ -857,7 +862,7 @@ function exam(){
   $('e-troubles').replaceChildren(...e.troubles.map(t=>el('div',{dir:'auto',textContent:told(t)})));
   $('e-write').disabled=busy||!e.files.length||!S.files.model;$('e-write').textContent=e.items.length?'اكتب أسئلة زيادة':'اكتب الأسئلة';
   $('e-why').textContent=busy?`أكتب وأفحص: ${e.progress[0]} من ${e.progress[1]}`:!S.files.model?EWHY.model:!e.files.length?EWHY.files:e.trouble?told(e.trouble):'';
-  $('e-all').hidden=!e.items.length;bank();
+  $('e-all').hidden=!e.items.length;own();bank();
   $('e-list').replaceChildren(...e.items.map((i,n)=>el('button',{className:'paper','aria-pressed':String(i.id===open_item),'data-key':'e'+i.id,onclick:()=>{open_item=i.id;exampaper(true)}},el('bdi',{dir:'auto',textContent:`${n+1}. ${i.question}`}),el('span',{className:i.approved?'met':'mute',textContent:(i.approved?'معتمد ✓':ename(i))+(i.outcome?` · مخرج ${i.outcome}`:'')}))));
   $('e-kept').hidden=!e.restored&&!e.unkept;$('e-kept').className=e.unkept?'miss':'mute';$('e-kept').textContent=e.unkept?'ما قدرت أحفظ الأسئلة على جهازك. جهّز ملفات الاختبار قبل ما تقفل البرنامج.':'هذي أسئلتك من آخر مرة. لو تبي أسئلة زيادة عطني المحاضرات من جديد.';
   const yes=e.items.filter(i=>i.approved).length;
@@ -870,6 +875,45 @@ function exam(){
   $('e-putwhy').textContent=!at.length?'افتح ملف المقرر من صفحة «الملفات» أول، وأدخل فيه الأسئلة بدرجاتها ومخارجها.':e.stale?EWHY.stale:'أدخل الأسئلة مثل ما هي في الورقة اللي جهّزتها، وبعدها تأكّد كل سؤال مع مخرجه.'+(S.files.model?' واللي ما اخترت مخرجه أقترحه لك.':'');
   $('k-put').disabled=busy||!yes;const now=S.outline?.course||'';if(now!==bank_course){if(!$('k-name').value||$('k-name').value===bank_course)$('k-name').value=now;bank_course=now}
   cover();if(!e.items.some(i=>i.id===open_item))open_item=null;exampaper()}
+// An exam the instructor wrote. Every note is a fact of the paper; the first kind to put right, the rest to look at.
+const OWN={
+  total:(a,b)=>`مكتوب إن المجموع ${a}، ودرجات الأسئلة مجموعها ${b}.`,cover:a=>`جدول الغلاف يعطي هالسؤال ${a}، وهذا غير اللي في السؤال.`,
+  nomarks:()=>'ما لقيت درجته.',marks:a=>`لقيت أكثر من درجة: ${a}. تأكد أيها الصحيحة.`,skipped:a=>`ما لقيت السؤال ${a} قبله. يمكن الترقيم فيه قفزة.`,number:a=>`الرقم ${a.slice(1)} مستخدم لسؤال قبله.`,
+  answer:()=>'الظاهر إن الإجابة مكتوبة مع السؤال. شيلها قبل ما تطبع.',marked:a=>`الخيار ${a} شكله مختلف عن الباقي (لون أو خط أو علامة)، ويمكن يكشف الإجابة.`,
+  option:(a,b)=>`الخيار ${a} والخيار ${b} نفس النص.`,letter:a=>`ترتيب حروف الخيارات فيه خلل عند ${a}: ناقص أو مكرر.`,key:()=>'أعلى الملف مكتوب إنه نموذج إجابة. تأكد إنه الورقة اللي تنطبع للطلاب.',
+  strange:a=>`مكتوب عليه المخرج ${a}، وهو مو في ملف المقرر.`,split:a=>`مكتوب عليه أكثر من مخرج: ${a}. الأدق تقسمه لأجزاء، ولكل جزء درجته.`,
+  choose:()=>'الورقة تخلي الطالب يترك بعض الأسئلة، وأنا جمعت درجاتها كلها. راجع المجموع بنفسك.',counted:(a,b)=>`حسبت ${a} أجزاء، لكل جزء ${b}. تأكد من العدد.`,
+  unread:a=>`فيه ${a.replace('an equation','معادلة').replace('a picture','صورة').replace('hidden text','نص مخفي').replace(' and ',' و')}، وأنا أقرأ النص بس. راجعه بعينك.`,
+  same:a=>`نفس نص السؤال ${a.slice(1)}.`,close:a=>`قريب جدًا من السؤال ${a.slice(1)}.`,before:(f,q)=>`جا في اختبار سابق: \u2068${f}\u2069، السؤال ${q.slice(1)}.`,bank:d=>d?`موجود في بنك أسئلتك، وآخر استخدام له ${day(d)}.`:'موجود في بنك أسئلتك.',
+  all:()=>'فيه خيار مثل «كل ما سبق». كثير من أدلة كتابة الأسئلة تنصح بتركه.',negative:a=>`السؤال منفي بكلمة «${a}». وضّحها بخط عريض عشان ما تفوت الطالب.`,fewer:(a,b)=>`خياراته ${a}، وأغلب الأسئلة ${b}.`,word:a=>`كلمة مكررة: «${a}».`,
+  noname:()=>'ما لقيت في أعلى الورقة مكان لاسم الطالب أو رقمه.',year:(a,b)=>`أعلى الورقة مكتوب ${a}، والمقرر المفتوح سنته ${b}.`,code:(a,b)=>`أعلى الورقة مكتوب الرمز ${a}، والمقرر المفتوح رمزه ${b}.`,
+  uncovered:a=>`التوصيف يقول هالاختبار يقيس ${a}، وما فيه سؤال له.`,elsewhere:(a,b)=>`التوصيف يقيس المخرج ${a} في: \u2068${b}\u2069، مو في هالاختبار.`
+};
+const found=f=>el('div',{className:f.must?'miss':'mute',dir:'rtl',textContent:(f.must?'⚠ ':'• ')+OWN[f.kind](...f.say)});
+let ownwatch=false;
+function own(){
+  const o=S.own,busy=!!o.progress,all=S.outline?.outcomes||[],at=S.outline?.assessments||[],finds=[...o.paper,...o.questions.flatMap(q=>q.finds)],must=finds.filter(f=>f.must).length,rest=finds.length-must;
+  $('o-pick').textContent=o.file?'اختر غيره':'اختر الاختبار';$('o-pick').disabled=$('o-clear').disabled=$('o-old').disabled=busy;$('o-open').hidden=$('o-clear').hidden=!o.file;
+  $('o-hint').textContent=o.file||'أفحصه قبل ما تطبعه: مجموع الدرجات، والترقيم، والإجابات المنسية، والأسئلة المكررة، والمخرجات. وما أغيّر في ملفك شي.';
+  $('o-why').hidden=!o.why;$('o-why').textContent=told(o.why);$('o-all').hidden=!o.questions.length;if(!o.questions.length)return;
+  $('o-sum').replaceChildren(el('b',{textContent:`الأسئلة: ${o.questions.length}، ومجموع درجاتها ${o.total}${o.questions.some(q=>!q.marks)?' بدون اللي ما لقيت درجته':''}. `}),el('span',{className:must?'miss':rest?'mute':'met',textContent:must?`لازم تراجع: ${must}${rest?`، وملاحظات ثانية: ${rest}`:''}`:rest?`ملاحظات للنظر: ${rest}`:'ما لقيت عليه ملاحظات.'}));
+  $('o-forlabel').hidden=!at.length;$('o-for').replaceChildren(el('option',{value:'',textContent:'اختر التقييم'}),...at.map(a=>el('option',{value:a.name,textContent:a.name,selected:a.name===o.for})));$('o-for').disabled=busy;
+  const none=o.questions.filter(q=>!q.outcome).length;
+  $('o-link').hidden=!all.length||busy||!none||!S.files.model;$('o-link').textContent=`اقترح مخرج لكل سؤال (${none})`;$('o-stop').hidden=!busy;$('o-oldclear').hidden=!o.earlier.length;$('o-oldclear').disabled=busy;
+  $('o-said').textContent=[busy?`أقترح المخارج: ${o.progress[0]} من ${o.progress[1]}`:o.trouble?told(o.trouble):!all.length?'افتح ملف المقرر من صفحة «الملفات» عشان أفحص تغطية المخرجات.':o.open?`أسئلة تنتظر تختار مخرجها أو تأكده: ${o.open}.`:'',o.earlier.length?`قارنته بـ: ${o.earlier.map(n=>`\u2068${n}\u2069`).join('، ')}.`:'',o.unread.length?`ما قدرت أقرأ أسئلة: ${o.unread.map(n=>`\u2068${n}\u2069`).join('، ')}.`:''].filter(Boolean).join(' ');
+  $('o-paper').replaceChildren(...(o.paper.length?[el('div',{className:'row',style:'border-top:1px solid var(--line)'},el('div',{},el('b',{textContent:'على الورقة كلها'}),...o.paper.map(found)))]:[]));
+  const focus=document.activeElement?.dataset?.key,shown=new Set([...$('o-list').querySelectorAll('details[open]')].map(d=>d.dataset.id)),set=(q,c)=>examdo(()=>api().own_outcome(q.id,c));
+  $('o-list').replaceChildren(...o.questions.map(q=>{const lines=q.text.split('\n'),chosen=all.find(c=>c.code===q.outcome),pick=el('select',{style:'width:auto;max-width:100%',dir:chosen&&!/[\u0621-\u064a]/.test(chosen.text)?'ltr':'rtl',disabled:busy,'data-key':'o'+q.id,'aria-label':`المخرج اللي يقيسه السؤال ${q.label.slice(1)}`,onchange:()=>set(q,pick.value)},el('option',{value:'',textContent:'المخرج'}),...all.map(c=>el('option',{value:c.code,textContent:`${c.code}: ${c.text}`,selected:c.code===q.outcome})));
+    return el('div',{className:'row',style:'align-items:start;flex-wrap:wrap;border-top:1px solid var(--line);border-bottom:0'},el('div',{style:'flex:1 1 300px'},el('details',{style:'min-width:0','data-id':String(q.id),open:shown.has(String(q.id))},el('summary',{style:'margin:0'},el('bdi',{dir:'auto',textContent:lines[0]})),...lines.slice(1).map(t=>el('div',{dir:'auto',textContent:t}))),...q.finds.map(found),...(q.note?[el('div',{className:'mute',dir:'rtl',textContent:ar(q.note)})]:[])),
+      ...(all.length?[el('div',{style:'flex:0 1 230px;display:flex;gap:8px;flex-wrap:wrap'},pick,...(q.outcome&&!q.sure?[el('button',{className:'act',textContent:'صحيح',disabled:busy,'data-key':'oy'+q.id,'aria-label':`المخرج المقترح ${q.outcome} للسؤال ${q.label.slice(1)} صحيح`,onclick:()=>set(q,q.outcome)}),el('span',{className:'mute',textContent:'اقتراح مني'})]:[]))]:[]))}));
+  if(focus)document.querySelector(`[data-key="${focus}"]`)?.focus({preventScroll:true});
+  const codes=Object.entries(o.cover);$('o-cover').hidden=!codes.length;$('o-cover').replaceChildren(el('b',{className:'big',textContent:'نصيب كل مخرج من الاختبار'}),...codes.map(([c,[n,m,share]])=>el('div',{className:'big'},el('b',{textContent:c+': '}),`الأسئلة: ${n}، والدرجات: ${m} (${share}%)`)),...(o.open?[el('span',{className:'mute big',textContent:'النصيب مؤقت إلى أن تأكد مخارج كل الأسئلة.'})]:[]));
+  if(busy&&!ownwatch){ownwatch=true;const look=()=>setTimeout(()=>call(async()=>{try{S=await api().status()}catch{ownwatch=false;return}
+    if(!S.own.progress){ownwatch=false;const n=S.own.questions.filter(q=>q.outcome&&!q.sure).length;if(stage==='exam'&&!S.own.trouble)say(n?`اقترحت المخرج لـ ${n} من الأسئلة. راجعها، وأكّد الصحيح أو غيّره.`:'ما تأكدت من مخرج أي سؤال. اخترها أنت.')}draw();if(ownwatch)look()}),600);look()}}
+$('o-pick').onclick=()=>call(async()=>{S=await api().pick('own');draw()});$('o-old').onclick=()=>call(async()=>{S=await api().pick('earlier');draw()});
+$('o-open').onclick=()=>api().open_file('own');$('o-clear').onclick=()=>call(async()=>{S=await api().own_clear();draw()});$('o-oldclear').onclick=()=>call(async()=>{S=await api().own_earlier_clear();draw()});
+$('o-for').onchange=e=>{const name=e.target.value;examdo(()=>api().own_assess(name))};$('o-link').onclick=()=>examdo(()=>api().own_link());$('o-stop').onclick=()=>{api().own_stop()};
+addEventListener('focus',()=>{if(stage==='exam'&&S.own?.file&&!S.own.progress)call(async()=>{S=await api().status();draw()})}); // back from Word
 // The bank: approved questions of earlier exams. The list is asked for only when it changed.
 let BANK=[],bank_turn=null,bank_course='',picked=new Set();
 const same=q=>JSON.stringify([q.kind,q.question,[...q.options].sort()]);

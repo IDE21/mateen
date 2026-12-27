@@ -517,3 +517,13 @@ alone with its instructions (it can be talked out of them); the model behind che
 - The checklist is a Word file in the language of the outcomes. It carries no warning about Mateen: that is said in the conversation.
 - The place of the folder is kept on this computer, so the work goes on after a restart. The folder of the invented example is not kept.
 - Mateen does not read what the instructor adds, so it cannot tell whether a file is the right one.
+
+## Check of an exam the instructor wrote (asked for by the owner, 2026-12-27)
+
+At the top of the exam page the instructor gives a paper of their own (Word, PDF or Excel). `examcheck.py` reads it with the same reader as the course files (`read_questions`) and says what it finds. The file is never written to.
+
+- **By rule only.** Every note is something that can be seen in the paper. To put right: the sum of the marks against the total or the cover, a question without marks or with several, a number left out or used twice, an answer left in the paper, one option that looks different from the others, two equal options, a letter left out, a paper headed as a model answer, an outcome that the course file does not have. To look at: repeated or nearly equal questions, "all of the above", a negative that does not stand out, fewer options than the rest, a doubled word, no place for the student's name, another year or course code at the top.
+- **Asked before:** against the question bank, and against up to ten earlier exams that the instructor chooses. Other numbers or signs make another question.
+- **Outcomes:** with a course file open, the instructor says which assessment the paper is and which outcome each question measures. The model may propose outcomes; a proposal counts as open until the instructor confirms it, and notes about outcomes use confirmed ones only. The share of each outcome is shown.
+- **After an edit** in Word the paper is read again when the window comes back to the front. The chosen outcomes stay, because they are kept by the words of the question.
+- **Limits:** the look of the options is read from Word only. Pictures and drawn equations are not read, and this is said. No question is called right or wrong. A false alarm costs trust, so a rule that cannot be sure says nothing.

@@ -29,6 +29,7 @@ from .engine import EngineError, LocalModel
 from .example import Example
 from .fetch import Fetch, FetchError
 from .form import Filled, check_form
+from .examcheck import OwnExam
 from .files import new_file, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
@@ -68,6 +69,8 @@ KINDS = {  # what the page may ask for, and the file types offered
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
     "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
+    "own": (ALL,),  # an exam that the instructor wrote, to look over
+    "earlier": (ALL,),  # exams given before, to find a question asked again. One or more
     "last": ("Word (*.docx)",),  # the report of the last offering
     "form": ("Word (*.docx)",),  # an empty copy of the official course report form
     "survey": (ALL,),  # what the students answered about the course
@@ -80,7 +83,7 @@ LEFT_OUT = {  # what a file is that has no place among the course files, by its 
     "other": "no outcomes, questions, students or marks were found in it, so it was left out.",
     "unknown": "this is not a Word, Excel or PDF file, so it was left out.",
 }
-MANY = {"papers", "files", "section", "pictures", "sheets", "lectures", "evidence"}  # several files at once
+MANY = {"papers", "files", "section", "pictures", "sheets", "lectures", "evidence", "earlier"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
 
@@ -151,6 +154,7 @@ class App:
         self._sheets = Sheets()
         self._exam = Exam(self._engine, memory.parent / "exam.json" if memory else None)
         self._sheets.versions = self._exam.versions.get
+        self._own = OwnExam(self._engine, self._exam.bank)
         self._outlined: tuple | None = None  # the outline of the course file, and which file it was
         self._shown: tuple | None = None  # the marks that the page showed before they are written
         self._out: Path | None = None
@@ -250,6 +254,7 @@ class App:
             "sheets": self._sheets.status() | {"offer": self._sheets.fits(self._exam.answers())},
             "outline": self._outline(),
             "exam": self._exam.status(),
+            "own": self._own_status(),
             "folder": self._out.name if self._out else "",
         }
 
@@ -264,6 +269,10 @@ class App:
                 self._sheets.take([Path(p) for p in chosen])
             elif chosen and kind == "lectures":
                 self._exam.take([Path(p) for p in chosen])
+            elif chosen and kind == "own":
+                self._own.take(Path(chosen), self._outline())
+            elif chosen and kind == "earlier":
+                self._own.earlier([Path(p) for p in chosen])
             elif chosen and kind == "class":
                 self._sheets.set_class(Path(chosen))
             elif chosen and kind == "papers":
@@ -339,7 +348,7 @@ class App:
 
     def _at_hand(self) -> bool:
         """A model reads or marks handwritten answers now, or writes questions."""
-        return bool(self._hand.progress or self._marker.progress or self._exam.progress)
+        return bool(self._hand.progress or self._marker.progress or self._exam.progress or self._own.progress)
 
     # --- Marks for the approved texts. All of them answer one question
 
@@ -577,6 +586,42 @@ class App:
 
     def exam_clear(self) -> dict:
         self._exam.clear()
+        return self.status()
+
+    # --- An exam that the instructor wrote
+
+    def _own_status(self) -> dict:
+        course = self._outline()
+        self._own.again(course)  # it was edited in Word: the notes follow it
+        return self._own.status(course)
+
+    def own_assess(self, name: str) -> str:
+        return self._own.assess(name, self._outline())
+
+    def own_outcome(self, n: int, code: str) -> str:
+        return self._own.outcome(n, code, self._outline())
+
+    def own_link(self) -> str:
+        """The model proposes the outcomes that nobody has chosen."""
+        with self._lock:
+            if "model" not in self._files:
+                return "model"
+            if self._phase == "working" or self._linking or self._at_hand():
+                return "busy"
+            self._end_talk()
+            self._own.link(self._files["model"], self._outline())
+            return ""
+
+    def own_stop(self) -> dict:
+        self._own.stop()
+        return self.status()
+
+    def own_clear(self) -> dict:
+        self._own.clear()
+        return self.status()
+
+    def own_earlier_clear(self) -> dict:
+        self._own.earlier_clear()
         return self.status()
 
     # --- A newer Mateen, looked for only with the instructor's permission
@@ -858,6 +903,7 @@ class App:
         self._last = None
         self._section, self._sections, self._made = "", [], []
         self._sources, self._told = (None, []), None
+        self._own.forget()
 
     # --- Reading the instructor's files, then checking what was read
 
@@ -1277,6 +1323,8 @@ class App:
             _open(self._sheets.saved)
         elif (part := name.removeprefix("exam_")) != name and part in self._exam.saved:
             _open(self._exam.saved[part])
+        elif name == "own" and self._own.path:
+            _open(self._own.path)
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
         elif (n := name.removeprefix("section_")) != name and n.isdecimal() and int(n) < len(self._sections):
@@ -1406,6 +1454,8 @@ class App:
         self._marker.close()
         self._sheets.close()
         self._exam.close()
+        self._own.stop()
+        self._own.close()
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()

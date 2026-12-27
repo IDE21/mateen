@@ -45,6 +45,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - **ورقة تظليل** تطبعها، ويقرأ صورها ويصححها على إجاباتك.
 - **نموذجين (أ) و(ب):** نفس الأسئلة بترتيب مختلف، ومتين يعرف نموذج كل ورقة تظليل ويصححها عليه.
 - **بنك أسئلتك:** تحفظ فيه الأسئلة اللي اعتمدتها، وتختار منها لاختبارات جاية، وتشوف متى استخدمت كل سؤال آخر مرة.
+- **فحص اختبار كتبته أنت:** تعطيه اختبارك بصيغة Word أو PDF أو Excel قبل ما تطبعه، ويراجع مجموع الدرجات والترقيم، والإجابات المنسية في الورقة، والخيارات والأسئلة المكررة، وتغطية المخرجات، ويقارنه باختباراتك السابقة. ملفك ما يتغير، والحكم على السؤال وإجابته لك.
 - **ربط الاختبار بالمقرر:** تدخل الأسئلة ملف المقرر بمخارجها ودرجاتها، وتنتقل درجات التظليل لكشف الدرجات بعد ما تشوفها.
 - **تحليل الأسئلة بعد التصحيح:** أي سؤال كان صعب أو سهل، وأي سؤال يمكن إجابته الصحيحة غلط. مؤشرات تراجعها، والحكم لك.
 - **قراءة الإجابات المكتوبة بخط اليد** واقتراح درجاتها على نموذج إجابتك. يعلّم الكلمات اللي شاك فيها، وما ينحفظ شي قبل اعتمادك.
@@ -132,6 +133,7 @@ And for exams:
 - **A bubble sheet** to print; Mateen reads its photos and marks them against your answers.
 - **Two versions, A and B:** the same questions in another order. Mateen knows the version of each bubble sheet and marks it by its own key.
 - **Your question bank:** keep the questions you approved, pick from them for later exams, and see when each was last used.
+- **Check an exam you wrote:** give Mateen your paper in Word, PDF or Excel before you print it. It looks at the sum of the marks, the numbering, answers left in the paper, repeated options and questions, and the outcomes measured, and compares it with your earlier exams. Your file is never changed, and whether a question and its answer are right is for you to judge.
 - **The exam linked to the course:** questions go into the course file with their outcomes and marks, and bubble marks go into the grade sheet after you have seen them.
 - **A look at the questions after marking:** which were hard or easy, and where the right answer itself may be wrong. These are signs to check, and you decide.
 - **Reading of handwritten answers**, with marks proposed against your model answer. Doubtful words are marked, and nothing is saved before you approve it.

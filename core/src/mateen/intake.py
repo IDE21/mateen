@@ -581,6 +581,8 @@ def _unread(block) -> str:
 def _total(text: str) -> int | float | None:
     """The marks in a line such as "Total: 30 marks"."""
     text = _digits(text)
+    if re.match(r"total\s*[-+*/]?=|\w+\s*[-+*/]?=\s*[^\W\d]", text.strip()):  # a line of code: total = total / 2
+        return None
     return _amount(text) if TOTAL_ROW.match(text.strip()) and len(text) < 60 else None
 
 
