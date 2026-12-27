@@ -50,7 +50,7 @@ An open-source assistant for course-quality files that runs on your own computer
 1. **ثبّته** من [صفحة الإصدارات](../../releases/latest):
    - **ويندوز:** نزّل `Mateen-setup.exe` وشغّله. ما يحتاج صلاحية مدير.
    - **ماك:** نزّل `Mateen-mac.dmg` وافتحه، واسحب Mateen إلى Applications. لأجهزة معالج Apple (M1 وأحدث) بنظام macOS 14 أو أحدث.
-2. **نزّل النموذج (اختياري):** اضغط «نزّله لي» داخل متين مرة وحدة (3 GB). يقترح لك مخرج كل سؤال وصياغة التوصيات. وبدونه تختار المخارج بنفسك.
+2. **خل النموذج ينزل:** يبدأ لحاله أول ما تفتح متين (3 GB، مرة وحدة)، وتقدر تشتغل وهو ينزل. يقترح لك مخرج كل سؤال وصياغة التوصيات. إذا نتك محدود اضغط «إيقاف التنزيل»، وما يبدأ لحاله مرة ثانية. وبدونه تختار المخارج بنفسك.
 3. **أعطه ملفاتك:** اسحب توصيف المقرر وأوراق الأسئلة (Word أو PDF) مرة وحدة، ومتين يفرزها.
 4. **راجع وأكّد:** قارن اللي قرأه بملفاتك، وعبّ الناقص، وأكّد مخرج كل سؤال.
 5. **حط الدرجات:** اختر كشف الدرجات، أو خل متين يجهّز لك كشف Excel فاضي تعبّيه.
@@ -72,7 +72,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - أسئلة الاختبار وإجاباتها تبقى محفوظة على جهازك عشان ما تضيع لو قفلت البرنامج، وتنحذف إذا ضغطت «ابدأ اختبار جديد».
 - ملف نتائج ورقة التظليل `sheets.xlsx` فيه الأرقام الجامعية، فخله عندك.
 - أسماء الطلاب وأرقامهم ما تنكتب في المصفوفة ولا التقرير ولا ملف التدقيق. وإذا جهّزت كشف الدرجات من قائمة طلابك تبقى الأسماء فيه، فخله عندك.
-- ما يتصل بالإنترنت إلا في حالتين باختيارك: تنزيل النماذج، والتحقق من التحديثات. وفي الحالتين ما يرسل شي من ملفاتك.
+- ما يتصل بالإنترنت إلا في حالتين: تنزيل النماذج، والتحقق من التحديثات إذا وافقت عليه. النموذج الأساسي ينزل لحاله من Hugging Face أول ما تفتح متين وتقدر توقفه، ونماذج خط اليد تنزل بطلبك. وفي كل الحالات ما يرسل شي من ملفاتك.
 
 ### البيانات اللي اختبرناه عليها
 
@@ -129,7 +129,7 @@ The window is in Arabic.
 1. **Install it** from the [releases page](../../releases/latest):
    - **Windows:** download `Mateen-setup.exe` and run it. It needs no administrator.
    - **Mac:** download `Mateen-mac.dmg`, open it, and drag Mateen to Applications. For Macs with an Apple chip (M1 or later) on macOS 14 or later.
-2. **Get the model (optional):** press «نزّله لي» inside Mateen, once (3 GB). It proposes the outcome of each question and wording for recommendations. Without it, you choose the outcomes yourself.
+2. **Let the model come:** the download begins by itself when you first open Mateen (3 GB, once), and you can work meanwhile. The model proposes the outcome of each question and wording for recommendations. On a limited connection press «إيقاف التنزيل» (stop the download), and it will not begin by itself again. Without the model, you choose the outcomes yourself.
 3. **Give it your files:** drop the course specification and question papers (Word or PDF) all at once; Mateen sorts them.
 4. **Check and confirm:** compare what it read with your files, fill in what is missing, and confirm the outcome of each question.
 5. **Add the marks:** choose your grade sheet, or let Mateen prepare an empty Excel sheet for you to fill in.
@@ -149,7 +149,7 @@ Privacy is at the core of how Mateen is built:
 - Exam questions and their answers stay on your computer so that closing Mateen loses nothing. Starting a new exam deletes them.
 - The bubble sheet results, `sheets.xlsx`, hold university numbers, so keep that file to yourself.
 - Student names and numbers are never written to the matrix, the report or the audit file. A grade sheet made from your class list does hold names, so keep that file to yourself.
-- It goes online in only two cases, both your choice: getting the models, and checking for updates. Neither sends anything from your files.
+- It goes online in only two cases: getting the models, and checking for updates if you agreed to it. The main model comes by itself from Hugging Face when you first open Mateen, and you can stop it; the models for handwriting come only when you ask. Nothing from your files is ever sent.
 
 ### The data we tested it on
 

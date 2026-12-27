@@ -136,6 +136,7 @@ class App:
             self._files["model"] = Path(model)
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
+        self._alone = False  # the download began by itself
         if self._memory and "model" not in self._files and self._fetch.ready():
             self._files["model"] = self._fetch.path
 
@@ -181,6 +182,7 @@ class App:
                 "done": self._fetch.done,
                 "all": self._fetch.size,
                 "trouble": self._trouble,
+                "alone": self._alone,
             },
             "update": self._update_status(),
             "hand": self._hand.status(),
@@ -211,6 +213,7 @@ class App:
             elif chosen:
                 self._files[kind] = Path(chosen)
                 if kind == "model":
+                    self._halt()  # another one is not needed
                     self._remember(model=str(chosen))
         return self.status()
 
@@ -533,18 +536,29 @@ class App:
         if self._update_file and self._offer:
             update.start(self._update_file, self._offer)
 
-    # --- The model file, from the internet, when the instructor asks for it
+    # --- The model file, from the internet. The first time it comes by itself
 
     def _new_fetch(self) -> Fetch:
         return Fetch((self._memory or _memory()).parent / "model")
 
+    def _first_model(self) -> None:
+        """The model comes by itself, unless there was one already or the instructor stopped it."""
+        kept = self._remembered()
+        if self._memory and "model" not in self._files and "model" not in kept and kept.get("fetch") is not False:
+            self._begin_getting()
+            self._alone = True
+
     def get_model(self) -> dict:
+        self._remember(fetch=True)
+        self._begin_getting()
+        return self.status()
+
+    def _begin_getting(self) -> None:
         with self._lock:
             if not self._getting:
                 self._fetch, self._trouble, self._getting = self._new_fetch(), "", True
                 # It may be waiting for the network when the window closes. What came is on the disk already.
                 threading.Thread(target=self._get, args=(self._fetch, self._files.get("model")), daemon=True).start()
-        return self.status()
 
     def _get(self, fetch: Fetch, before: Path | None) -> None:
         path, trouble = None, ""
@@ -563,12 +577,16 @@ class App:
                 self._remember(model=str(path))
 
     def stop_getting(self) -> dict:
-        """What came is kept, for the next time."""
+        """What came is kept, for the button. It does not begin by itself again."""
+        self._remember(fetch=False)
+        self._halt()
+        return self.status()
+
+    def _halt(self) -> None:
         with self._lock:
             if self._getting:
                 self._fetch.stop()
-                self._getting = False
-        return self.status()
+                self._getting = self._alone = False
 
     def _open_course(self, path: Path) -> None:
         self._reset("files")
@@ -934,7 +952,7 @@ class App:
     def _close(self) -> None:
         if self._setup:
             self._setup.stop()
-        self.stop_getting()
+        self._halt()
         self.cancel()
         self._end_talk()
         self._hand.close()
@@ -1116,6 +1134,8 @@ def main() -> None:
     app._ask = lambda kind: _choose(window, kind)
     app._quit = window.destroy
     app._look_for_update()
+    if "--self-test" not in sys.argv:
+        app._first_model()
 
     def drop(event: dict) -> None:
         """Files dropped on the window. The page learns their names only."""

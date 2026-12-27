@@ -324,3 +324,7 @@ Limits, measured with invented classes (20 questions, 4 options, 500 classes of 
 ## Outcome coverage (2026-12-27)
 
 On the exam page, from approved questions only: how many questions and marks each outcome of the course file has. An exam need not measure every outcome, so an outcome missing here is told quietly with the assessments that do measure it. Only an outcome that nothing in the course measures is marked, because its attainment cannot be calculated. The older questions of the assessment are left out once the instructor says that this exam takes its place.
+
+## The model comes by itself (2026-12-27)
+
+The download of the main model begins when Mateen opens and there is none, says so in the conversation, and can be stopped. A stop is remembered: only the button goes on after it. Whoever chose a model once gets no other, even when its disk is not connected. It is not in the installer: a file of a GitHub release must be under 2 GiB, the model has 3 GB, and every update would carry it again. The models for handwriting still wait for the button.
