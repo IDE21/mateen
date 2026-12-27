@@ -169,10 +169,11 @@ collected with permission.
   changed, Mateen asks to read it again.
 - Photos of papers may show names, numbers and answers: they are treated like the original grade sheet.
 - Only exams already held, in version one.
-- Project folders are readable by the owner only. Deleting a project deletes everything made from it.
-- No encryption of its own in version one, a departure from section 11 of the founding plan: the computer's disk
-  encryption is relied on, and Mateen warns when it is off or cannot be checked. If originals are ever stored,
-  own encryption comes back.
+- **Not built:** one project that is deleted with everything made from it, and a warning when the computer's disk is not
+  encrypted. The files Mateen makes are ordinary files in the instructor's folders, and the instructor deletes them.
+- Built in 0.2.1: the exam and its answers go into a new folder that only the user's own account can open.
+- No encryption of its own, a departure from section 11 of the founding plan: the computer's disk encryption is relied
+  on. If originals are ever stored, own encryption comes back.
 - Text from files is shown as text, never as HTML. The window may call a short fixed list of functions.
 - Files used to build and measure Mateen are de-identified by their owner before anyone else sees them, with
   written permission. Whether de-identifying alone is enough under PDPL and university rules needs checking.

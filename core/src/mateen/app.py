@@ -308,8 +308,8 @@ class App:
     def sheets_key_from(self, n: int) -> str:
         return self._sheets.key_from(n)
 
-    def sheets_mark(self, text: str) -> str:
-        return self._sheets.set_mark(text)
+    def sheets_mark(self, text: str, question: int | None = None) -> str:
+        return self._sheets.set_mark(text, question)
 
     def sheets_approve(self, n: int, number: str, answers: list) -> str:
         return self._sheets.approve(n, number, answers)
@@ -355,7 +355,11 @@ class App:
         return self.status()
 
     def exam_save(self, digits: int) -> str:
-        return self._exam.save(digits)
+        """In a new folder, inside the one the instructor chooses."""
+        if why := self._exam.check(digits):
+            return why
+        folder = self._ask("folder")
+        return self._exam.save(Path(folder), digits) if folder else "cancelled"
 
     def exam_stop(self) -> dict:
         self._exam.stop()

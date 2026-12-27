@@ -272,3 +272,12 @@ What the lecture does not say of both is dropped, and so is "definition" as a di
 Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, refused now). A pair is compared once.
 
 Judged by the author. Not covered: real lectures, and judging by an instructor.
+
+## Changed in 0.2.1
+
+- **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`
+  follow at once, also for sheets approved before.
+- **All clear sheets at once only with the class list.** A number read wrong is still a number: without the list it could give
+  the marks to another student and nobody would look. One by one, with the picture in view, needs no list.
+- **The exam in a folder of its own.** The instructor chooses where; Mateen makes a new folder there that only the user's
+  account can open. When it lies among the lectures Mateen says so and does not refuse: that folder may be private.

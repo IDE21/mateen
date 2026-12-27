@@ -91,7 +91,7 @@ class Sheets:
         self._next = 1
         self.listed: tuple[str, set[str]] | None = None  # the class: the name of the file, and the numbers in it
         self.list_trouble = ""
-        self.mark = Fraction(1)
+        self.mark = Fraction(1)  # the last one given for all the questions
         self.progress: list[int] | None = None
         self._empty()
 
@@ -99,6 +99,7 @@ class Sheets:
         self.papers: list[Paper] = []
         self.form: Form | None = None
         self.key: list[int | None] = []
+        self.marks: list[Fraction] = []  # of each question
         self._saved: tuple[Path, tuple[int, int]] | None = None
 
     def status(self) -> dict:
@@ -108,7 +109,9 @@ class Sheets:
                 "papers": [self._told(p, count) for p in self.papers],
                 "form": form and {"questions": form.questions, "options": form.options, "digits": form.digits, "language": form.language, "letters": letters(form)},
                 "key": list(self.key),
-                "mark": told(self.mark),
+                "mark": told(self.marks[0] if self.marks else self.mark) if len(set(self.marks)) < 2 else "",  # when all have the same
+                "marks": [told(m) for m in self.marks],
+                "total": told(sum(self.marks, Fraction(0))),
                 "progress": self.progress,
                 "class": {"name": self.listed[0] if self.listed else "", "size": len(self.listed[1]) if self.listed else 0, "trouble": self.list_trouble},
                 "saved": self._saved[0].name if self._saved else "",
@@ -120,7 +123,7 @@ class Sheets:
     def _told(self, paper: Paper, count: Counter) -> dict:
         student = paper.state in ("read", "approved")
         asks = sum(a is None for a in paper.answers) if student else 0
-        score = told(self.mark * sum(a == k for a, k in zip(paper.answers, self.key, strict=True))) if student and self._whole() else ""
+        score = told(sum((m for a, k, m in zip(paper.answers, self.key, self.marks, strict=True) if a == k), Fraction(0))) if student and self._whole() else ""
         return {"id": paper.id, "name": paper.name, "state": paper.state, "number": paper.number, "trouble": self._trouble(paper, count), "ask": asks, "score": score}
 
     def _trouble(self, paper: Paper, count: Counter) -> str:
@@ -207,6 +210,7 @@ class Sheets:
                     if found:
                         if self.form is None:
                             self.form, self.key = found.form, [None] * found.form.questions
+                            self.marks = [self.mark] * found.form.questions
                         if found.form != self.form:
                             state = "other"
                         paper.found, paper.number = found, found.number
@@ -281,12 +285,18 @@ class Sheets:
             return "key"  # marks are kept already
         return self._change(lambda: setattr(self, "key", key), lambda: setattr(self, "key", before))
 
-    def set_mark(self, text: str) -> str:
+    def set_mark(self, text: str, question: int | None = None) -> str:
+        """Of one question, or of all."""
         with self._lock:
-            mark, before = as_mark(text), self.mark
-            if not mark:
+            mark, before = as_mark(text), (self.mark, self.marks)
+            if not mark or question is not None and (type(question) is not int or not _place(question - 1, len(self.marks))):
                 return "value"
-            return self._change(lambda: setattr(self, "mark", mark), lambda: setattr(self, "mark", before))
+            now = (mark, [mark] * len(self.marks)) if question is None else (self.mark, [mark if n == question else m for n, m in enumerate(self.marks, 1)])
+
+            def put_in(mark, marks) -> None:
+                self.mark, self.marks = mark, marks
+
+            return self._change(lambda: put_in(*now), lambda: put_in(*before))
 
     # --- The instructor's yes
 
@@ -315,12 +325,14 @@ class Sheets:
             return self._change(lambda: put_in(number, answers, "approved"), lambda: put_in(*before))
 
     def approve_clear(self) -> str:
-        """All the sheets on which nothing is empty or in doubt."""
+        """All the sheets on which nothing is empty or in doubt. Their numbers were seen by nobody, so the class list has to know them."""
         with self._lock:
             if self.progress:
                 return "busy"
             if not self._whole():
                 return "key"
+            if not self.listed:
+                return "class"
             count = self._count()
             clear = [p for p in self.papers if p.state == "read" and None not in p.answers and not self._trouble(p, count)]
 
@@ -351,7 +363,7 @@ class Sheets:
         ws.title = "Sheets"
         for col, title in enumerate(("University number", *range(1, count + 1), "Total", "Picture"), 1):
             put(ws, 1, col, title, head=True)
-        for row, title, line in ((2, "Right answer", [says[k] for k in self.key]), (3, "Mark", [self.mark] * count)):
+        for row, title, line in ((2, "Right answer", [says[k] for k in self.key]), (3, "Mark", self.marks)):
             for col, value in enumerate((title, *line), 1):
                 put(ws, row, col, value)
         put(ws, 3, total, f"=SUM(B3:{last}3)", formula=True)

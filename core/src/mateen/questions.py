@@ -4,6 +4,7 @@ What the page is given: names, texts and ids, never places. The questions themse
 """
 
 import random
+import shutil
 import threading
 import zipfile
 from collections.abc import Callable
@@ -118,11 +119,13 @@ class Exam:
 
     def _empty(self) -> None:
         self.files: list[tuple[str, list[tuple[str, str]]]] = []
+        self._folders: dict[str, Path] = {}  # of the lectures: students may see into them
         self.troubles: list[str] = []
         self.items: list[Item] = []
         self.trouble = ""
         self.short = 0  # asked for and not offered
         self.saved: dict[str, Path] = {}
+        self._near = False
         self._turn = 0  # of the problems
         self._pairs: set[tuple[str, ...]] = set()  # what was compared already
         self._used: set[str] = set()  # sentences that were asked about, so that a second round asks about others
@@ -137,6 +140,8 @@ class Exam:
                 "trouble": self.trouble,
                 "short": self.short,
                 "saved": {name: path.name for name, path in self.saved.items()},
+                "folder": next((path.parent.name for path in self.saved.values()), ""),
+                "near": self._near,  # the folder is among the lectures
                 "bubbles": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items),
             }
 
@@ -163,7 +168,7 @@ class Exam:
                     continue
                 if any(sentences(text) for _, text in pieces):
                     self.files.append((path.name, pieces))
-                    self._folder = path.parent
+                    self._folders[path.name] = path.parent
                 else:
                     self.troubles.append(f"{path.name}: it has no text that can be read.")
 
@@ -171,6 +176,7 @@ class Exam:
         with self._lock:
             if not self.progress:
                 self.files = [f for f in self.files if f[0] != name]
+                self._folders.pop(name, None)
 
     # --- The model at work
 
@@ -333,32 +339,44 @@ class Exam:
         """The approved ones, in the order of the paper."""
         return sorted((i for i in self.items if i.approved), key=_order)
 
-    def save(self, digits: int = 0) -> str:
-        """The paper and the model answers, always as new files. digits: of the university number, for a bubble sheet and its key beside them."""
+    def check(self, digits: int = 0) -> str:
+        """Why the files cannot be made, or nothing. digits: of the university number, for a bubble sheet and its key beside the paper."""
         with self._lock:
-            items = self.ready()
-            if not items:
+            if not self.ready():
                 return "none"
+            return "value" if type(digits) is not int or digits and (not 7 <= digits <= 10 or not self.sheet(digits)) else ""
+
+    def save(self, folder: Path, digits: int = 0) -> str:
+        """The paper and the model answers, always in a new folder of their own that only this user can open: the answers are in it."""
+        with self._lock:
+            if why := self.check(digits):
+                return why
+            items = self.ready()
             tongue = language(" ".join(i.question for i in items))
             files = [
                 ("paper", "Exam", ".docx", lambda path: _paper(path, items, tongue)),
                 ("key", "Exam answers", ".docx", lambda path: _key(path, items, tongue)),
             ]
             if digits:
-                if type(digits) is not int or not 7 <= digits <= 10 or not (sheet := self.sheet(digits)):
-                    return "value"
+                sheet = self.sheet(digits)
                 files += [
                     ("sheet", "Exam bubble sheet", ".pdf", lambda path: print_sheet(sheet[0], path)),
                     ("sheetkey", "Exam bubble sheet - right answers", ".pdf", lambda path: print_sheet(*sheet[:1], path, sheet[1])),
                 ]
-            made = {}
+            made, own = {}, new_file(folder, "Mateen exam", "")
             try:
-                for name, title, kind, write in files:
-                    made[name] = new_file(self._folder, title, kind)
-                    save_new(made[name], write)
+                own.mkdir(mode=0o700)
             except OSError:
                 return "locked"
+            try:
+                for name, title, kind, write in files:
+                    made[name] = own / f"{title}{kind}"
+                    save_new(made[name], write)
+            except OSError:
+                shutil.rmtree(own, ignore_errors=True)  # made a moment ago, and half an exam helps nobody
+                return "locked"
             self.saved = made
+            self._near = any(own.resolve().is_relative_to(f.resolve()) for f in self._folders.values())
         return ""
 
     def sheet(self, digits: int = 9) -> tuple[Form, list[int]] | None:
