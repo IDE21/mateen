@@ -170,6 +170,11 @@ cd core && uv run pytest
 
 The workbook tests recalculate formulas with LibreOffice, so `soffice` must be on your PATH. The harder trials are in [core/trials](core/trials/README.md).
 
+## المطوّر | Developer
+
+تم تطويره من قبل [عناد الروقي](https://enadalruqi.sa)<br>
+Developed by [Enad Alruqi](https://enadalruqi.sa)
+
 ## الترخيص | License
 
 [Apache-2.0](LICENSE)

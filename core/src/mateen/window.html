@@ -7,7 +7,7 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI","SF Arabic","Noto Sans Arabic",system-ui,sans-serif;display:grid;grid-template-columns:190px 330px minmax(0,1fr)}
 nav{background:var(--side);border-inline-end:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;overflow:auto}
 nav img{height:44px;display:block;margin:0 8px 16px}
-nav button{border:0;background:none;text-align:start;padding:8px 12px}nav button[aria-current=step]{background:var(--tint);font-weight:600}nav .apart{margin-top:14px;border-top:1px solid var(--line);border-radius:0;padding-top:14px}nav .done::after{content:"✓";color:var(--teal);margin-inline-start:8px}
+nav button{border:0;background:none;text-align:start;padding:8px 12px}nav button[aria-current=step]{background:var(--tint);font-weight:600}nav .apart{margin-top:14px;border-top:1px solid var(--line);border-radius:0;padding-top:14px}nav #made{margin-top:auto;color:var(--mute);font-size:12px;line-height:1.6}nav .done::after{content:"✓";color:var(--teal);margin-inline-start:8px}
 aside{border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #log{flex:1;overflow:auto;padding:18px 18px 8px}#log p{margin:0 0 12px}
 #log .me{background:var(--tint);border-radius:10px;padding:6px 14px;width:fit-content;max-width:90%}
@@ -43,11 +43,11 @@ progress{width:100%;accent-color:var(--teal)}
 .photo{overflow:auto;max-height:60vh;background:#fff;border:0;padding:0;border-radius:0;display:block;width:100%;cursor:zoom-in}.photo img{display:block;max-width:100%;max-height:60vh;margin:0 auto}.photo.near{cursor:zoom-out}.photo.near img{max-width:none;max-height:none;width:250%}#h-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);line-height:2}mark{background:var(--warnbg);color:var(--warn);border-bottom:2px solid var(--warn);border-radius:3px;cursor:pointer}mark.now{outline:2px solid var(--warn)}mark:focus-visible{outline:2px solid var(--teal)}#h-text{line-height:1.8}
 .pt{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;margin-top:8px}.mark{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:4px 14px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}.mark b{overflow-wrap:anywhere}.mark small{color:var(--mute);overflow-wrap:anywhere}.mark .n{display:flex;gap:8px;align-items:center;grid-row:span 2}.mark .n span{white-space:nowrap}.mark input.need{border-color:var(--warn)}#m-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
-@media(max-width:700px){nav .apart{margin:0;border:0;padding-top:6px}}
+@media(max-width:700px){nav #made{margin:0}nav .apart{margin:0;border:0;padding-top:6px}}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.keys label{display:flex;gap:6px;align-items:center;flex:none!important}.keys span{min-width:20px;text-align:center}.keys select,.keys input{padding:5px 4px;margin:0;min-width:0}
 </style></head><body>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
-<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button></nav>
+<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button><button id="made" title="افتح موقعه">تم تطويره من قبل عناد الروقي</button></nav>
 <aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
 <main>
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
@@ -683,6 +683,7 @@ $('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات �
 // Files dropped on the window: Python takes them, then calls this.
 const dropped=()=>call(async()=>taken(await api().status()));
 for(const t of ['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();document.body.classList.toggle('over',t==='dragover')});
+$('made').onclick=()=>{api().site()};
 $('again').onclick=()=>call(async()=>{S=await api().restart();D=P=null;stage='';go('files')});
 document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>b.dataset.stage==='check'?call(load):go(b.dataset.stage));
 $('read').onclick=()=>call(async()=>{D=null;await show(await api().read())});

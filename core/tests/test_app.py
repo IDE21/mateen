@@ -834,3 +834,11 @@ def test_the_only_site_it_opens(app, monkeypatch):
     monkeypatch.setattr("webbrowser.open", opened.append)
     app.site()
     assert opened == [SITE]
+
+
+def test_the_window_names_its_developer(monkeypatch):
+    opened = []
+    monkeypatch.setattr("mateen.app.webbrowser.open", opened.append)
+    assert "تم تطويره من قبل عناد الروقي" in page()
+    App().site()
+    assert opened == ["https://enadalruqi.sa"]
