@@ -33,7 +33,7 @@ summary{cursor:pointer;font-weight:600;margin:0 0 10px}
 ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-size:16px;margin:0 0 10px}.end{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #tabs{display:flex;gap:6px;flex-wrap:wrap;margin:-20px 0 6px;padding:20px 0 10px;position:sticky;top:-20px;background:var(--side);z-index:1}#tabs .fine{color:var(--teal)}#tabs button[aria-selected=true]{background:var(--tint);border-color:var(--teal);font-weight:600}#tabs i{font-style:normal;color:var(--warn);margin-inline-start:6px}
 .f{display:grid;grid-template-columns:230px minmax(0,1fr);gap:4px 14px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:start}.f:last-child{border:0}.f small{color:var(--mute);display:block;grid-column:2}
-.edit{padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:end}.edit label{font-size:13px;color:var(--mute);flex:1 1 90px}.edit textarea{color:var(--ink)}.edit label.big{flex:1 1 100%}.edit .mute{flex:3 1 160px}::placeholder{color:var(--mute);opacity:.7}
+.edit{padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:end}.edit label{font-size:13px;color:var(--mute);flex:1 1 90px}.edit textarea{color:var(--ink)}.edit label.big{flex:1 1 100%}.edit .mute{flex:3 1 160px}.edit label.tick{display:flex;gap:8px;align-items:baseline;flex:1 1 100%;padding:3px 0;color:var(--ink)}.tick input{width:auto;flex:none}.edit .mute.big{flex:1 1 100%}::placeholder{color:var(--mute);opacity:.7}
 .head{background:var(--tint);padding:9px 16px;display:flex;gap:12px;align-items:center;font-weight:600}.head span{flex:1}.head.none{background:var(--warnbg);color:var(--warn)}
 .q{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.q:last-child{border-bottom:0}
 .q[aria-pressed=true]{background:var(--warnbg)}.q,#table .need{scroll-margin:80px 0 12px}.q .t{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}.q .ok{color:var(--teal);font-weight:700}.q small{grid-column:2/4;color:var(--mute)}.q .w{color:var(--warn)}.met{color:var(--teal);font-weight:600}.miss{color:var(--warn);font-weight:600}.edit .big{flex:1 1 100%}.off{opacity:.6}
@@ -308,7 +308,7 @@ const edit=(name,...args)=>{const moves=name==='add'||name==='remove';if(moves)d
 
 const full=q=>!!(q.item&&q.assessment&&q.marks&&q.text);
 function left(){ // what still stands between the instructor and the next stage, by tab
-  const o={course:[],clos:[],assessments:[],questions:[],actions:[]};if(!D)return o;
+  const o={course:[],clos:[],assessments:[],questions:[],topics:[],actions:[]};if(!D)return o;
   const blank=(rows,keys)=>rows.filter(r=>keys.some(k=>!r[k])).length,twice=a=>new Set(a.filter(Boolean)).size<a.filter(Boolean).length;
   let n=Object.keys(FIELDS).filter(f=>!D.course[f]?.value).length;if(n)o.course.push(`خانات فاضية في معلومات المقرر: ${n}`);
   if(!D.clos.length)o.clos.push('ما فيه مخرجات. أضفها من التوصيف');
@@ -342,14 +342,14 @@ const lab=(text,node,big)=>el('label',{className:big?'big':''},text,node);
 const drop=(part,row,what)=>el('button',{textContent:'حذف',onclick:()=>{ask={text:`أحذف ${what||'هالسطر'}؟`,yes:()=>edit('remove',part,row)};draw()}});
 const more=(part,text)=>el('div',{className:'end'},el('button',{textContent:text,onclick:()=>edit('add',part)}));
 
-const TABS={course:'المقرر',clos:'المخرجات',assessments:'التقييمات',questions:'الأسئلة',actions:'المرة الماضية'};
+const TABS={course:'المقرر',clos:'المخرجات',assessments:'التقييمات',questions:'الأسئلة',topics:'المواضيع',actions:'المرة الماضية'};
 const VIEW={
   course(){const line=(f,t,o)=>el('div',{className:'f'},el('span',{textContent:t}),input('course',0,f,D.course[f]?.value||'',{label:t,...o}),...(D.course[f]?.source?[el('small',{textContent:place(D.course[f].source)})]:[]));
     const y=new Date().getFullYear(),kind={date:{type:'date'},first_offering:{options:[['yes','نعم']]},student_evaluation:{long:3},academic_year:{among:[y-1,y,y+1].map(n=>`${n}-${n+1}`)},semester:{among:['First','Second','Summer']},mastery_threshold:{among:['60%','70%','75%','80%']}};
     empty??=new Set(Object.keys(FIELDS).filter(f=>!D.course[f]?.value)); // these stay on top while they are typed in
-    const card=on=>{const rows=Object.entries(FIELDS).filter(([f])=>empty.has(f)===on);return rows.length?[el('h2',{textContent:on?'تكتبها أنت':'قرأتها من التوصيف'}),...(on?[el('p',{className:'mute',textContent:'التقرير بالإنجليزي، فاكتبها بالإنجليزي إذا تبيها كذا فيه.'})]:[]),el('div',{className:'card'},...rows.map(([f,t])=>line(f,t,{need:true,...kind[f]})))]:[]},usual=Object.values(D.usual||{});
-    return[...(usual.length?[el('div',{className:'card row'},el('div',{},el('b',{textContent:'نفس معلومات آخر مقرر؟'}),el('span',{className:'mute',textContent:usual.map(v=>`\u2068${v}\u2069`).join('، ')})),el('button',{id:'usual',className:'act',textContent:`عبّها (${usual.length})`,onclick:()=>edit('usual')}))]:[]),...card(true),...card(false),
-      el('details',{open:more_open,ontoggle:e=>{more_open=e.target.open}},el('summary',{textContent:'معلومات اختيارية للتقرير'}),el('div',{className:'card'},...Object.entries(EXTRA).map(([f,t])=>line(f,t,kind[f]))))]},
+    const card=on=>{const rows=Object.entries(FIELDS).filter(([f])=>empty.has(f)===on);return rows.length?[el('h2',{textContent:on?'تكتبها أنت':'قرأتها من التوصيف'}),...(on?[el('p',{className:'mute',textContent:'التقرير بالإنجليزي، فاكتبها بالإنجليزي إذا تبيها كذا فيه.'})]:[]),el('div',{className:'card'},...rows.map(([f,t])=>line(f,t,{need:true,...kind[f]})))]:[]},usual=Object.values(D.usual||{}),first=S.survey&&(SV||!D.course.student_evaluation?.value); // a file that waits is seen at once
+    return[...(first?survey():[]),...(usual.length?[el('div',{className:'card row'},el('div',{},el('b',{textContent:'نفس معلومات آخر مقرر؟'}),el('span',{className:'mute',textContent:usual.map(v=>`\u2068${v}\u2069`).join('، ')})),el('button',{id:'usual',className:'act',textContent:`عبّها (${usual.length})`,onclick:()=>edit('usual')}))]:[]),...card(true),...card(false),
+      el('details',{open:more_open,ontoggle:e=>{more_open=e.target.open}},el('summary',{textContent:'معلومات اختيارية للتقرير'}),el('div',{className:'card'},...Object.entries(EXTRA).map(([f,t])=>line(f,t,kind[f])))),...(first?[]:survey())]},
   clos(){return[el('p',{className:'mute',textContent:'المستهدف يحدده منسق المقرر، وما ينكتب في التوصيف. إذا تركته فاضي يطلع التقرير بدون مقارنة.'}),...D.clos.map(c=>el('div',{className:'card edit'},
       lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل 75%'})),
       lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:[place(c.source),c.unclear&&`التوصيف يقول يقيسه: \u2068${c.unclear}\u2069، وما عرفت أي تقييم يقصد`,c.measured&&`يقيسه في التوصيف: ${c.measured.split('; ').map(n=>`\u2068${n}\u2069`).join('، ')}`].filter(Boolean).join('. ')}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
@@ -367,9 +367,39 @@ const VIEW={
     const codes=new Set(D.clos.map(c=>c.code)),lost=D.questions.filter(q=>!q.outcome||!codes.has(q.outcome));
     const sure=D.questions.filter(q=>q.checked).length,all=D.questions.length;
     return[...(all?[el('div',{className:'mute',textContent:`أكدت ${sure} من ${all}`}),el('div',{className:'count','aria-hidden':'true'},el('i',{style:`width:${100*sure/all}%`}))]:[]),...(lost.length?[group('أسئلة تحتاج مخرج',lost,true)]:[]),...D.clos.filter(c=>c.code).map(c=>group(`${c.code}  ${c.text}`,D.questions.filter(q=>q.outcome===c.code))),more('questions','أضف سؤال')]},
+  topics(){const T=D.topics,open=T.filter(x=>!x.covered).length,no=T.filter(x=>x.covered==='no').length,set=(x,v)=>edit('change','topics',x.row,'covered',x.covered===v?'':v);
+    const pick=(x,v,text)=>el('button',{className:x.covered===v?'act':'','aria-pressed':String(x.covered===v),'aria-label':`${text}: ${x.topic}`,'data-key':`t${v}${x.row}`,textContent:text,onclick:()=>set(x,v)});
+    const box=(x,f,label,hint)=>lab(label,input('topics',x.row,f,x[f],{need:true,long:2,hint,label:`${label}: ${x.topic}`}),true);
+    return[el('p',{className:'mute',textContent:'اختياري: علّم الموضوع اللي ما تغطّى أو تغطّى بعضه، واكتب السبب. التقرير يذكر هذي بس، بنفس كلامك.'}),
+      el('div',{className:!T.length||open?'warn':'note'},el('span',{style:'flex:1',textContent:!T.length?'ما لقيت قائمة مواضيع في التوصيف. أضف اللي ما تغطّى، أو أكّد إن كل المواضيع تغطّت.':open?`ما علّمت عليها: ${open} من ${T.length}. إذا تركتها، يبقى مكانها في التقرير لك.`:no?`✓ علّمت على كل المواضيع. اللي ما تغطّى: ${no}.`:'✓ كل المواضيع تغطّت، والتقرير يقول كذا.'}),
+        ...(!T.length||open?[el('button',{id:'rest',className:'act',textContent:T.length&&open<T.length?`الباقي تغطّى (${open})`:'كلها تغطّت',onclick:()=>edit('cover_rest')})]:[])),
+      ...T.map(x=>el('div',{className:'card'},el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:x.topic}),...(x.source?[el('span',{className:'mute',textContent:place(x.source)})]:[])),pick(x,'yes','تغطّى'),pick(x,'no','ما تغطّى')),
+        ...(x.covered==='no'?[el('div',{className:'edit'},...(x.source?[]:[lab('الموضوع',input('topics',x.row,'topic',x.topic,{need:true}),true)]),box(x,'reason','ليش ما تغطّى؟','مثل: محاضرتين وافقت إجازة'),box(x,'impact','وش أثره على المخرجات؟','مثل: محدود، المخرج 1.2 انقاس بموضوع ثاني'),box(x,'instead','وش سويت بداله؟','مثل: محاضرة مسجلة وتمرين منزلي'),drop('topics',x.row,x.topic))]:[]))),more('topics','أضف موضوع ما تغطّى')]},
   actions(){const n=D.last.length;return[el('p',{className:'mute',textContent:'اختياري: التحسينات اللي وعدت فيها المرة الماضية، وكم تحقق منها.'}),
       el('div',{className:'card row'},el('div',{},el('b',{textContent:'عندك تقرير المقرر من المرة الماضية؟'}),el('span',{className:'mute',textContent:n?`أخذت منه نتايج المخرجات (${n})، وبقارنها بنتايج هالمرة بعد ما أحسب الدرجات.`:'عطني تقرير Word اللي طلع من متين، حتى لو عدّلت عليه. آخذ منه خطة التحسين ونتايج المخرجات، وأقارنها بنتايج هالمرة.'})),...(n?[el('button',{textContent:'شيل المقارنة',onclick:()=>call(async()=>{const why=await api().last_drop();if(why)say(NOTICE[why]||LWHY.file);await again()})})]:[]),el('button',{id:'lasttake',className:n?'':'act',textContent:n?'اختر تقرير ثاني':'اختر التقرير',onclick:()=>lasttake()})),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل 80%'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
 };
+
+// The student survey. The page gets questions and counts, and what was written freely; never who answered.
+let SV=null;
+const SWHY={file:'ما لقيت في هالملف إجابات استبيان. أحتاج عمود لكل سؤال، أو جدول فيه العبارات ومتوسطاتها.',few:'اللي جاوبوا أقل من 5، ونتيجة عدد قليل ممكن تكشف جواب طالب. فما أحسبها.',scale:'اختر أعلى رقم في المقياس.',none:'اختر سؤال واحد على الأقل.'};
+const count=()=>call(async()=>{if(!SV)return;if(SV.asks&&!SV.scale){SV.text='';SV.why='scale'}else{const r=await api().survey_text(SV.scale,SV.turned,[...SV.picked]);SV.why=r.why;SV.text=r.text||''}await held;draw()});
+const readsurvey=given=>call(async()=>{const r=await api().survey_take(given);S=await api().status();if(r.why==='cancelled')return;if(r.why){SV=null;say(SWHY[r.why]);return draw()}
+  SV={...r,turned:false,picked:new Set(r.lines.map((_,n)=>n)),text:'',why:''};if(r.asks)say('الاستبيان أرقام. تأكد من أعلى رقم في المقياس قبل ما تعتمد المتوسطات.');count()});
+const putsurvey=()=>{const old=D.course.student_evaluation?.value;if(old&&old!==SV.text&&!confirm('فيه نص مكتوب في رأي الطلاب. أبدله بهالملخص؟'))return;
+  edit('change','course',0,'student_evaluation',SV.text);call(()=>{if(D.course.student_evaluation?.value===SV.text.trim()){SV=null;more_open=true;say('حطيت ملخص الاستبيان في رأي الطلاب، تحت المعلومات الاختيارية. تقدر تعدّله هناك.');draw()}})};
+function survey(){const given=S.survey,start=el('button',{id:'survey',className:SV?'':'act',textContent:SV?'اختر ملف ثاني':given?'لخّصه':'اختر الملف',onclick:()=>readsurvey(!SV&&!!given)});
+  const top=el('div',{className:'card row'},el('div',{},el('b',{textContent:'عندك استبيان الطلاب عن المقرر؟'}),el('span',{className:'mute',textContent:(given?`عندي ملف «\u2068${given}\u2069». `:'عطني ملفه، Excel أو Word أو PDF. ')+'أحسب نتيجة كل سؤال، وما أنقل للتقرير اسم طالب ولا تعليق مكتوب.'})),start);
+  if(!SV)return[top];
+  const tick=(on,text,f,key)=>el('label',{className:'tick'},el('input',{type:'checkbox',checked:on,onchange:f,'data-key':key}),el('span',{dir:'auto',textContent:text}));
+  const best=el('select',{'data-key':'svscale',onchange:e=>{SV.scale=Number(e.target.value)||null;count()}},el('option',{value:'',textContent:'اختر'}),...[3,4,5,7,10].map(n=>el('option',{value:n,textContent:n})));best.value=SV.scale||'';
+  const text=el('textarea',{dir:'auto',rows:Math.min(14,SV.text.split('\n').length+1),value:SV.text,'data-key':'svtext',oninput:e=>{SV.text=e.target.value;$('svput').disabled=!SV.text.trim()}});
+  return[top,el('div',{className:'card'},el('div',{className:'edit'},
+    el('span',{className:'mute big',textContent:SV.people?`عدد اللي جاوبوا: ${SV.people}.`:'هذا ملخص جاهز، فأخذت متوسطاته مثل ما هي.'}),
+    ...(SV.asks?[lab('أعلى رقم في المقياس',best),tick(SV.turned,'رقم 1 هو الأحسن',e=>{SV.turned=e.target.checked;count()},'svturn')]:[]),
+    el('details',{className:'big',open:SV.open,ontoggle:e=>{if(SV)SV.open=e.target.open}},el('summary',{textContent:`الأسئلة اللي تدخل في الملخص: ${SV.picked.size} من ${SV.lines.length}`}),...SV.lines.map((x,n)=>tick(SV.picked.has(n),x,e=>{e.target.checked?SV.picked.add(n):SV.picked.delete(n);count()},'svq'+n))),
+    ...(SV.why?[el('span',{className:'miss big',textContent:SWHY[SV.why]||SWHY.file})]:[lab('الملخص. اقرأه وعدّل عليه',text,true)]),
+    ...(SV.comments.length?[el('details',{className:'big',open:SV.said,ontoggle:e=>{if(SV)SV.said=e.target.open}},el('summary',{textContent:`تعليقات كتبها الطلاب: ${SV.comments.length}`}),el('p',{className:'mute',textContent:'تشوفها أنت بس، وما تدخل في التقرير لأن فيها أحيانًا أسماء. إذا فيها شي مهم اكتبه في الملخص بكلامك.'}),el('ul',{},...SV.comments.slice(0,200).map(c=>el('li',{dir:'auto',textContent:c}))))]:[]),
+    el('button',{id:'svput',className:'act',disabled:!!SV.why||!SV.text.trim(),textContent:'حطه في التقرير',onclick:putsurvey}),el('button',{textContent:'إلغاء',onclick:()=>{SV=null;draw()}})))]}
 
 const LWHY={file:'ما لقيت في هالملف خطة تحسين ولا نتايج مخرجات. اختر تقرير المقرر اللي طلع من متين، بصيغة Word.',same:'هذا تقرير نفس الفصل. أحتاج تقرير المرة الماضية.'};
 const again=async()=>{D=await api().review()||D;S=await api().status();draw()};
@@ -592,7 +622,7 @@ function paint(moved){
   for(const x of ['files','check','work','end','hand','bubbles','exam'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
   getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();exam();examwatcher();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
-  const kept=Object.entries(S.waiting||{});$('waiting').hidden=!kept.length;$('waiting').textContent=kept.length?`عندي بعد ${kept.map(([k,n])=>`${KEPT[k]} «\u2068${n}\u2069»`).join('، و')}. أستعمله بعد ما تعتمد ملف المقرر.`:'';
+  const kept=Object.entries(S.waiting||{});$('waiting').hidden=!kept.length&&!S.survey;$('waiting').textContent=[kept.length?`عندي بعد ${kept.map(([k,n])=>`${KEPT[k]} «\u2068${n}\u2069»`).join('، و')}. أستعمله بعد ما تعتمد ملف المقرر.`:'',S.survey?`${kept.length?'و':''}عندي استبيان الطلاب «\u2068${S.survey}\u2069». ألخّصه لك وقت التحقق، في تبويب المقرر.`:''].filter(Boolean).join(' ');
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;$('formdrop').hidden=!S.files.form;$('formdrop').disabled=busy;
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
@@ -604,7 +634,7 @@ function paint(moved){
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();
-    $('tabs').replaceChildren(...Object.entries(TABS).map(([t,x])=>el('button',{role:'tab','aria-selected':String(t===tab),'data-key':'tab'+t,onclick:()=>{tab=t;sel=ask=empty=null;mode='';draw();document.querySelector('main').scrollTop=0}},x,l[t].length?el('i',{textContent:'●',title:'باقي فيه شي'}):t==='actions'&&!D.actions.length?'':el('i',{className:'fine',textContent:'✓',title:'كامل'}))));
+    $('tabs').replaceChildren(...Object.entries(TABS).map(([t,x])=>el('button',{role:'tab','aria-selected':String(t===tab),'data-key':'tab'+t,onclick:()=>{tab=t;sel=ask=empty=null;mode='';draw();document.querySelector('main').scrollTop=0}},x,l[t].length?el('i',{textContent:'●',title:'باقي فيه شي'}):t==='actions'&&!D.actions.length||t==='topics'&&(!D.topics.length||D.topics.some(x=>!x.covered))?'':el('i',{className:'fine',textContent:'✓',title:'كامل'}))));
     $('table').replaceChildren(...VIEW[tab]())}
   $('acts').replaceChildren(...(busy?[]:acts()));$('log').scrollTop=$('log').scrollHeight; // the buttons may leave it less room
   document.querySelector('main').scrollTop=top;
@@ -849,7 +879,7 @@ $('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات �
 const dropped=()=>call(async()=>taken(await api().status()));
 for(const t of ['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();document.body.classList.toggle('over',t==='dragover')});
 $('made').onclick=()=>{api().site()};
-$('again').onclick=()=>call(async()=>{S=await api().restart();D=P=null;stage='';go('files')});
+$('again').onclick=()=>call(async()=>{S=await api().restart();D=P=SV=null;stage='';go('files')});
 document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>b.dataset.stage==='check'?call(load):go(b.dataset.stage));
 $('read').onclick=()=>call(async()=>{D=null;await show(await api().read())});
 $('start').onclick=()=>call(async()=>show(await api().start()));

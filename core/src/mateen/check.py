@@ -42,8 +42,10 @@ COLUMNS = {
     "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34)),
     "Questions": (("Item", 18), ("Assessment", 18), ("Marks", 8), ("Question", 60), ("Outcome", 10), ("Outcome text", 40),
                   ("Look at this", 34), ("Checked", 10), ("Read from", 30)),
+    "Topics": (("Topic", 50), ("Covered", 10), ("Reason", 40), ("Impact on outcomes", 40), ("Compensating action", 40), ("Read from", 34)),
     "Last offering": (("Action", 50), ("Achieved", 11), ("Comments", 50)),
 }  # fmt: skip
+TOPICS = "Topics"  # not in a course file that Mateen made before 0.4
 LAST_RESULTS = "Last results"  # only there once the report of the last offering was read
 LAST_HEADS = (("Code", 8), ("Outcome", 70), ("Target", 9), ("Actual", 9), ("Threshold", 11))
 NOTES = (
@@ -55,6 +57,7 @@ NOTES = (
     "Questions: read each question beside its outcome, correct the outcome if needed, then type yes.",
     "If a question measures two outcomes, add a row for each part, each with its own item name, marks and outcome.",
     "An assessment with no question file has one row. Split it if it measures more than one outcome.",
+    "Topics: optional. Type yes or no beside each topic, and why it was not covered. The report names only those that were not.",
     "Last offering: the improvements promised last time and how much of each was done. Leave it empty if there were none.",
     "Next: mateen template THIS-FILE --out grades.xlsx, fill in the marks, then mateen build THIS-FILE grades.xlsx --out out.",
 )
@@ -131,6 +134,12 @@ def _red(ws, area: str, formula: str) -> None:
     ws.conditional_formatting.add(area, FormulaRule(formula=[formula], fill=RED))
 
 
+def topics_sheet(wb: Workbook, topics: list = ()):
+    ws = _sheet(wb, TOPICS, [(t.text, None, None, None, None, t.source) for t in topics])
+    _choices(ws, "B", '"yes,no"', "Type yes, or no.")
+    return ws
+
+
 def write_check(path: Path, spec: Specification, questions: list[Question], model: str | None) -> list[Question]:
     """Write the workbook. Returns its question lines, so the caller can say what needs attention."""
     items = _items(spec, questions)
@@ -178,6 +187,7 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     elsewhere = f'IFERROR(AND($B2<>"",{by}<>"",LEFT({by},{len(UNCLEAR)})<>"{UNCLEAR}",ISERROR(FIND("; "&$B2&"; ","; "&{by}&"; "))),FALSE)'
     ws.conditional_formatting.add(f"E2:E{LAST}", FormulaRule(formula=[elsewhere], fill=ORANGE))
 
+    topics_sheet(wb, spec.topics)
     ws = _sheet(wb, "Last offering", [])
     for n in range(2, 51):
         ws[f"B{n}"].number_format = "0%"
@@ -201,6 +211,8 @@ def open_check(path: Path) -> Workbook:
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     for name, columns in COLUMNS.items():
+        if name == TOPICS and name not in wb.sheetnames:
+            continue
         heads = [h for h, _ in columns]
         found = [c.value for c in wb[name][1][: len(heads)]] if name in wb.sheetnames else []
         if found != heads and not (name == "Outcomes" and [h for h in found if h] == heads[:-1]):  # made before "Measured by"
@@ -311,6 +323,17 @@ def read_check(path: Path) -> dict:
             problem(checked, 'read the question beside its outcome, then type "yes".')
         data["items"].append({"id": text(item, "the item name"), "assessment": ids.get(name),
                               "max": number(marks, "the marks"), "clo": code})  # fmt: skip
+    topics = []
+    for topic, covered, *said in lines(TOPICS, 5) if TOPICS in wb.sheetnames else ():
+        entry, word = {"topic": text(topic, "the topic")}, str(raw(covered) or "").lower()
+        if word not in ("yes", "no", ""):
+            problem(covered, "type yes, no, or leave it empty.")
+        elif word:
+            entry["covered"] = word == "yes"
+        entry |= {f: v for f, c in zip(("reason", "impact", "instead"), said, strict=False) if (v := text(c, f, needed=False)) is not None}
+        topics.append(entry)
+    if topics:
+        data["topics"] = topics
     actions = []
     for action, done, comment in lines("Last offering", 3):
         entry = {"action": text(action, "the action"), "achieved": number(done, "the share achieved", share=True)}

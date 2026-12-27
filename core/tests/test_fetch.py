@@ -48,7 +48,7 @@ def server():
 
     s = ThreadingHTTPServer(("127.0.0.1", 0), Reply)
     s.data, s.mode, s.cuts, s.asked, s.free = DATA, "", 0, [], threading.Event()
-    threading.Thread(target=s.serve_forever, daemon=True).start()
+    threading.Thread(target=s.serve_forever, args=(0.02,), daemon=True).start()
     yield s
     s.free.set()
     s.shutdown()

@@ -27,6 +27,7 @@ from .model import (
     PreviousAction,
     ReportFacts,
     Student,
+    Topic,
 )
 
 SHEET = "Grades"
@@ -108,7 +109,7 @@ class _Reader:
 
 
 def _report_facts(r: _Reader, data: dict) -> ReportFacts:
-    """The optional [report] table and [[previous_actions]] list."""
+    """The optional [report] table, and what the instructor says about the last offering and the topics."""
     given = r.table(data, "report") if "report" in data else None
     given = given or {}
     known = ("location", "sections", "date", "first_offering", "student_evaluation")
@@ -140,10 +141,16 @@ def _report_facts(r: _Reader, data: dict) -> ReportFacts:
         shares = {f: r.number(t, f, where, 0, 1, low_ok=True) for f in ("target", "actual", "threshold") if f in t}
         results.append(LastResult(r.text(t, "code", where), r.text(t, "text", where), **shares))
     r.unique([x.code for x in results], "last result")
+    topics = []
+    for i, t in enumerate(r.tables(data, "topics") if "topics" in data else [], 1):
+        where = f"topic {i}"
+        if not isinstance(covered := t.get("covered"), bool | None):
+            r.add(f'{where}: "covered" must be true or false, without quotes.')
+        topics.append(Topic(r.text(t, "topic", where), covered, *(r.text(t, f, where) if f in t else None for f in ("reason", "impact", "instead"))))
     if first is True and actions:
         r.add('[report]: "first_offering" is true, so there can be no [[previous_actions]]. Remove one of them.')
     return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions),
-                       last_results=tuple(results))  # fmt: skip
+                       last_results=tuple(results), topics=tuple(topics))  # fmt: skip
 
 
 def load_course(path: Path) -> Course:

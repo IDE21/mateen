@@ -56,6 +56,17 @@ class LastResult:
 
 
 @dataclass(frozen=True)
+class Topic:
+    """A topic of the specification. covered None: the instructor did not say."""
+
+    topic: str
+    covered: bool | None = None
+    reason: str | None = None
+    impact: str | None = None
+    instead: str | None = None
+
+
+@dataclass(frozen=True)
 class ReportFacts:
     """What only the instructor knows. Anything missing is left for them in the report."""
 
@@ -66,6 +77,7 @@ class ReportFacts:
     student_evaluation: str | None = None
     previous_actions: tuple[PreviousAction, ...] = ()
     last_results: tuple[LastResult, ...] = ()
+    topics: tuple[Topic, ...] = ()
 
 
 @dataclass(frozen=True)

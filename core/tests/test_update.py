@@ -39,7 +39,7 @@ def site(tmp_path, monkeypatch):
     s.asked, s.key, base = [], Ed25519PrivateKey.generate(), f"http://127.0.0.1:{s.server_port}"
     s.offer = {"version": "9.0.0", "notes": "أسرع", "url": f"{base}/setup", "size": len(SETUP), "sha256": hashlib.sha256(SETUP).hexdigest()}
     s.files = {"/update.json": release.signed(s.offer, s.key), "/setup": SETUP}
-    threading.Thread(target=s.serve_forever, daemon=True).start()
+    threading.Thread(target=s.serve_forever, args=(0.02,), daemon=True).start()
     monkeypatch.setattr(update, "FEED", f"{base}/update.json")
     monkeypatch.setattr(update, "KEY", public(s.key))
     monkeypatch.setattr(fetch, "WAIT", 0.01)

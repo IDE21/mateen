@@ -465,3 +465,13 @@ alone with its instructions (it can be talked out of them); the model behind che
 - A list over several pages whose columns stand in another order is refused. A mark under another question would go unseen.
 - Not read: old formats (.doc, .xls), which the app asks to save again, and pictures of lists.
 - Tried with invented files only: a list of 48 students and 14 questions in Word and in PDF gave the same results as the grade file.
+
+## Topics not covered, and the student survey, 2026-12-27
+
+- The topics come from the table of topics in the specification. The instructor marks each one as covered or not. Mateen never decides it: a topic without a mark leaves its place in section C to the instructor. Marking is optional and does not stop the approval.
+- `survey.py` reads the answers of a survey (a row for each student) or a ready summary (an average for each statement), from Excel, Word or PDF. Names, numbers, addresses and times are left out while reading, and are kept nowhere.
+- Fewer than five students: no result at all. Fewer than five answers to one question: no result for that question.
+- What students wrote freely is shown to the instructor alone, in the order of the letters, and never goes into the summary: it may name people.
+- Answers in words give the share of the good answers. They give an average of five only when the file shows that the scale has five steps. Answers in numbers wait until the instructor says what the best number is.
+- The summary goes into section E after the instructor reads it. A text that stands there is replaced only after a yes.
+- Tried with invented files only.

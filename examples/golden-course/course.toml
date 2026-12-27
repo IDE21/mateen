@@ -169,3 +169,39 @@ id = "final_q5"
 assessment = "final"
 max = 12
 clo = "2.3"
+
+[[topics]]
+topic = "Database concepts, data models and system architecture"
+covered = true
+
+[[topics]]
+topic = "Relational model, keys and integrity"
+covered = true
+
+[[topics]]
+topic = "Entity-relationship modelling"
+covered = true
+
+[[topics]]
+topic = "Mapping a model to relations"
+covered = true
+
+[[topics]]
+topic = "SQL: definition and data change"
+covered = true
+
+[[topics]]
+topic = "SQL: queries, joins and grouping"
+covered = true
+
+[[topics]]
+topic = "Normal forms and update anomalies"
+covered = true
+
+[[topics]]
+topic = "Indexes and execution plans"
+covered = true
+
+[[topics]]
+topic = "Transactions and concurrency"
+covered = true

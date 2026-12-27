@@ -44,6 +44,7 @@ from .roster import Listed, load_roster
 from .sheets import KINDS as SHEETS
 from .sheets import Sheets, make
 from .sorting import kind_of
+from .survey import Survey, TooFew, read_survey, summary
 from .template import write_template
 
 HERE = Path(__file__).parent
@@ -64,6 +65,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
     "last": ("Word (*.docx)",),  # the report of the last offering
     "form": ("Word (*.docx)",),  # an empty copy of the official course report form
+    "survey": (ALL,),  # what the students answered about the course
     "class": (ALL,),  # the numbers of the students, for the bubble sheets
 }
 LEFT_OUT = {  # what a file is that has no place among the course files, by its kind
@@ -157,6 +159,8 @@ class App:
         self._formwhy = ""
         self._waiting: dict[str, Path] = {}  # given with the course files, and used once those are approved
         self._gradeswhy = ""
+        self._survey_file: Path | None = None
+        self._survey: Survey | None = None  # read. It holds no student
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
         self._alone = False  # the download began by itself
@@ -205,6 +209,7 @@ class App:
             "formwhy": self._formwhy,
             "waiting": {k: p.name for k, p in self._waiting.items()},
             "gradeswhy": self._gradeswhy,
+            "survey": self._survey_file.name if self._survey_file else "",
             "getting": {
                 "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
                 "done": self._fetch.done,
@@ -661,6 +666,7 @@ class App:
                 self._getting = self._alone = False
 
     def _open_course(self, path: Path) -> None:
+        self._survey_file = self._survey = None
         self._reset("files")
         self._new_course(path)
         if self._checkable():
@@ -688,6 +694,8 @@ class App:
                 self._papers = [*self._papers, path]
             elif kind == "form":
                 self._take_form(path)
+            elif kind == "survey":
+                self._survey_file, self._survey = path, None
             elif kind in ("grades", "students", "drafts"):
                 self._put(kind, path)
             elif kind in LEFT_OUT:
@@ -700,6 +708,7 @@ class App:
             for kind in ("course", "specification"):
                 self._files.pop(kind, None)
             self._papers, self._out, self._waiting = [], None, {}
+            self._survey_file = self._survey = None
             self._reset("files")
         return self.status()
 
@@ -961,6 +970,35 @@ class App:
 
     def confirm(self, rows: list[int]) -> dict | None:
         return self._edit(review.confirm, rows)
+
+    def cover_rest(self) -> dict | None:
+        return self._edit(review.cover_rest)
+
+    # --- The student survey. The page sees questions, counts and comments, never who answered
+
+    def survey_take(self, given: bool = False) -> dict:
+        """given: the file that came with the files of the course. Otherwise the instructor chooses one."""
+        path = self._survey_file if given is True else None
+        if path is None:
+            if not (chosen := self._ask("survey")):
+                return {"why": "cancelled"}
+            path = Path(chosen)
+        self._survey = None
+        try:
+            seen = read_survey(path)
+        except InputError as e:
+            return {"why": "few" if isinstance(e, TooFew) else "file"}
+        self._survey, self._survey_file = seen, path
+        return {"why": "", "file": path.name, "people": seen.people, "scale": seen.scale, "asks": seen.asks, "lines": [x.text for x in seen.lines], "comments": list(seen.comments)}
+
+    def survey_text(self, scale: int | None, turned: bool, picked: list) -> dict:
+        """The summary, for the instructor to read and change before it goes into the course file."""
+        if not self._survey:
+            return {"why": "file"}
+        try:
+            return {"why": "", "text": summary(self._survey, scale if type(scale) is int else None, turned is True, [n for n in picked if type(n) is int] if isinstance(picked, list) else [])}
+        except ValueError as e:
+            return {"why": str(e)}
 
     def last_take(self, sure: bool = False) -> dict:
         """The plan and the results in the report of the last offering. sure: it is of another course, and the instructor says yes."""

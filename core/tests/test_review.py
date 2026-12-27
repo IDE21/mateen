@@ -8,7 +8,7 @@ from test_check import FILL, GOLDEN, fill, make, values
 
 from mateen.inputs import load_course
 from mateen.model import InputError
-from mateen.review import Refused, add, change, confirm, remove, view
+from mateen.review import Refused, add, change, confirm, cover_rest, remove, view
 
 
 @pytest.fixture
@@ -39,6 +39,7 @@ def test_the_whole_check_can_be_done_from_the_window(book):
     for clo, right in zip(view(book)["clos"], want.clos, strict=True):
         change(book, "clos", clo["row"], "target", f"{float(right.target) * 100:g}")
     change(book, "course", 0, "checked", "yes")
+    cover_rest(book)
     confirm(book, [q["row"] for q in view(book)["questions"]])
     got = load_course(book)
     for field in ("title", "assessments", "clos", "items", "threshold", "report"):

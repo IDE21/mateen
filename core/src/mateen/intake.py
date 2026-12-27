@@ -5,7 +5,7 @@ Nothing is guessed: what is not found, or is found twice, stays empty for the in
 
 import re
 from string import ascii_lowercase
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from docx import Document
@@ -36,6 +36,8 @@ PLO_HEAD = re.compile(r"\bPLOs?\b|program|برنامج", re.IGNORECASE)
 METHOD_HEAD = re.compile(r"assessment\s+method|(?:طرق|أساليب|طرائق)\s+(?:التقييم|التقويم)", re.IGNORECASE)
 PERCENT_HEAD = re.compile(r"percent|%|weight|النسبة|الوزن", re.IGNORECASE)
 TIME_HEAD = re.compile(r"timing|week|توقيت|أسبوع", re.IGNORECASE)
+TOPIC_HEAD = re.compile(r"(?:list\s+of\s+|course\s+)?topics?(?:\s+to\s+be\s+covered)?|(?:قائمة\s+)?(?:الموضوعات|المواضيع|الموضوع|موضوعات المقرر)", re.IGNORECASE)
+HOUR_HEAD = re.compile(r"hours?\b|weeks?\b|ساعات|الساعات|أسبوع|الأسابيع", re.IGNORECASE)
 ACTIVITY_HEAD = re.compile(r"assessment|activit|task|أنشطة|التقييم|التقويم", re.IGNORECASE)
 TOTAL_ROW = re.compile(r"(total|المجموع|الإجمالي|الاجمالي)\b", re.IGNORECASE)
 
@@ -102,10 +104,17 @@ class FoundAssessment:
 
 
 @dataclass(frozen=True)
+class FoundTopic:
+    text: str
+    source: str
+
+
+@dataclass(frozen=True)
 class Specification:
     course: dict[str, Found]
     clos: list[FoundClo]
     assessments: list[FoundAssessment]
+    topics: list[FoundTopic] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -295,7 +304,36 @@ def _begins_table(row: list[str]) -> bool:
     """The headings of the outcomes or of the assessments."""
     outcomes = any(OUTCOME_HEAD.search(h) and not PLO_HEAD.search(h) for h in row) and any(PLO_HEAD.search(h) for h in row)
     shares = [h for h in row if PERCENT_HEAD.search(h) and len(h) < 60 and not re.search(r"\d", h)]
-    return outcomes or bool(shares) and any(ACTIVITY_HEAD.search(h) and h not in shares for h in row)
+    return outcomes or _topic_columns(row) is not None or bool(shares) and any(ACTIVITY_HEAD.search(h) and h not in shares for h in row)
+
+
+def _topic_columns(row: list[str]) -> int | None:
+    """Where the topics stand, in a row of headings that also has their hours or weeks."""
+    at = next((i for i, h in enumerate(row) if TOPIC_HEAD.fullmatch(_clean(h).rstrip(" :"))), None)
+    return at if at is not None and any(HOUR_HEAD.search(h) and len(h) < 60 for h in row) else None
+
+
+def _title(text: str) -> str:
+    """The name of a topic without the details under it. A name that a narrow column broke goes on in small letters, or after a comma or "and"."""
+    first, *rest = [_clean(line) for line in text.split("\n") if line.strip()] or [""]
+    for line in rest:
+        if not (line[0].islower() or re.search(r"(?:[,&،]|\b(?:and|or|of|the|to|in))$", first)):
+            break
+        first += f" {line}"
+    return first
+
+
+def _topic_rows(rows: list[list[str]], source: str) -> list[FoundTopic]:
+    for n, head in enumerate(rows[:3]):
+        if (at := _topic_columns(head)) is not None:
+            break
+    else:
+        return []
+    return [
+        FoundTopic(_title(row[at]), _row(source, r))
+        for r, row in enumerate(rows[n + 1 :], n + 2)
+        if len(row) > at and re.search(r"[^\W\d_]", row[at]) and not any(TOTAL_ROW.fullmatch(_clean(c).rstrip(" :")) for c in row)
+    ]
 
 
 def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
@@ -345,6 +383,7 @@ def read_specification(path: Path, doc=None) -> Specification:
     course: dict[str, Found] = {}
     clos: list[FoundClo] = []
     assessments: list[FoundAssessment] = []
+    topics: list[FoundTopic] = []
 
     def keep(field: str, value: str, source: str) -> None:
         value = _clean(value).rstrip(".")
@@ -355,21 +394,22 @@ def read_specification(path: Path, doc=None) -> Specification:
     for kind, block in _blocks((doc or _open(path)).element.body):
         if kind == "p":
             paragraphs += 1
-            for field, value in _identity(_text(block)):
-                keep(field, value, _at(path, block, f"paragraph {paragraphs}"))
+            for label, value in _identity(_text(block)):
+                keep(label, value, _at(path, block, f"paragraph {paragraphs}"))
             continue
         tables += 1
         source, rows = _at(path, block, f"table {tables}"), _rows(block)
         clos = clos or _clo_rows(rows, source)
         assessments = assessments or _assessment_rows(rows, source)
+        topics = topics or _topic_rows(rows, source)
         for r, row in enumerate(rows, 1):
             for i, cell in enumerate(row):
-                field = LABELS.get(cell.strip().rstrip(":").strip().lower())
-                if field and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
-                    keep(field, row[i + 1], _row(source, r))
+                label = LABELS.get(cell.strip().rstrip(":").strip().lower())
+                if label and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
+                    keep(label, row[i + 1], _row(source, r))
                 for name, value in _identity(cell):
                     keep(name, value, _row(source, r))
-    return Specification(course, clos, assessments)
+    return Specification(course, clos, assessments, topics)
 
 
 # --- Question papers

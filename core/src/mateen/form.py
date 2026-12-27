@@ -22,12 +22,12 @@ from docx.text.run import Run
 from .assessment import Results
 from .intake import _open
 from .model import Course, InputError, Row
-from .report import GRADES, PLAN, RECOMMENDATIONS, is_arabic, percent, report_filename, set_bidi
+from .report import GRADES, PLAN, RECOMMENDATIONS, is_arabic, percent, report_filename, set_bidi, untaught
 
 LEFT = {"en": "[To be completed by the instructor]", "ar": "[يكمله أستاذ المقرر]"}
 WORDS = {
-    "en": {"unmeasured": "N/A", "none": "None", "first": "First offering of this course"},
-    "ar": {"unmeasured": "لم يُقَس", "none": "لا يوجد", "first": "أول مرة يُقدَّم فيها المقرر"},
+    "en": {"unmeasured": "N/A", "none": "None", "covered": "All topics were covered", "first": "First offering of this course"},
+    "ar": {"unmeasured": "لم يُقَس", "none": "لا يوجد", "covered": "غُطّيت كل الموضوعات", "first": "أول مرة يُقدَّم فيها المقرر"},
 }
 TERMS = {"first": "الأول", "second": "الثاني", "third": "الثالث", "summer": "الصيفي"}
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
@@ -111,7 +111,7 @@ class _Places:
     about: dict[str, object]  # the cell of each fact
     counts: dict[str, tuple[object, object]]  # number and percentage
     groups: dict[str, tuple[object, list]]  # the title row of each domain, and the rows under it
-    topics: list
+    topics: tuple[dict[str, int], list]
     last: tuple[dict[str, int], list]
     plan: tuple[dict[str, int], list]
     boxes: tuple[object, object, object]  # comment on the grades, recommendations, evaluation by the students
@@ -184,7 +184,7 @@ def _find(path: Path):
     if not all(under.values()):
         raise wrong
     tongue = "ar" if is_arabic(_text(found["about"]["title"])) else "en"
-    places = _Places(tongue, found["about"], found["counts"], found["groups"], under["topics"], (found["last"], under["last"]), (found["plan"], under["plan"]), tuple(boxes))
+    places = _Places(tongue, found["about"], found["counts"], found["groups"], (found["topics"], under["topics"]), (found["last"], under["last"]), (found["plan"], under["plan"]), tuple(boxes))
 
     empty = [c for pair in places.counts.values() for c in pair] + boxes
     empty += [c for rows in under.values() for r in rows for c in _cells(r)]
@@ -245,6 +245,8 @@ def _put(cell, text: str, tongue: str, on_dark: bool = False) -> None:
         if e.tag != qn("w:pPr"):
             first.remove(e)
     first.append(_run(first.find(f"{qn('w:pPr')}/{qn('w:rPr')}"), text, tongue, () if on_dark else ("w:color",)))
+    if "\n" in text and Paragraph(first, None).alignment != WD_ALIGN_PARAGRAPH.CENTER:
+        Paragraph(first, None).alignment = WD_ALIGN_PARAGRAPH.LEFT  # where a line begins, also in Arabic. A form set to both sides would stretch each line
     now = first.find(f"{qn('w:pPr')}/{qn('w:bidi')}")
     if is_arabic(text) and now is None:
         set_bidi(first)
@@ -402,8 +404,11 @@ def fill_form(form: Path, path: Path, course: Course, results: Results, accepted
                 _put(cell, text, tongue, on_dark=n == 0)
     _put(advice, known(wording.get(RECOMMENDATIONS), RECOMMENDATIONS), tongue)
 
-    for cell in _cells(places.topics[0]):
-        _put(cell, known(None, "topics"), tongue)
+    missed, told = untaught(facts.topics)
+    topics = [{f: known(getattr(t, f), "topics") for f in TOPICS} for t in missed]
+    if not told:
+        topics.append({f: known(None, "topics") for f in TOPICS})
+    _lines(places.topics, topics or [{"topic": words["none"], "reason": words["covered"], "impact": "-", "instead": "-"}], tongue)
 
     if facts.first_offering:
         earlier = [{"action": words["none"], "share": "-", "comment": words["first"]}]

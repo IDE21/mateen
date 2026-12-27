@@ -8,6 +8,7 @@ import random
 from pathlib import Path
 
 from design import ACHIEVED, ASSESSMENTS, CLOS, COURSE, GRADES, ITEMS, REPORT, SHOWN, STATUS, THRESHOLD, THRESHOLD_SOURCE, TRAPS
+from documents import TOPICS
 from openpyxl import Workbook
 
 HERE = Path(__file__).parent
@@ -119,6 +120,8 @@ def course_toml() -> str:
                   f"plo = {quoted(plo)}", f"target = 0.{target}"]  # fmt: skip
     for key, (assessment, top, clo, _, _) in ITEMS.items():
         lines += ["", "[[items]]", f"id = {quoted(key)}", f"assessment = {quoted(assessment)}", f"max = {top}", f"clo = {quoted(clo)}"]
+    for topic, _ in TOPICS:
+        lines += ["", "[[topics]]", f"topic = {quoted(topic)}", "covered = true"]
     return "\n".join(lines) + "\n"
 
 

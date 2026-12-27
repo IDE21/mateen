@@ -12,7 +12,7 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, UNCLEAR, WHOLE, formulas, open_check, short_name
+from .check import CHECKED, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, TOPICS, UNCLEAR, WHOLE, formulas, open_check, short_name, topics_sheet
 from .files import save_over
 from .intake import LATIN
 from .matrix import put
@@ -22,6 +22,7 @@ PARTS = {  # sheet, then the field in each column; None holds a formula
     "clos": ("Outcomes", ("code", "domain", "text", "plo", "target", "source", "measured")),
     "assessments": ("Assessments", ("name", "weight", None, None, "source")),
     "questions": ("Questions", ("item", "assessment", "marks", "text", "outcome", None, "note", "checked", "source")),
+    "topics": (TOPICS, ("topic", "covered", "reason", "impact", "instead", "source")),
     "actions": ("Last offering", ("action", "achieved", "comment")),
 }
 SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections"}
@@ -92,7 +93,7 @@ def view(path: Path) -> dict:
     for part, (sheet, fields) in PARTS.items():
         out[part] = [
             {"row": r[0].row, **{f: _shown(f, c) for f, c in zip(fields, r, strict=True) if f}}
-            for r in _rows(wb[sheet], part)
+            for r in (_rows(wb[sheet], part) if sheet in wb.sheetnames else ())
         ]
     old = wb[LAST_RESULTS].iter_rows(min_row=2, max_col=2) if LAST_RESULTS in wb.sheetnames else ()
     out["last"] = [{"code": _shown("code", c), "text": _shown("text", t)} for c, t in old if c.value]
@@ -111,6 +112,8 @@ def view(path: Path) -> dict:
 def _edit(path: Path, work: Callable) -> None:
     path = Path(path)
     wb = open_check(path)
+    if TOPICS not in wb.sheetnames:  # made by an earlier Mateen
+        topics_sheet(wb)
     work(wb)
     save_over(path, wb.save)
 
@@ -202,6 +205,7 @@ def change(path: Path, part: str, row: int, field: str, text: str) -> None:
         value, old = _typed(field, text), _plain(field, cells[field])
         allowed = {
             ("clos", "domain"): lambda: set(DOMAINS),
+            ("topics", "covered"): lambda: {"yes", "no"},
             ("questions", "outcome"): lambda: _names(wb, "clos", "code"),
             ("questions", "assessment"): lambda: _names(wb, "assessments", "name"),
         }.get((part, field))
@@ -300,6 +304,8 @@ def add(path: Path, part: str, row: int | None = None) -> None:
             rows.append(new(name=_free("New assessment", _names(wb, part, "name"))))
         elif part == "questions":
             rows.append(new(item=_free("new_question", _names(wb, part, "item"))))
+        elif part == "topics":  # one that is covered needs no line
+            rows.append(new(topic=_free("New topic", _names(wb, part, "topic")), covered="no"))
         else:
             rows.append(new(action=_free("New action", _names(wb, part, "action"))))
         if part in ("clos", "assessments"):
@@ -320,6 +326,17 @@ def remove(path: Path, part: str, row: int) -> None:
             _compare_again(wb)
         ws = wb[PARTS[part][0]]
         _rewrite(ws, part, [_plain_row(part, r) for r in _rows(ws, part) if r[0].row != row])
+
+    _edit(path, work)
+
+
+def cover_rest(path: Path) -> None:
+    """Every topic that nothing was said about was covered. Without a list, one line says it of the whole course."""
+
+    def work(wb):
+        ws = wb[TOPICS]
+        rows = [_plain_row("topics", r) for r in _rows(ws, "topics")] or [["All topics of the course", *[None] * 5]]
+        _rewrite(ws, "topics", [[r[0], r[1] or "yes", *r[2:]] for r in rows])
 
     _edit(path, work)
 

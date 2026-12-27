@@ -12,13 +12,14 @@ from .model import InputError
 from .office import BOOKS, tables_as_book
 from .report import BANNER
 from .roster import _book, is_list
+from .survey import is_survey
 
 OLD = {".doc", ".xls", ".rtf", ".odt", ".ods", ".csv", ".docm", ".dotx"}
 ACTUAL = re.compile(r"\s*(?:actual(?:\s+level)?|المستوى\s+الفعلي)\s*", re.IGNORECASE)  # only a report says how much was achieved
 
 
 def kind_of(path: Path) -> str:
-    """model, course, grades, drafts, form, report, specification, paper, students, old, other or unknown.
+    """model, course, grades, drafts, form, report, specification, paper, students, survey, old, other or unknown.
 
     A Word or PDF file that cannot be read is a paper: reading it says what is wrong.
     """
@@ -45,6 +46,8 @@ def _book_kind(path: Path) -> str:
         book = _book(path)
         if any(c.value and BANNER in str(c.value) for c in book.worksheets[0]["A"][:5]):
             return "other"  # the matrix that Mateen made
+        if is_survey(book):
+            return "survey"
         if is_list(book):
             return "students"
         doc = _open(path)
@@ -75,6 +78,8 @@ def _document_kind(path: Path) -> str:
             return "report"
         if read_specification(path, doc).clos:
             return "specification"
+        if is_survey(tables_as_book(tables), " ".join(p.text for p in doc.paragraphs[:20])):
+            return "survey"
         if is_list(tables_as_book(tables)):
             return "students"
     except InputError:

@@ -6,8 +6,10 @@ from fractions import Fraction
 import pytest
 from conftest import GOLDEN_ROWS
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, qn
+from docx.text.paragraph import Paragraph
 from forms import WORDS, make_form
 
 from mateen import cli
@@ -127,6 +129,20 @@ def test_what_nobody_wrote_is_marked_and_named(filled):
     assert left == ["location", "sections", GRADES, "CLO 1.1", "CLO 2.1", RECOMMENDATIONS, "topics", "last", "evaluation", PLAN]
     marked = [r for r in doc.element.body.iter(qn("w:r")) if "".join(t.text for t in r.iter(qn("w:t"))) == LEFT["en"]]
     assert marked and all(r.find(qn("w:rPr") + "/" + qn("w:highlight")).get(qn("w:val")) == "yellow" for r in marked)
+
+
+@pytest.mark.parametrize("tongue", ["en", "ar"])
+def test_a_line_that_ends_early_is_not_stretched(filled, tongue):
+    """The boxes of the form are set to both sides. Word then pulls a short line apart when another follows it."""
+
+    def justify(doc):
+        for p in doc.element.body.iter(qn("w:p")):
+            Paragraph(p, None).alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+
+    said = FACTS.replace("Students asked for more laboratory time.", "استبيان الطلاب:\\n1. وضوح الشرح: 4.10 من 5.")
+    doc, _, _ = filled(tongue, facts=said, edit=justify)
+    found = [p for p in doc.element.body.iter(qn("w:p")) if "وضوح الشرح" in "".join(t.text or "" for t in p.iter(qn("w:t")))]
+    assert found and all(Paragraph(p, None).alignment == WD_ALIGN_PARAGRAPH.LEFT for p in found)  # the side where the line begins
 
 
 def test_a_first_offering_has_no_earlier_actions(filled):
