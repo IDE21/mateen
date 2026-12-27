@@ -144,7 +144,7 @@ def test_locked_file_keeps_the_previous_set(files, tmp_path, monkeypatch, capsys
 def test_other_reports_in_the_folder_are_mentioned(files, tmp_path, capsys):
     out = tmp_path / "out"
     build(files, out)
-    assert "note" not in capsys.readouterr().err
+    assert "not updated by this run" not in capsys.readouterr().err
     files.edit_course('section = "01"', 'section = "02"')
     assert build(files, out) == 0
     assert "DataStructures-2221-01.docx" in capsys.readouterr().err

@@ -35,6 +35,14 @@ class Change:
 
 
 @dataclass(frozen=True)
+class CloseCall:
+    """What would change the verdict on an outcome."""
+
+    student: bool  # one student more or fewer
+    items: tuple[str, ...]  # questions of the outcome: without any one of them the verdict is another
+
+
+@dataclass(frozen=True)
 class Results:
     clos: tuple[CloResult, ...]
     distribution: dict[str, int]
@@ -98,28 +106,59 @@ def student_weights(course: Course, student: Student, weights: dict[str, Fractio
     return out
 
 
+def marks(student: Student, items: list[Item], own: dict[str, Fraction]) -> tuple[Fraction, Fraction]:
+    """Marks earned and marks available, leaving excused items and questions not chosen out of both."""
+    earned = available = Fraction(0)
+    for i in items:
+        score = student.scores[i.id]
+        if score in (EXCUSED, NOT_CHOSEN):
+            continue
+        available += own[i.id]
+        if score != ABSENT:
+            earned += score / i.max * own[i.id]
+    return earned, available
+
+
+def close_calls(course: Course, students: list[Student]) -> dict[str, CloseCall]:
+    """The outcomes whose verdict hangs on one student, or on the link of one of their own questions.
+
+    A question of another outcome that might belong here is not tried: that is true of most outcomes, so it would say nothing.
+    """
+    weights = {i.id: item_weight(course, i) for i in course.items}
+    active = [(s, student_weights(course, s, weights)) for s in students if s.status == "active"]
+    found = {}
+    for clo in course.clos:
+        if clo.target is None:
+            continue
+        items = [i for i in course.items if i.clo == clo.code]
+        each = [{i.id: marks(s, [i], own) for i in items} for s, own in active]
+        sums = [(sum(e for e, _ in one.values()), sum(a for _, a in one.values())) for one in each]
+
+        def level(without: str | None = None) -> tuple[int, int]:
+            left = [(e - one[without][0], a - one[without][1]) if without else (e, a) for (e, a), one in zip(sums, each, strict=True)]
+            counted = [(e, a) for e, a in left if a]
+            return sum(e >= course.threshold * a for e, a in counted), len(counted)
+
+        achieved, counted = level()
+        if not counted:
+            continue
+        met = achieved >= clo.target * counted
+        student = (achieved + (-1 if met else 1) >= clo.target * counted) != met
+        turns = tuple(i.id for i in items if (now := level(i.id))[1] and (now[0] >= clo.target * now[1]) != met)
+        if student or turns:
+            found[clo.code] = CloseCall(student, turns)
+    return found
+
+
 def evaluate(course: Course, students: list[Student]) -> Results:
     weights = {i.id: item_weight(course, i) for i in course.items}
     active = [s for s in students if s.status == "active"]
     shares = {id(s): student_weights(course, s, weights) for s in active}
 
-    def marks(student: Student, items: list[Item]) -> tuple[Fraction, Fraction]:
-        """Marks earned and marks available, leaving excused items and questions not chosen out of both."""
-        own = shares[id(student)]
-        earned = available = Fraction(0)
-        for i in items:
-            score = student.scores[i.id]
-            if score in (EXCUSED, NOT_CHOSEN):
-                continue
-            available += own[i.id]
-            if score != ABSENT:
-                earned += score / i.max * own[i.id]
-        return earned, available
-
     clos = []
     for clo in course.clos:
         items = [i for i in course.items if i.clo == clo.code]
-        counted = [(e, a) for e, a in (marks(s, items) for s in active) if a]
+        counted = [(e, a) for e, a in (marks(s, items, shares[id(s)]) for s in active) if a]
         achieved = sum(e >= course.threshold * a for e, a in counted)
         actual = Fraction(achieved, len(counted)) if counted else None
         met = None if actual is None or clo.target is None else actual >= clo.target
@@ -135,7 +174,7 @@ def evaluate(course: Course, students: list[Student]) -> Results:
             distribution["Incomplete"] += 1
             excused += 1
         else:
-            total = marks(s, list(course.items))[0]
+            total = marks(s, list(course.items), shares[id(s)])[0]
             grade = next(g for g, low in GRADES if total >= low)
             distribution[grade] += 1
             distribution["Fail" if grade == "F" else "Pass"] += 1

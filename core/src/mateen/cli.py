@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from .assessment import Results, evaluate
+from .assessment import Results, close_calls, evaluate
 from .audit import write_audit
 from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
@@ -263,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
         return _new_file(args)
     try:
         written = build(args.course, args.grades, args.out, args.drafts, form=args.form, left=(left := []), more=_sections(args))
+        course, students, _ = load(args.course, args.grades, lambda text: None, _sections(args))
+        close = close_calls(course, students)
     except InputError as e:
         return _report_problems(e)
     except OSError as e:
@@ -272,6 +274,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    for code, call in close.items():
+        if call.student:
+            print(f"note: Outcome {code}: one student more or fewer would change whether its target is met.", file=sys.stderr)
+        if call.items:
+            print(f"note: Outcome {code}: check the link of {', '.join(call.items)}. Without it the verdict would be another.", file=sys.stderr)
     for path in written:
         print(path)
     if left:

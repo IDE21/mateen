@@ -70,6 +70,8 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 
 إذا الاختبار يخلي الطالب يختار (مثل: أجب عن أربعة من خمسة)، اكتب الدرجات المحسوبة في `course.toml` جنب وزن التقييم، مثل `counts = 40`، أو في عمود `Marks that count` في ملف المقرر. الأسئلة اللي اختارها الطالب تتقاسم وزن الاختبار كامل.
 
+بعد التقرير ينبّهك متين على المخرجات اللي حكمها قريب: طالب واحد يغيّره، أو معتمد على ربط سؤال واحد. التنبيه لك تراجعه، وما ينكتب في التقرير.
+
 ### معلومات التقرير (اختيارية)
 
 معلومات ما يعرفها إلا أنت. أضفها في `course.toml`، واللي ما تكتبه يبقى `[To be completed by the instructor]`، إلا التاريخ فيصير تاريخ اليوم:
@@ -200,6 +202,8 @@ A blank cell for an active student is an error, `absent` counts as zero, and `ex
 For a paper that lets the student choose, such as four questions of five, set the marks that count: `counts = 40` beside the assessment's weight in `course.toml`, or the `Marks that count` column in `course.xlsx`. Mateen asks for it when it reads such words in a paper. Write `not chosen` for a question the student left out, or leave it empty when it can only be that one. The questions the student chose share the whole weight of the paper.
 
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
+
+After the report, Mateen names the outcomes whose verdict is close: where one student more or fewer would change it, or where it hangs on the link of one question. This is for you to check and is not written in the report.
 
 A student achieves an outcome with at least 80% of its marks. The threshold and its source are set in `course.toml`; confirm they match your college's rule.
 

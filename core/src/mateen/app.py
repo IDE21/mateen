@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from urllib.parse import urlencode
 
 from . import chat, review, transfer, update
-from .assessment import Change, compare, evaluate
+from .assessment import Change, close_calls, compare, evaluate
 from .bubbles import Form
 from .check import PAPER, write_check
 from .cli import build, load, read_files
@@ -1496,9 +1496,11 @@ class App:
                 self._begin_model(files)
             course, students, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))  # problems first, then the folder
             old = {c.code: c for c in compare(course, results)}
+            close = close_calls(course, students)
             self._results = [
                 {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target,
-                 "count": [r.achieved, r.counted]}
+                 "count": [r.achieved, r.counted],
+                 "close": {"student": near.student, "items": list(near.items)} if (near := close.get(c["code"])) else None}
                 | _last(old.get(c["code"])) | _parts(course, students, n)
                 for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
             ]  # fmt: skip

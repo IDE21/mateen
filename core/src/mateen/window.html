@@ -16,7 +16,7 @@ aside{border-inline-end:1px solid var(--line);display:flex;flex-direction:column
 #ask{border-top:1px solid var(--line);padding:10px 18px;display:flex;gap:8px}#ask input{flex:1;min-width:0}#log p{white-space:pre-line}
 main{overflow:auto;background:var(--side);padding:20px 24px 40px}
 section{max-width:860px;margin:0 auto}
-p{margin:0 0 14px}.mute{color:var(--mute);font-size:13px}
+p{margin:0 0 14px}.mute{color:var(--mute);font-size:13px}.close{display:block;color:var(--warn);font-size:13px;margin-top:4px}
 button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 12px}
 button{cursor:pointer;transition:background .15s,border-color .15s}button:not(:disabled):not(.go):hover{border-color:var(--teal);background:var(--tint)}.go:not(:disabled):hover{filter:brightness(1.08)}input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}
 :is(button,input,select,textarea):focus-visible{outline:2px solid var(--teal);outline-offset:1px}button:disabled{opacity:.45;cursor:not-allowed}
@@ -690,6 +690,8 @@ function filed(){
   main.scrollTop=top;if(key)document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true})}
 addEventListener('focus',()=>{if(stage==='file'&&S?.phase!=='working')call(async()=>{CF=await api().course_file();filed()});else if(stage==='end'&&S?.phase==='done')call(async()=>show(await api().status()))}); // the grade file may have been saved in Excel meanwhile
 $('filego').onclick=()=>{go('file');filemake()};
+const near=r=>!r.close?[]:[...(r.close.student?[`قريب من الحد: طالب واحد يغيّر الحكم. راجع درجات الطلاب اللي على الحد وأعذارهم قبل ما تعتمده.`]:[]),
+  ...(r.close.items.length?[`الحكم معتمد على ربط ${r.close.items.length>1?'هذي الأسئلة، كل واحد لحاله':'هذا السؤال'}: ${r.close.items.map(i=>`\u2068${i}\u2069`).join('، ')}. ${r.close.items.length>1?'تأكد إن كل واحد منها':'تأكد إنه'} فعلًا يقيس هذا المخرج.`]:[])]; // asks to check, and never what would make it met
 function draw(moved){
   if(stage==='end'&&S.phase==='review'){go('work');say('تغيّرت درجات الطلاب بعد التقرير، فأخفيت النتائج القديمة عشان ما تختلط بالجديدة. ملفات التقرير السابق باقية في مجلدها. اضغط «ابدأ» وأطلع لك تقرير جديد.');return}
   drawing=true;try{paint(moved)}finally{drawing=false}}
@@ -712,7 +714,7 @@ function paint(moved){
   list('problems',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:outname(n)}),el('bdi',{className:'mute',dir:'auto',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${outname(n)}`,onclick:()=>api().open_file(n)}))));
   $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
-  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
+  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...near(r).map(t=>el('span',{className:'close',textContent:t})),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();
