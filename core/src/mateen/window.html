@@ -794,5 +794,5 @@ const SPLASH=3400;
   const begin=()=>{if(begun)return;begun=performance.now();e.classList.add('on');
     const look=()=>{const t=performance.now()-begun;if(t<SPLASH||!document.body.dataset.phase&&t<10000){setTimeout(look,Math.max(60,SPLASH-t));return}e.classList.add('off');setTimeout(()=>e.remove(),700)};look()};
   requestAnimationFrame(begin);setTimeout(begin,1500)}
-window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files');if(S.getting?.alone&&S.getting.state)say(`${S.getting.done?'أكمّل':'أنزّل'} الحين النموذج اللي يساعدني أقترح المخارج وأكتب الأسئلة (${GB(S.getting.all)}). ينزل مرة وحدة، وملفاتك ما يطلع منها شي. كمّل شغلك، وإذا نتك محدود أوقفه من صف «النموذج المحلي».`);if(S.update?.on)newswatch(20)});
+window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files');if(S.getting?.alone&&S.getting.state)say(`أنزّل الحين النموذج اللي يساعدني أقترح المخارج وأكتب الأسئلة (${GB(S.getting.all)}). ينزل مرة وحدة، وملفاتك ما يطلع منها شي. كمّل شغلك، وإذا نتك محدود أوقفه من صف «النموذج المحلي».`);if(S.update?.on)newswatch(20)});
 </script></body></html>
