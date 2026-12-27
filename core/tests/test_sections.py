@@ -222,7 +222,7 @@ def test_a_list_of_the_instructor_becomes_the_file_of_the_section(app, tmp_path,
     seen = add(app, own_list(tmp_path / "list2.xlsx", marks))
     assert len(seen["sections"]) == 1 and seen["sections"][0]["file"] == "grades-02.xlsx" and seen["files"]["grades"] == "grades.xlsx"
     assert not seen["problems"] and seen["madesections"] == ([] if marks else ["grades-02.xlsx"])
-    rows = list(load_workbook(tmp_path / "grades-02.xlsx")["Grades"].iter_rows(min_row=2, values_only=True))
+    rows = list(load_workbook(tmp_path / "grades-02.xlsx")["درجات متين"].iter_rows(min_row=2, values_only=True))
     assert sum(r[0] is not None for r in rows) == 4
 
 

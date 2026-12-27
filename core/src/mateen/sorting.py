@@ -6,7 +6,7 @@ from pathlib import Path
 from .drafts import SHEET as DRAFTS
 from .files import sheet_names
 from .form import Filled, check_form
-from .inputs import SHEET as GRADES
+from .words import marks_sheet
 from .intake import _open, _rows, read_questions, read_specification
 from .model import InputError
 from .office import BOOKS, tables_as_book
@@ -40,7 +40,7 @@ def _book_kind(path: Path) -> str:
         return "course"
     if sheets == {DRAFTS} or DRAFTS in sheets:
         return "drafts"
-    if GRADES in sheets:
+    if marks_sheet(sheets):
         return "grades"
     try:
         book = _book(path)

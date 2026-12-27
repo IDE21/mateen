@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .assessment import Results, evaluate, who_counted
 from .drafts import Drafts
-from .inputs import SHEET, item_columns, photo_papers
+from .inputs import item_columns, photo_papers
 from .model import Course, Student
 from .report import BANNER
 
@@ -36,12 +36,12 @@ def write_audit(
     parts = []  # each grade file: its section, its students, and where its columns stand
     for grades, name in zip(inputs[1:], dict.fromkeys(s.section for s in students), strict=True):
         own = [s for s in students if s.section == name]
-        parts.append((name, grades, own, item_columns(grades)))
+        parts.append((name, grades, own, *item_columns(grades)))
 
     def ranges(items: list[str]) -> list[str]:
         return [
-            f"{f'section {name}: ' if name else ''}{SHEET}!{columns[i]}{own[0].row}:{columns[i]}{own[-1].row}"
-            for name, _, own, columns in parts for i in items
+            f"{f'section {name}: ' if name else ''}{sheet}!{columns[i]}{own[0].row}:{columns[i]}{own[-1].row}"
+            for name, _, own, sheet, columns in parts for i in items
         ]  # fmt: skip
 
     clos = []
@@ -74,7 +74,7 @@ def write_audit(
         "marks_from_photos": [p | ({"section": name} if name else {}) for name, grades, *_ in parts for p in photo_papers(grades)],
         **({"sections": [
             {"section": name, "file": grades.name, "students_started": len(own), "students_completed": evaluate(course, own).completed}
-            for name, grades, own, _ in parts
+            for name, grades, own, *_ in parts
         ]} if len(parts) > 1 else {}),
         "policy": {
             "mastery_threshold": float(course.threshold),

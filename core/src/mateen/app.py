@@ -33,7 +33,6 @@ from .examcheck import OwnExam
 from .files import new_file, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
-from .inputs import SHEET as GRADES
 from .inputs import load_course
 from .intake import Question
 from .last import Last, read_last
@@ -51,6 +50,8 @@ from .sheets import Sheets, make
 from .sorting import kind_of
 from .survey import Survey, TooFew, read_survey, summary
 from .template import write_template
+from .look import look
+from .words import marks_sheet
 
 HERE = Path(__file__).parent
 QUIET = 300  # seconds without a message before the model of the conversation ends: it holds 3 GB
@@ -835,11 +836,11 @@ class App:
         while name.casefold() in used:
             name = following(name)
         try:
-            if not (path.suffix.lower() in BOOKS and GRADES in sheet_names(path)):
+            if not (path.suffix.lower() in BOOKS and marks_sheet(sheet_names(path))):
                 course = load_course(self._files["course"])
                 students, notes = load_roster(path, course)
                 made = new_file(self._files["course"].parent, f"grades-{re.sub(r'[^\w-]', '', name)}")
-                write_template(made, course, students)
+                write_template(made, course, students, arabic=True)
                 self._notes += [n for n in notes if "no column is headed" not in n]
                 if any(s.marks for s in students):
                     self._notes.append(f"{path.name}: its marks were copied to {made.name}. Compare some of its rows with your list.")
@@ -1291,7 +1292,7 @@ class App:
     def _take_marks(self, path: Path) -> None:
         """The grade file that Mateen made, or a list of the instructor's own, whose marks go into a new one."""
         self._gradeswhy = ""
-        if not self._approved or path.suffix.lower() in BOOKS and GRADES in sheet_names(path):
+        if not self._approved or path.suffix.lower() in BOOKS and marks_sheet(sheet_names(path)):
             self._files["grades"] = path
             return
         try:
@@ -1309,7 +1310,7 @@ class App:
 
     def _write_grades(self, course: Course, students: list[Listed], notes: list[str]) -> Path:
         path = new_file(self._files["course"].parent, "grades")
-        write_template(path, course, students)
+        write_template(path, course, students, arabic=True)
         self._files["grades"] = path
         self._notes += [n for n in notes if "no column is headed" not in n]  # most lists hold names only
         return path
@@ -1327,6 +1328,16 @@ class App:
             except OSError as e:
                 self._problems = [f"Could not write the file: {e.strerror}"]
         return self.status()
+
+    def marks(self) -> list[dict]:
+        """What stands in each grade file now, to compare before the work. Nothing is written."""
+        if not self._approved or not {"course", "grades"} <= set(self._files) or self._phase == "working":
+            return []
+        try:
+            course = load_course(self._files["course"])
+            return [look(p, course) for p in (self._files["grades"], *(s.path for s in self._sections))]
+        except (InputError, OSError):  # said when the work begins
+            return []
 
     def cancel(self) -> dict:
         """Stops the model. A report that is already finished stays."""

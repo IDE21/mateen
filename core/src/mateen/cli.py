@@ -168,7 +168,7 @@ def _template(args) -> None:
     if args.out.exists():
         raise FileExistsError
     students, notes = load_roster(args.students, course) if args.students else ([], [])
-    write_template(args.out, course, students)
+    write_template(args.out, course, students, args.arabic)
     for note in notes:
         print(f"note: {note}", file=sys.stderr)
 
@@ -232,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--engine", default="llama-server", help="path of llama-server, if not on PATH")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to check")
     cmd = commands.add_parser("template", help="write an empty grades.xlsx for a course file")
+    cmd.add_argument("--arabic", action="store_true", help="write its headings, words and guide in Arabic")
     cmd.add_argument("course", type=Path, help="course.toml, or the .xlsx made by mateen read")
     cmd.add_argument("--students", type=Path, help="your own student list (.xlsx), to fill in the rows")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to create")

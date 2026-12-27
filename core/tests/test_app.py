@@ -41,7 +41,7 @@ def finish(app):
 
 def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
-        "status", "pick", "start", "cancel", "open_file",
+        "status", "pick", "marks", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
         "talk", "site",
@@ -251,7 +251,7 @@ def test_from_word_files_to_the_report(reading):
     assert status["approved"] and not status["problems"], status
     app.template()
     assert app.status()["files"]["grades"] == "grades.xlsx"
-    assert load_workbook(folder / "grades.xlsx")["Grades"]["C1"].value == "quiz_1"
+    assert load_workbook(folder / "grades.xlsx")["درجات متين"]["C1"].value == "quiz_1"
     (folder / "marks.xlsx").write_bytes((GOLDEN / "grades.xlsx").read_bytes())
     app._files["grades"] = folder / "marks.xlsx"
     app.start()

@@ -110,6 +110,7 @@ dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:10
 <div class="row" id="addsection" hidden><div><b>تدرّس أكثر من شعبة لنفس المقرر؟</b><span class="mute">أضف كشف كل شعبة، وأجمع كل الطلاب في تقرير واحد. لازم يكون لها نفس الأسئلة والدرجات</span></div><button data-pick="section">أضف شعبة</button></div>
 <div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="auto" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
 <div class="row"><div><b>نموذج تقرير المقرر الرسمي TP-154</b><span class="mute">اختياري. عطني نسخة فاضية منه بصيغة Word، عربي أو إنجليزي، وأعبّيها لك. نسختك ما تتغير، وأتذكرها للمقررات الجاية</span><br><bdi dir="auto" class="name" id="f-form"></bdi></div><button id="formdrop" hidden>لا تعبّيه</button><button data-pick="form">اختيار</button></div></div>
+<div id="seen" hidden><h2>اللي لقيته في الكشف</h2><p class="mute" style="margin:0 0 8px">قارنه باللي عندك قبل ما تضغط «ابدأ».</p><div class="card" id="seenlist" role="status"></div></div>
 <div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر كشف الدرجات أول.</span></div>
 </section>
 <section id="s-end" hidden>
@@ -247,21 +248,21 @@ const ar=t=>[
 ].reduce((s,[a,b])=>s.replace(a,b),t);
 const F='\u2068$1\u2069',PROBLEM=[
   [/^(.+?): sheet "Grades" is missing\.$/,F+' مو ملف الدرجات اللي أجهزه. اضغط «جهّز الملف»، وانسخ درجاتك فيه واحفظه، ثم ابدأ.'],
-  [/^(.+?) Grades: row 1 must hold the headings.*$/,F+': السطر الأول تغيّر. خلّ العناوين مثل ما جهّزتها.'],
+  [/^(.+?) (?:Grades|درجات متين): row 1 must hold the headings.*$/,F+': السطر الأول تغيّر. خلّ العناوين مثل ما جهّزتها.'],
   [/^(.+?): column "(.+?)" is missing\.$/,F+': ناقص عمود \u2068$2\u2069. إذا غيّرت أسئلة المقرر بعد ما جهّزت الملف، جهّز واحد جديد.'],
   [/^(.+?): column "(.+?)" appears more than once\.$/,F+': العمود \u2068$2\u2069 مكرر. خلّ واحد بس.'],
   [/^(.+?): no column for a student name.*$/,F+': ما لقيت عمود لأسماء الطلاب أو أرقامهم. سمّ العمود «الاسم» أو «الرقم الجامعي».'],
-  [/^(.+?): sheet Grades has no students\.$/,F+' ما فيه طلاب.'],[/^(.+?): the list has no students\.$/,F+' ما لقيت فيه طلاب.'],
+  [/^(.+?): sheet (?:Grades|درجات متين) has no students\.$/,F+' ما فيه طلاب.'],[/^(.+?): the list has no students\.$/,F+' ما لقيت فيه طلاب.'],
   ...[[/this heading is not in the course file\..*/,'العنوان مو من أسئلة المقرر. احذف عموده.'],
     [/student_key is empty\./,'رمز الطالب فاضي. اكتب رمز لكل طالب.'],[/same student_key as (\w+)\./,'نفس رمز الطالب اللي في $1. لكل طالب رمز.'],
     [/status must be one of (.+)\./,'حالة الطالب لازم تكون وحدة من: \u2068$1\u2069.'],
-    [/(?:is )?empty\. Enter.*/,'فاضية. اكتب الدرجة، أو absent للغايب، أو excused للمعذور.'],
+    [/(?:is )?empty\. Enter.*/,'فاضية. اكتب الدرجة، أو غائب، أو معذور.'],
     [/the total must be a plain number, or blank\./,'المجموع لازم يكون رقم، أو اتركه فاضي.'],[/the total must be between 0 and ([\d.]+?)\./,'المجموع لازم يكون من 0 إلى $1.'],
     [/must be (?:a number )?between 0 and ([\d.]+?)(?:\.|, the marks.*)/,'لازم تكون من 0 إلى $1.'],
-    [/this paper counts ([\d.]+) marks, but the questions of this student carry ([\d.]+)\. Write "not chosen".*/,'الاختبار يحسب $1 درجة، وأسئلة هذا الطالب مجموعها $2. اكتب not chosen للسؤال اللي ما ينحسب له.'],
+    [/this paper counts ([\d.]+) marks, but the questions of this student carry ([\d.]+)\. Write "not chosen".*/,'الاختبار يحسب $1 درجة، وأسئلة هذا الطالب مجموعها $2. اكتب «لم يختر» للسؤال اللي ما ينحسب له.'],
     [/this paper counts ([\d.]+) marks, but the questions of this student carry ([\d.]+)\. Write 0.*/,'الاختبار يحسب $1 درجة، وأسئلة هذا الطالب مجموعها $2 بس. اكتب 0 للسؤال اللي كان عليه وما جاوبه.'],
     [/students may leave out some questions of this assessment\. .*/,'الطالب يختار بعض أسئلة هذا التقييم. اكتب كم درجة تنحسب.'],
-    [/must be a number, .*/,'لازم تكون رقم، أو absent للغايب، أو excused للمعذور.'],[/is formatted as a percentage\..*/,'مكتوبة كنسبة. اكتب الدرجة رقم عادي.'],
+    [/must be a number, .*/,'لازم تكون رقم، أو غائب، أو معذور.'],[/is formatted as a percentage\..*/,'مكتوبة كنسبة. اكتب الدرجة رقم عادي.'],
     [/the marks add up to ([\d.]+?) but the total says ([\d.]+?)\. .*/,'مجموع الدرجات $1، والمكتوب في المجموع $2. راجعها.'],
     [/compare the marks with the picture.*/,'قارن الدرجات بالصورة، ثم اكتب yes.'],[/same number as (\w+)\./,'نفس الرقم اللي في $1.'],
     [/this student is also in (.+?\.xlsx) (.+?)!(\w+)\. .*/,'نفس الطالب موجود في \u2068$1\u2069 الخانة $3. خلّه في شعبة وحدة بس، حتى لو نقل من شعبة لثانية.'],
@@ -294,7 +295,7 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^(\w+) was not copied: it is not a status that Mateen knows\.$/,'الخانة $1 في الكشف فيها حالة ما أعرفها، فما نقلتها.'],
   [/^(.+?): open the file in Word and save it as \.docx\.$/,F+': افتحه في Word واحفظه بصيغة docx، ثم اختره.'],
   [/^(.+?): the file cannot be opened.*$/,F+' ما قدرت أفتحه. احفظه من Excel أو Word من جديد وحاول مرة ثانية.'],
-  [/^(.+?) Grades: hidden rows are counted too: ([\d, ]+)\.$/,F+': فيه صفوف مخفية وحسبتها مع الباقي: $2. إذا ما تبيها، احذفها.'],
+  [/^(.+?) (?:Grades|درجات متين): hidden rows are counted too: ([\d, ]+)\.$/,F+': فيه صفوف مخفية وحسبتها مع الباقي: $2. إذا ما تبيها، احذفها.'],
   [/^Only (\d+) students completed the course.*$/,'أكمل المقرر $1 طلاب بس، فالنسب ممكن تكشف نتيجة طالب بعينه. انتبه لمين ترسل التقرير.'],
   [/^The model stopped answering.*$/,'النموذج توقف قبل ما يخلص. اللي ربطه موجود، والباقي اختر مخرجه أنت أو اقرأ الملفات من جديد.'],
   [/^llama-server was not found.*$/,'ملف تشغيل النموذج ناقص من البرنامج. نزّل متين من جديد.'],[/^(.+?): the model file was not found\.$/,F+': ملف النموذج انحذف أو انتقل. اختره من جديد.'],
@@ -688,8 +689,25 @@ function filed(){
   $('c-list').replaceChildren(...c.rows.filter(r=>!r.some).map(row));$('c-some').replaceChildren(...c.rows.filter(r=>r.some).map(row));
   if(c.rows.length)$('c-list').append(el('div',{className:'row mute',textContent:'أسمّي العينات بالتقدير بدل اسم الملف الأصلي. واسم الطالب داخل الورقة غطّه بنفسك إذا كليتك تطلب.'}));
   main.scrollTop=top;if(key)document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true})}
-addEventListener('focus',()=>{if(stage==='file'&&S?.phase!=='working')call(async()=>{CF=await api().course_file();filed()});else if(stage==='end'&&S?.phase==='done')call(async()=>show(await api().status()))}); // the grade file may have been saved in Excel meanwhile
+addEventListener('focus',()=>{if(stage==='file'&&S?.phase!=='working')call(async()=>{CF=await api().course_file();filed()});else if(stage==='work'&&S?.phase!=='working'){seenof='';draw()}else if(stage==='end'&&S?.phase==='done')call(async()=>show(await api().status()))}); // the grade file may have been saved in Excel meanwhile
 $('filego').onclick=()=>{go('file');filemake()};
+// What stands in the grade file, before the work
+let seenof='';
+const AWAY={withdrawn:'منسحب',denied:'محروم','in progress':'مستمر',incomplete:'غير مكتمل'};
+function marksfound(m){
+  const row=(b,...rest)=>el('div',{className:'row',style:'flex-wrap:wrap'},el('div',{style:'flex:1 1 100%'},el('b',{textContent:b}),...rest)),mute=t=>el('span',{className:'mute',style:'display:block',textContent:t}),miss=t=>el('span',{className:'miss',style:'display:block',textContent:t});
+  const file=(S.sections||[]).length?[el('div',{className:'row mute'},el('bdi',{textContent:m.file}))]:[];
+  if(m.empty||m.problems.length)return[...file,row('الكشف ما هو جاهز',...(m.empty?[miss(`خانات درجات فاضية: ${m.empty}. اكتب الدرجة، أو غائب، أو معذور.`)]:[]),...m.problems.map(p=>miss(told(p))),...(m.more?[miss(`ومعها أغلاط ثانية: ${m.more}`)]:[]),mute('عدّل الملف في Excel واحفظه، وارجع هنا وأقرأه من جديد.'))];
+  const out=Object.entries(m.away).map(([k,n])=>`${AWAY[k]} ${n}`).join('، ');
+  return[...file,row(`الطلاب ${m.students}، وينحسب منهم ${m.active}`,...(out?[mute(`ما ينحسب: ${out}`)]:[])),
+    row(`الدرجات المكتوبة ${m.marks}`,mute([['غائب',m.absent],['معذور',m.excused],['سؤال ما اختاره الطالب',m.unchosen]].filter(x=>x[1]).map(x=>`${x[0]}: ${x[1]} خانة`).join('، ')||'بدون غياب ولا أعذار')),
+    ...(m.averages.length?[el('div',{className:'row'},el('div',{},el('b',{textContent:'متوسط كل تقييم'}),...m.averages.map(([n,x,top])=>mute(`\u2068${n}\u2069: ${x} من ${top}`)),mute('محسوب للي حضروا التقييم كامل. إذا فيه متوسط غريب، ممكن عمود انلصق مكان عمود.')))]:[]),
+    ...m.notes.map(n=>el('div',{className:'row mute',textContent:told(n)}))]}
+function seen(busy){
+  const on=stage==='work'&&!busy&&S.approved&&!!S.files.grades&&!S.problems.length,key=on?JSON.stringify([S.files.course,S.files.grades,S.sections]):'';
+  if(!on){$('seen').hidden=true;seenof='';return}
+  if(key===seenof)return;
+  seenof=key;api().marks().then(all=>{if(key!==seenof)return;$('seen').hidden=!all.length;$('seenlist').replaceChildren(...all.flatMap(marksfound))}).catch(()=>{$('seen').hidden=true})}
 const near=r=>!r.close?[]:[...(r.close.student?[`قريب من الحد: طالب واحد يغيّر الحكم. راجع درجات الطلاب اللي على الحد وأعذارهم قبل ما تعتمده.`]:[]),
   ...(r.close.items.length?[`الحكم معتمد على ربط ${r.close.items.length>1?'هذي الأسئلة، كل واحد لحاله':'هذا السؤال'}: ${r.close.items.map(i=>`\u2068${i}\u2069`).join('، ')}. ${r.close.items.length>1?'تأكد إن كل واحد منها':'تأكد إنه'} فعلًا يقيس هذا المخرج.`]:[])]; // asks to check, and never what would make it met
 function draw(moved){
@@ -707,7 +725,7 @@ function paint(moved){
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   const kept=Object.entries(S.waiting||{});$('waiting').hidden=!kept.length&&!S.survey;$('waiting').textContent=[kept.length?`عندي بعد ${kept.map(([k,n])=>`${KEPT[k]} «\u2068${n}\u2069»`).join('، و')}. أستعمله بعد ما تعتمد ملف المقرر.`:'',S.survey?`${kept.length?'و':''}عندي استبيان الطلاب «\u2068${S.survey}\u2069». ألخّصه لك وقت التحقق، في تبويب المقرر.`:''].filter(Boolean).join(' ');
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;$('formdrop').hidden=!S.files.form;$('formdrop').disabled=busy;
-  sections(busy);
+  sections(busy);seen(busy);
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';

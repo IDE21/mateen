@@ -8,11 +8,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .files import open_book
-from .inputs import SHEET, header, load_grades, personal
+from .files import open_book, sheet_names
+from .inputs import header, load_grades, personal
 from .model import Course, InputError, Student
 from .roster import _id
 from .transfer import DIGITS
+from .words import marks_sheet
 
 LONGEST = 20  # letters in the name of a section: it stands before every code in the matrix
 
@@ -76,7 +77,7 @@ def _twice(course: Course, every: list[Section], groups: list[list[Student]]) ->
     seen: dict[str, tuple[int, str]] = {}
     for n, section in enumerate(every):
         for number, place in _numbers(section.path, course):
-            where = f"{section.path.name} {SHEET}!{place}"
+            where = f"{section.path.name} {marks_sheet(sheet_names(section.path))}!{place}"
             if number in seen and seen[number][0] != n and not {n, seen[number][0]} <= copies:
                 problems.append(f"{where}: this student is also in {seen[number][1]}. Leave the student in one section only.")
             seen.setdefault(number, (n, where))
@@ -85,7 +86,8 @@ def _twice(course: Course, every: list[Section], groups: list[list[Student]]) ->
 
 def _numbers(path: Path, course: Course) -> list[tuple[str, str]]:
     """The university numbers in a file that already loaded cleanly, each with its cell."""
-    rows = list(open_book(path)[SHEET].iter_rows())
+    book = open_book(path)
+    rows = list(book[marks_sheet(book.sheetnames)].iter_rows())
     at, found = header(rows[0], course, path.name), []
     for cells in rows[1:]:
         for heading in ("student_id", "student_key"):

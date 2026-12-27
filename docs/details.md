@@ -58,6 +58,8 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 
 كل طالب له صف ورمز عشوائي، وخانة لكل سؤال. وإذا كان في الكشف مجموع كل اختبار (عمود باسم الاختبار في `course.toml`)، ينسخه متين جنب درجات الأسئلة. إذا ما طابق جمع الأسئلة المجموع، تحمرّ الخانة في Excel، ويوقف `mateen build` ويعطيك مكانها. المجموع للفحص فقط ولا يدخل في النتائج، وما يكشف كل خطأ: غلطتين ممكن تعوّض وحدة الثانية.
 
+التطبيق يجهّز الملف بالعربي: العناوين والكلمات والشرح. ومن سطر الأوامر أضف `--arabic`. متين يقرأ العربي والإنجليزي في أي ملف: «غائب» و«معذور» و«لم يختر»، والحالات «نشط» و«منسحب» و«محروم» و«مستمر» و«غير مكتمل». وقبل ما تضغط «ابدأ» يعرض لك وش لقى في الكشف: عدد الطلاب والدرجات والغياب ومتوسط كل تقييم.
+
 الأمر ما يكتب فوق ملف موجود. عبّ ورقة `Grades`، وورقة `Guide` فيها شرح البنود:
 
 | القيمة | معناها |
@@ -194,6 +196,8 @@ uv run --project core mateen read specification.docx midterm.docx final.docx --o
 It writes the outcomes, weights, questions and marks to a workbook, each with its place in your file. With `--model model.gguf` a local model also proposes the outcome of each question. It is asked twice, with the outcomes in two orders, and again in other words when the answer is not clear. If it hesitates between outcomes, it is asked about those alone; if it still hesitates, the cell stays empty and shows the candidates, the likeliest first. It also warns you when a question or a whole paper seems to belong to another course. If your specification says which assessments measure each outcome, Mateen marks a question whose outcome it measures elsewhere. Fill in the red cells, compare every sheet with your files, and type `yes` beside each question: Mateen refuses the workbook until you do. Then use `course.xlsx` wherever a command takes `course.toml`. Mateen reads text only: it tells you when a question holds a picture or an equation. A PDF needs real text, such as one saved from Word: scans, locked files and pages in two columns are refused with the reason, and some Arabic vowel signs may be lost. It has been tried on four real specifications from one department; the question papers were all synthetic.
 
 You can also copy the example `course.toml` and edit it by hand. Then run the `mateen template` command in the Arabic part above to get an empty grade file with the right headings (it never overwrites a file), and fill in its `Grades` sheet.
+
+The window makes this file in Arabic, and `--arabic` does so here; Mateen reads the words of both languages in either file. Before you press start, the window shows what it found: students, marks, absences and the average of each assessment.
 
 With `--students class-list.xlsx`, the file comes with one row per student from your own list (a column headed `name` or `student id`, in English or Arabic), a random code for each, and any assessment totals found under the assessment's name. If the marks of the questions do not add up to a total, the cell turns red in Excel and `mateen build` stops and names it. Totals are only a check, and two mistakes can cancel out.
 

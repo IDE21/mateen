@@ -12,8 +12,10 @@ from pathlib import Path
 from .files import TooLarge, open_book
 from .inputs import blank, full_marks, number, plain
 from .intake import DIGITS, NAMED, _assessment_in, _open, _rows
-from .model import ABSENT, EXCUSED, NOT_CHOSEN, Assessment, Course, InputError, Item
+from .model import Assessment, Course, InputError, Item
 from .office import BOOKS, tables_as_book
+from .words import AWAY, STATES
+from .words import same as _same
 
 NAMES = {"name", "student name", "full name", "الاسم", "اسم الطالب", "اسم الطالبه", "اسم الطالب/ه", "اسم المتدرب"}
 IDS = {
@@ -21,12 +23,6 @@ IDS = {
     "الرقم الجامعي", "رقم الطالب", "رقم الطالبه", "الرقم الاكاديمي", "الرقم التدريبي",
 }  # fmt: skip
 STATUS = {"status", "الحاله", "حاله الطالب"}
-STATES = {
-    "active": "active", "withdrawn": "withdrawn", "denied": "denied", "in progress": "in progress", "incomplete": "incomplete",
-    "منتظم": "active", "منسحب": "withdrawn", "منسحبه": "withdrawn", "محروم": "denied", "محرومه": "denied", "مستمر": "in progress", "غير مكتمل": "incomplete",
-}  # fmt: skip
-AWAY = {"absent": ABSENT, "غائب": ABSENT, "غائبه": ABSENT, "غ": ABSENT, "excused": EXCUSED, "معذور": EXCUSED, "معذوره": EXCUSED,
-        "not chosen": NOT_CHOSEN, "لم يختر": NOT_CHOSEN, "متروك": NOT_CHOSEN}
 SUMS = {"average", "mean", "total", "max", "min", "المتوسط", "المعدل", "المجموع", "الاجمالي"}  # rows below the students
 HEADING_ROWS = 30  # university exports put titles above the table
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # no I or O, which look like 1 and 0
@@ -41,13 +37,6 @@ class Listed:
     totals: dict[str, Fraction]
     status: str = ""
     marks: dict[str, Fraction | str] = field(default_factory=dict)  # by item, when the list has them
-
-
-def _same(text) -> str:
-    """One spelling for headings: case, spaces, hamza, ta marbuta and alef maqsura do not matter."""
-    text = re.sub(r"[\u064b-\u0652\u0640]", "", str(text)).lower()
-    text = re.sub("[أإآ]", "ا", text).replace("ة", "ه").replace("ى", "ي")
-    return " ".join(re.sub(r"[.:_]", " ", text).split())
 
 
 def _whole(text) -> str:

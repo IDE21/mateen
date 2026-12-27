@@ -10,9 +10,10 @@ from pathlib import Path
 
 from .check import PAPER
 from .files import TooLarge, open_book, save_over
-from .inputs import SHEET, blank, header, number, plain
+from .inputs import blank, header, number, plain
 from .model import Course, InputError
 from .roster import _text
+from .words import SHEETS, marks_sheet, state
 
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
@@ -66,14 +67,15 @@ def _open(path: Path):
         raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
-    if SHEET not in book.sheetnames:
-        raise InputError([f'{path.name}: sheet "{SHEET}" is missing.'])
+    if not marks_sheet(book.sheetnames):
+        raise InputError([f'{path.name}: sheet "{SHEETS[0]}" is missing.'])
     return book
 
 
 def plan(path: Path, course: Course, items: list[str], papers: dict[str, list[Fraction]]) -> Plan:
     """items: the column of each question. papers: the marks of each student, by university number."""
-    rows = list(_open(path)[SHEET].iter_rows())
+    book = _open(path)
+    rows = list(book[marks_sheet(book.sheetnames)].iter_rows())
     at = header(rows[0] if rows else [], course, path.name)
     if "student_id" not in at:
         raise Cannot("ids")
@@ -83,8 +85,7 @@ def plan(path: Path, course: Course, items: list[str], papers: dict[str, list[Fr
             found.setdefault(who.translate(DIGITS), []).append(cells)
 
     def active(cells) -> bool:
-        said = cells[at["status"]].value
-        return blank(said) or str(said).strip().lower() == "active"
+        return state(cells[at["status"]].value) == "active"
 
     write, missing, inactive, changed, students = {}, [], [], [], 0
     for who, marks in sorted(papers.items()):
@@ -112,7 +113,7 @@ def write(path: Path, plan: Plan) -> None:
         raise PermissionError  # Excel has it, and its next save would undo this one
     book = _open(path)
     for place, mark in plan.cells.items():
-        cell = book[SHEET][place]
+        cell = book[marks_sheet(book.sheetnames)][place]
         cell.value = int(mark) if mark.denominator == 1 else float(mark)
         if "%" in cell.number_format:
             cell.number_format = "General"
@@ -121,5 +122,6 @@ def write(path: Path, plan: Plan) -> None:
 
 def same(path: Path, plan: Plan) -> bool:
     """Everything is there already."""
-    ws = _open(path)[SHEET]
+    book = _open(path)
+    ws = book[marks_sheet(book.sheetnames)]
     return all(number(ws[place].value) == mark for place, mark in plan.cells.items())

@@ -250,9 +250,9 @@ def marked(app, folder):  # noqa: F811
 
 
 def grades(app) -> dict:
-    ws = load_workbook(app._files["grades"])["Grades"]
+    ws = load_workbook(app._files["grades"])["درجات متين"]
     heads = [c.value for c in ws[1]]
-    return {str(r[heads.index("student_id")].value): {h: c.value for h, c in zip(heads, r, strict=True)} for r in ws.iter_rows(min_row=2)}
+    return {str(r[heads.index("الرقم الجامعي")].value): {h: c.value for h, c in zip(heads, r, strict=True)} for r in ws.iter_rows(min_row=2)}
 
 
 def test_marks_are_shown_first_and_then_written(marked):
@@ -269,7 +269,7 @@ def test_marks_are_shown_first_and_then_written(marked):
     assert [rows["441234568"][n] for n in names] == [0] + [1] * (len(KEY) - 1)
     assert all(rows["441234569"][n] is None for n in names)
     essay = questions(marked)[-1]["item"]
-    assert rows["441234567"][essay] is None and rows["441234567"]["name"] == "x"
+    assert rows["441234567"][essay] is None and rows["441234567"]["الاسم"] == "x"
 
 
 def test_a_mark_that_would_change_is_shown(marked):
@@ -278,28 +278,28 @@ def test_a_mark_that_would_change_is_shown(marked):
     assert marked.sheets_grades(MIDTERM)["changed"] == [] and marked.sheets_grades(MIDTERM)["same"]
     path = marked._files["grades"]
     book = load_workbook(path)
-    ws = book["Grades"]
+    ws = book["درجات متين"]
     at = [c.value for c in ws[1]].index(seen["items"][1]["item"])
     ws[2][at].value = "absent"
     book.save(path)
-    assert marked.sheets_grades_save(MIDTERM)["why"] == "changed" and load_workbook(path)["Grades"][2][at].value == "absent"
+    assert marked.sheets_grades_save(MIDTERM)["why"] == "changed" and load_workbook(path)["درجات متين"][2][at].value == "absent"
     now = marked.sheets_grades(MIDTERM)
     assert now["changed"] == [{"number": "441234567", "n": 2, "old": "absent", "new": "1"}] and not now["same"]
-    assert marked.sheets_grades_save(MIDTERM)["why"] == "" and load_workbook(path)["Grades"][2][at].value == 1
+    assert marked.sheets_grades_save(MIDTERM)["why"] == "" and load_workbook(path)["درجات متين"][2][at].value == 1
 
 
 def test_only_known_active_students_get_marks(marked):
     path = marked._files["grades"]
     book = load_workbook(path)
-    ws = book["Grades"]
+    ws = book["درجات متين"]
     heads = [c.value for c in ws[1]]
-    ws[2][heads.index("student_id")].value = "441000001"
-    ws[3][heads.index("status")].value = "withdrawn"
+    ws[2][heads.index("الرقم الجامعي")].value = "441000001"
+    ws[3][heads.index("الحالة")].value = "withdrawn"
     book.save(path)
     seen = marked.sheets_grades(MIDTERM)
     assert (seen["students"], seen["missing"], seen["inactive"], seen["without"]) == (0, ["441234567"], ["441234568"], 2)
     assert marked.sheets_grades_save(MIDTERM)["why"] == "nobody"
-    ws[2][heads.index("student_id")].value = ws[4][heads.index("student_id")].value = "441234567"
+    ws[2][heads.index("الرقم الجامعي")].value = ws[4][heads.index("الرقم الجامعي")].value = "441234567"
     book.save(path)
     assert marked.sheets_grades(MIDTERM)["missing"] == ["441234567"]  # two rows with one number: nobody knows whose
 
@@ -336,8 +336,8 @@ def test_what_is_missing_is_said(app, marked, folder):  # noqa: F811
     (path.parent / f"~${path.name}").write_text("")
     assert marked.sheets_grades_save(MIDTERM)["why"] == "locked"
     book = load_workbook(path)
-    ws = book["Grades"]
-    ws.delete_cols([c.value for c in ws[1]].index("student_id") + 1)
+    ws = book["درجات متين"]
+    ws.delete_cols([c.value for c in ws[1]].index("الرقم الجامعي") + 1)
     book.save(path)
     assert marked.sheets_grades(MIDTERM)["why"] == "ids"
     ws["A1"].value = "x"

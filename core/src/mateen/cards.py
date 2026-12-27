@@ -41,8 +41,8 @@ CARDS = {
     ),
     "absent_student": (
         "a student who was absent, excused, left out an optional question or has no mark: what to write for them",
-        "اكتب في خانة الدرجة absent للغايب، أو excused للمعذور. وإذا الاختبار يخلي الطالب يختار بعض الأسئلة، اكتب not chosen للسؤال اللي ما اختاره. لا تترك غيرها فاضي.",
-        "In the mark's cell write absent for an absent student, or excused for an excused one. If the paper lets students choose some questions, write not chosen for a question the student left out. Do not leave any other cell empty.",
+        "اكتب في خانة الدرجة «غائب» أو «معذور». وإذا الاختبار يخلي الطالب يختار بعض الأسئلة، اكتب «لم يختر» للسؤال اللي ما اختاره. لا تترك غيرها فاضي.",
+        "In the mark's cell write غائب (or absent) for an absent student, or معذور (or excused) for an excused one. If the paper lets students choose some questions, write لم يختر (or not chosen) for a question the student left out. Do not leave any other cell empty.",
     ),
     "open_results": (
         "where the report or the matrix is, how to open them, where files are saved, their format",
