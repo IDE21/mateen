@@ -171,7 +171,7 @@ collected with permission.
 - Only exams already held, in version one.
 - **Not built:** one project that is deleted with everything made from it, and a warning when the computer's disk is not
   encrypted. The files Mateen makes are ordinary files in the instructor's folders, and the instructor deletes them.
-- Built in 0.2.1: the exam and its answers go into a new folder that only the user's own account can open.
+- Built in 0.3.0: the exam and its answers go into a new folder that only the user's own account can open.
 - No encryption of its own, a departure from section 11 of the founding plan: the computer's disk encryption is relied
   on. If originals are ever stored, own encryption comes back.
 - Text from files is shown as text, never as HTML. The window may call a short fixed list of functions.

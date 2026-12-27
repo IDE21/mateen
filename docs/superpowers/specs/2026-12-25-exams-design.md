@@ -273,7 +273,7 @@ Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, r
 
 Judged by the author. Not covered: real lectures, and judging by an instructor.
 
-## Changed in 0.2.1
+## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`
   follow at once, also for sheets approved before.
