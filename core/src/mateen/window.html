@@ -130,6 +130,12 @@ progress{width:100%;accent-color:var(--teal)}
 <label>مسائل حسابية<input id="e-problem" type="number" min="0" max="60" value="0"></label>
 <button id="e-write" class="go">اكتب الأسئلة</button>
 <span class="mute big" id="e-why"></span></div></div>
+<div id="k-all" hidden><h2>بنك أسئلتك</h2>
+<div class="card"><div class="edit"><span class="mute big" id="k-size"></span>
+<label id="k-courselabel">المقرر<select id="k-course"></select></label><label>النوع<select id="k-kind"></select></label><label id="k-outcomelabel">المخرج<select id="k-outcome"></select></label><label>الاستخدام<select id="k-used"><option value="">الكل</option><option value="no">ما استخدمته</option><option value="old">ما استخدمته من سنة</option></select></label>
+<label class="big">ابحث في النص<input id="k-find" dir="auto"></label></div>
+<div id="k-list" style="max-height:min(60vh,460px);overflow:auto;border-block:1px solid var(--line)"></div>
+<div class="edit"><button class="go" id="k-take"></button><button id="k-every"></button><button id="k-drop">احذف المختارة من البنك</button><span class="mute big" id="k-said" role="status"></span></div></div></div>
 <progress id="e-bar" hidden></progress><button id="e-stop" hidden>إيقاف</button>
 <div id="e-all" hidden><h2 style="margin-top:26px">الأسئلة</h2>
 <p class="mute" id="e-kept" hidden></p>
@@ -139,6 +145,7 @@ progress{width:100%;accent-color:var(--teal)}
 <label class="big" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="e-two" style="width:auto"> سوّ نموذجين (أ) و(ب): نفس الأسئلة، بترتيب مختلف لأسئلة الاختيارات والصح والخطأ وخياراتها</label>
 <span class="mute big" id="e-twowhy" hidden></span>
 <button class="go" id="e-save"></button><button id="e-new">ابدأ اختبار جديد</button><span class="mute big">بسألك وين أحفظها. اختر مجلد ما يشوفه الطلاب، لأن الإجابات معها.</span><span class="mute big" id="e-said" role="status"></span></div></div>
+<div class="card"><div class="edit"><label class="big">احفظ الأسئلة المعتمدة في بنكك، لاختبارات جاية. اسم المقرر<input id="k-name" dir="auto" maxlength="200"></label><button id="k-put">احفظها في البنك</button><span class="mute big">تبقى على جهازك حتى لو بدأت اختبار جديد، إلى أن تحذفها أنت.</span></div></div>
 <div id="e-cover" hidden><h2>تغطية المخرجات</h2><div class="card"><div class="edit" id="e-covers"></div></div></div>
 <div class="card" id="e-saved" hidden></div>
 <div id="e-course" hidden><h2>ملف المقرر</h2><div class="card"><div class="edit">
@@ -710,7 +717,7 @@ function exam(){
   $('e-troubles').replaceChildren(...e.troubles.map(t=>el('div',{dir:'auto',textContent:told(t)})));
   $('e-write').disabled=busy||!e.files.length||!S.files.model;$('e-write').textContent=e.items.length?'اكتب أسئلة زيادة':'اكتب الأسئلة';
   $('e-why').textContent=busy?`أكتب وأفحص: ${e.progress[0]} من ${e.progress[1]}`:!S.files.model?EWHY.model:!e.files.length?EWHY.files:e.trouble?told(e.trouble):'';
-  $('e-all').hidden=!e.items.length;
+  $('e-all').hidden=!e.items.length;bank();
   $('e-list').replaceChildren(...e.items.map((i,n)=>el('button',{className:'paper','aria-pressed':String(i.id===open_item),'data-key':'e'+i.id,onclick:()=>{open_item=i.id;exampaper(true)}},el('bdi',{dir:'auto',textContent:`${n+1}. ${i.question}`}),el('span',{className:i.approved?'met':'mute',textContent:(i.approved?'معتمد ✓':ename(i))+(i.outcome?` · مخرج ${i.outcome}`:'')}))));
   $('e-kept').hidden=!e.restored&&!e.unkept;$('e-kept').className=e.unkept?'miss':'mute';$('e-kept').textContent=e.unkept?'ما قدرت أحفظ الأسئلة على جهازك. جهّز ملفات الاختبار قبل ما تقفل البرنامج.':'هذي أسئلتك من آخر مرة. لو تبي أسئلة زيادة عطني المحاضرات من جديد.';
   const yes=e.items.filter(i=>i.approved).length;
@@ -721,7 +728,39 @@ function exam(){
   $('e-course').hidden=!Object.keys(e.saved).length;const at=S.outline?.assessments||[],into=$('e-into').value;
   $('e-into').replaceChildren(...at.map(a=>el('option',{value:a.name,textContent:a.name,selected:a.name===into})));$('e-intolabel').hidden=!at.length;$('e-put').disabled=busy||!at.length||e.stale||!!S.linking;
   $('e-putwhy').textContent=!at.length?'افتح ملف المقرر من صفحة «الملفات» أول، وأدخل فيه الأسئلة بدرجاتها ومخارجها.':e.stale?EWHY.stale:'أدخل الأسئلة مثل ما هي في الورقة اللي جهّزتها، وبعدها تأكّد كل سؤال مع مخرجه.'+(S.files.model?' واللي ما اخترت مخرجه أقترحه لك.':'');
+  $('k-put').disabled=busy||!yes;const now=S.outline?.course||'';if(now!==bank_course){if(!$('k-name').value||$('k-name').value===bank_course)$('k-name').value=now;bank_course=now}
   cover();if(!e.items.some(i=>i.id===open_item))open_item=null;exampaper()}
+// The bank: approved questions of earlier exams. The list is asked for only when it changed.
+let BANK=[],bank_turn=null,bank_course='',picked=new Set();
+const same=q=>JSON.stringify([q.kind,q.question,[...q.options].sort()]);
+const day=t=>new Date(t+'T12:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{year:'numeric',month:'long',day:'numeric'});
+async function bank(){
+  const b=S.exam.bank;$('k-all').hidden=!b.size;
+  if(bank_turn!==b.turn){bank_turn=b.turn;BANK=await api().bank();const ids=new Set(BANK.map(q=>q.id));picked=new Set([...picked].filter(n=>ids.has(n)));
+    const fill=(id,all,rows,first)=>{const old=$(id).value;$(id).replaceChildren(el('option',{value:'',textContent:all}),...rows.map(([v,t])=>el('option',{value:v,textContent:t,selected:v===(old||first)})))},tell=k=>[...new Set(BANK.map(q=>q[k]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'ar',{numeric:true}));
+    fill('k-course','كل المقررات',tell('course').map(c=>[c,c]),S.outline?.course);fill('k-kind','الكل',tell('kind').map(k=>[k,EKIND[k]]));fill('k-outcome','الكل',tell('outcome').map(o=>[o,o]));
+    $('k-courselabel').hidden=tell('course').length<2;$('k-outcomelabel').hidden=!tell('outcome').length}
+  banked()}
+function banked(){
+  const here=new Set(S.exam.items.map(same)),find=$('k-find').value.trim().toLowerCase(),year=new Date(Date.now()-365*864e5).toISOString().slice(0,10),use=$('k-used').value,last=q=>q.used.at(-1);
+  const rows=BANK.filter(q=>(!$('k-course').value||q.course===$('k-course').value)&&(!$('k-kind').value||q.kind===$('k-kind').value)&&(!$('k-outcome').value||q.outcome===$('k-outcome').value)&&(!use||!last(q)||use==='old'&&last(q)<year)&&(!find||[q.question,...q.options,q.answer,...q.points].some(t=>t.toLowerCase().includes(find))));
+  const open=rows.filter(q=>!here.has(same(q))),chosen=open.filter(q=>picked.has(q.id)),busy=!!S.exam.progress,ids=chosen.map(q=>q.id);
+  $('k-size').textContent=`محفوظ فيه ${BANK.length} سؤال من اختباراتك. اختر اللي تبيه في هالاختبار، واقرأه قبل ما تضيفه.`;
+  const focus=document.activeElement?.dataset?.key,shown=new Set([...$('k-list').querySelectorAll('details[open]')].map(d=>d.dataset.id)),top=$('k-list').scrollTop;
+  $('k-list').replaceChildren(...rows.slice(0,200).map(q=>{const at=here.has(same(q)),tick=el('input',{type:'checkbox',style:'width:auto;flex:none;margin-top:6px',checked:at||picked.has(q.id),disabled:at||busy,onchange:()=>{tick.checked?picked.add(q.id):picked.delete(q.id);banked()}});tick.setAttribute('aria-label',q.question);tick.setAttribute('data-key','k'+q.id);
+    const about=[ename(q),q.outcome&&`مخرج ${q.outcome}`,`الدرجة ${q.mark}`,!$('k-course').value&&q.course,at?'موجود في هالاختبار':last(q)?`آخر استخدام ${day(last(q))}`:'ما استخدمته'].filter(Boolean).join(' · ');
+    return el('div',{className:'row',style:'align-items:start;gap:10px'},tick,el('details',{style:'flex:1;min-width:0','data-id':String(q.id),open:shown.has(String(q.id))},el('summary',{},el('bdi',{dir:'auto',textContent:q.question}),el('div',{className:'mute',textContent:about})),
+      ...(q.kind==='choice'?q.options.map((o,n)=>el('div',{dir:'auto',className:n===q.right?'met':'',textContent:(n===q.right?'✓ ':'')+o})):q.points.length?q.points.map(t=>el('div',{dir:'auto',textContent:t})):[el('div',{dir:'auto',textContent:{true:'صح',false:'خطأ. '}[q.kind]?{true:'صح',false:'خطأ. '}[q.kind]+q.answer:q.answer})])))}));
+  $('k-list').scrollTop=top;if(focus)document.querySelector(`[data-key="${focus}"]`)?.focus({preventScroll:true});
+  $('k-take').textContent=ids.length?`ضف المختارة للاختبار (${ids.length})`:'اختر أسئلة أول';$('k-take').disabled=$('k-drop').disabled=busy||!ids.length;
+  $('k-every').hidden=!open.length;$('k-every').textContent=chosen.length===open.length?'ألغ اختيار الكل':`اختر اللي ظاهر كله (${open.length})`;$('k-every').onclick=()=>{const off=chosen.length===open.length;open.forEach(q=>off?picked.delete(q.id):picked.add(q.id));banked()};
+  $('k-said').textContent=!rows.length?'ما فيه سؤال بهالمواصفات.':rows.length>200?`أعرض أول 200 من ${rows.length}. ضيّق البحث عشان تشوف الباقي.`:'';
+  $('k-take').onclick=()=>examdo(async()=>{const r=await api().bank_take(ids);if(r.why)return KWHY[r.why]||r.why;ids.forEach(n=>picked.delete(n));say(`ضفت ${r.added} من البنك، معتمدة مثل ما اعتمدتها قبل. راجعها، خصوصًا درجاتها ومخارجها.`)});
+  $('k-drop').onclick=()=>examdo(async()=>{if(!confirm(`بينحذف ${ids.length} من البنك نهائيًا، وما ترجع. الاختبارات اللي جهّزتها ما تتأثر. أكمل؟`))return;const why=await api().bank_drop(ids);return KWHY[why]||why})}
+const KWHY={none:'اعتمد سؤال واحد على الأقل أول.',course:'اكتب اسم المقرر أول، عشان تعرف أسئلته بعدين.',locked:'ما قدرت أكتب في البنك، وما تغيّر فيه شي. شف مساحة جهازك، أو أعد فتح البرنامج.',full:'البنك وصل 5000 سؤال. احذف منه أول.',many:'الاختبار ياخذ 60 سؤال بالكثير. اختر أقل.',busy:'أكتب أسئلة الحين. انتظرني أخلص.',value:'اختر أسئلة أول.'};
+for(const id of['k-course','k-kind','k-outcome','k-used'])$(id).onchange=()=>banked();$('k-find').oninput=()=>banked();
+$('k-put').onclick=()=>examdo(async()=>{const r=await api().bank_put($('k-name').value);if(r.why)return KWHY[r.why]||r.why;
+  say(r.added||r.changed?`حفظت في البنك ${r.added} سؤال جديد${r.changed?`، وحدّثت ${r.changed} كانت فيه`:''}.`:'كل هالأسئلة في البنك من قبل.')});
 // What this exam gives each outcome. An exam need not measure them all, but the course has to.
 let put_into='';  // the assessment the instructor chose for this exam: its older questions do not count
 function cover(){
@@ -772,7 +811,7 @@ $('e-put').onclick=()=>examdo(async()=>{const name=put_into=$('e-into').value,n=
   const why=await api().exam_to_course(name);if(why)return{locked:'ملف المقرر مفتوح في Excel. سكّره وحاول مرة ثانية.',value:'ما قدرت أدخلها. تأكد من اسم الاختبار في ملف المقرر.'}[why]||why;
   D=null;await load();say(`أدخلت الأسئلة في ملف المقرر لـ«${name}». اقرأ كل سؤال مع مخرجه وأكّده.`)});
 $('e-into').onchange=()=>{put_into=$('e-into').value;cover()};
-$('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات والأسئلة من هالصفحة. الملفات المحفوظة تبقى مكانها. أكمل؟'))return;S=await api().exam_clear();put_into='';open_item=null;typedItem={};draw()});
+$('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات والأسئلة من هالصفحة. الملفات المحفوظة تبقى مكانها، وأسئلة البنك تبقى فيه. أكمل؟'))return;S=await api().exam_clear();put_into='';open_item=null;typedItem={};draw()});
 // Files dropped on the window: Python takes them, then calls this.
 const dropped=()=>call(async()=>taken(await api().status()));
 for(const t of ['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();document.body.classList.toggle('over',t==='dragover')});

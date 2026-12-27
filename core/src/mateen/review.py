@@ -323,11 +323,12 @@ def remove(path: Path, part: str, row: int) -> None:
 
 
 def outline(path: Path) -> dict:
-    """The outcomes with the assessments that measure each, and the assessments with how many real questions each has."""
+    """Which course it is, the outcomes with the assessments that measure each, and the assessments with how many real questions each has."""
     seen = view(path)
     mateen = {q["assessment"] for q in seen["questions"] if q["source"].startswith(PAPER)}
     real = [q["assessment"] for q in seen["questions"] if not q["note"].startswith(WHOLE)]
-    return {"outcomes": [{"code": c["code"], "text": c["text"], "in": list(dict.fromkeys(q["assessment"] for q in seen["questions"] if q["outcome"] == c["code"]))} for c in seen["clos"] if c["code"]],
+    course = " ".join(" ".join(seen["course"][f]["value"] for f in ("code", "title") if f in seen["course"]).split())
+    return {"course": course, "outcomes": [{"code": c["code"], "text": c["text"], "in": list(dict.fromkeys(q["assessment"] for q in seen["questions"] if q["outcome"] == c["code"]))} for c in seen["clos"] if c["code"]],
             "assessments": [{"name": a["name"], "questions": real.count(a["name"]), "mateen": a["name"] in mateen} for a in seen["assessments"] if a["name"]]}  # fmt: skip
 
 

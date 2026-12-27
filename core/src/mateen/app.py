@@ -29,7 +29,7 @@ from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
 from .intake import Question, read_specification
-from .marking import Marker
+from .marking import Marker, told
 from .model import InputError
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
@@ -429,6 +429,26 @@ class App:
             return why
         folder = self._ask("folder")
         return self._exam.save(Path(folder), digits, versions is True) if folder else "cancelled"
+
+    def bank(self) -> list[dict]:
+        """All of it. The page asks only when it changed."""
+        return [e | {"mark": told(e["mark"])} for e in self._exam.bank.entries()]
+
+    def bank_put(self, course: str) -> dict:
+        return self._exam.to_bank(course)
+
+    def bank_take(self, ids: list) -> dict:
+        outline = self._outline()
+        return self._exam.from_bank(ids, outline["course"] if outline else "") if _ids(ids) else {"why": "value"}
+
+    def bank_drop(self, ids: list) -> str:
+        if not _ids(ids):
+            return "value"
+        try:
+            self._exam.bank.drop(ids)
+        except OSError:
+            return "locked"
+        return ""
 
     def _outline(self) -> dict | None:
         """The outcomes and assessments of the open course file. Read again only when the file changed."""
@@ -1063,6 +1083,10 @@ class App:
         self._drafts = self._out / "drafts.xlsx", files
         if dropped:
             self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
+
+
+def _ids(ids: object) -> bool:
+    return isinstance(ids, list) and bool(ids) and all(type(n) is int for n in ids)
 
 
 def _choose(window, kind: str) -> str | list[str] | None:

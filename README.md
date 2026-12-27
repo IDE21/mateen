@@ -41,6 +41,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - **تغطية المخرجات:** تشوف كم سؤال ودرجة على كل مخرج، وأي مخرج ما عليه سؤال في المقرر كله.
 - **ورقة تظليل** تطبعها، ويقرأ صورها ويصححها على إجاباتك.
 - **نموذجين (أ) و(ب):** نفس الأسئلة بترتيب مختلف، ومتين يعرف نموذج كل ورقة تظليل ويصححها عليه.
+- **بنك أسئلتك:** تحفظ فيه الأسئلة اللي اعتمدتها، وتختار منها لاختبارات جاية، وتشوف متى استخدمت كل سؤال آخر مرة.
 - **ربط الاختبار بالمقرر:** تدخل الأسئلة ملف المقرر بمخارجها ودرجاتها، وتنتقل درجات التظليل لكشف الدرجات بعد ما تشوفها.
 - **تحليل الأسئلة بعد التصحيح:** أي سؤال كان صعب أو سهل، وأي سؤال يمكن إجابته الصحيحة غلط. مؤشرات تراجعها، والحكم لك.
 - **قراءة الإجابات المكتوبة بخط اليد** واقتراح درجاتها على نموذج إجابتك. يعلّم الكلمات اللي شاك فيها، وما ينحفظ شي قبل اعتمادك.
@@ -70,7 +71,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - القراءة والحساب والنموذج كلها **على جهازك**، وملفاتك ما تطلع منه.
 - النموذج **ما ينعطى كشف الدرجات ولا أسماء الطلاب**.
 - صور الإجابات بخط اليد تقرأها نماذج **على جهازك**، وما تطلع منه. صوّر الإجابة بدون اسم الطالب ورقمه.
-- أسئلة الاختبار وإجاباتها تبقى محفوظة على جهازك عشان ما تضيع لو قفلت البرنامج، وتنحذف إذا ضغطت «ابدأ اختبار جديد». واللي يبقى من الاختبار بنموذجين ترتيب الأسئلة وحروف الإجابات بس، بدون نصوصها، عشان تتصحح أوراقه بعدين.
+- أسئلة الاختبار وإجاباتها تبقى محفوظة على جهازك عشان ما تضيع لو قفلت البرنامج، وتنحذف إذا ضغطت «ابدأ اختبار جديد»، إلا اللي حفظتها أنت في بنك الأسئلة، تبقى على جهازك إلى أن تحذفها منه. واللي يبقى من الاختبار بنموذجين ترتيب الأسئلة وحروف الإجابات بس، بدون نصوصها، عشان تتصحح أوراقه بعدين.
 - ملف نتائج ورقة التظليل `sheets.xlsx` فيه الأرقام الجامعية، فخله عندك.
 - أسماء الطلاب وأرقامهم ما تنكتب في المصفوفة ولا التقرير ولا ملف التدقيق. وإذا جهّزت كشف الدرجات من قائمة طلابك تبقى الأسماء فيه، فخله عندك.
 - ما يتصل بالإنترنت إلا في حالتين: تنزيل النماذج، والتحقق من التحديثات إذا وافقت عليه. النموذج الأساسي ينزل لحاله من Hugging Face أول ما تفتح متين وتقدر توقفه، ونماذج خط اليد تنزل بطلبك. وفي كل الحالات ما يرسل شي من ملفاتك.
@@ -119,6 +120,7 @@ And for exams:
 - **Outcome coverage:** how many questions and marks each outcome has, and which outcomes nothing in the course measures yet.
 - **A bubble sheet** to print; Mateen reads its photos and marks them against your answers.
 - **Two versions, A and B:** the same questions in another order. Mateen knows the version of each bubble sheet and marks it by its own key.
+- **Your question bank:** keep the questions you approved, pick from them for later exams, and see when each was last used.
 - **The exam linked to the course:** questions go into the course file with their outcomes and marks, and bubble marks go into the grade sheet after you have seen them.
 - **A look at the questions after marking:** which were hard or easy, and where the right answer itself may be wrong. These are signs to check, and you decide.
 - **Reading of handwritten answers**, with marks proposed against your model answer. Doubtful words are marked, and nothing is saved before you approve it.
@@ -148,7 +150,7 @@ Privacy is at the core of how Mateen is built:
 - Reading, calculating and the model all run **on your computer**, and your files do not leave it.
 - The model **is never given the grade sheet or students' names**.
 - Photos of handwritten answers are read by models **on your computer** and do not leave it. Photograph the answer without the student's name or number.
-- Exam questions and their answers stay on your computer so that closing Mateen loses nothing. Starting a new exam deletes them. Of an exam with two versions only the order and the letters of the right answers stay, without the questions, so that its sheets can be marked later.
+- Exam questions and their answers stay on your computer so that closing Mateen loses nothing. Starting a new exam deletes them, except those you kept in the question bank, which stay on your computer until you delete them there. Of an exam with two versions only the order and the letters of the right answers stay, without the questions, so that its sheets can be marked later.
 - The bubble sheet results, `sheets.xlsx`, hold university numbers, so keep that file to yourself.
 - Student names and numbers are never written to the matrix, the report or the audit file. A grade sheet made from your class list does hold names, so keep that file to yourself.
 - It goes online in only two cases: getting the models, and checking for updates if you agreed to it. The main model comes by itself from Hugging Face when you first open Mateen, and you can stop it; the models for handwriting come only when you ask. Nothing from your files is ever sent.

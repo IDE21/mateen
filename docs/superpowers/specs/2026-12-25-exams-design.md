@@ -336,3 +336,11 @@ The download of the main model begins when Mateen opens and there is none, says 
 - The keys and the order are kept in `versions.json` beside the settings, for the last 50 exams, readable by this user only. They outlive the exam on the page. On another computer such a sheet is told as unknown.
 - Answers are turned into the order of the first version as they are read, so the marks, the analysis, `sheets.xlsx` and the grade file know one order. Only the view of a single paper is turned back, because the instructor compares it with the picture.
 - Measured on 180 made photos (tilted, shaded, out of focus, a pen line over the tag on a third): 176 read right, 4 refused for their corners, none read as another version. Real printed sheets were not tried.
+
+## The question bank (2026-12-27)
+
+- Only approved questions go in, and only when the instructor asks. The name of the course goes with them; the open course file proposes it. They stay in `bank.json` beside the settings, readable by this user only, for at most 5000 questions.
+- Two questions are the same when their kind, words and options are: every sign counts, because 2+3 is not 2-3 and "which is right?" is asked with many options. The same one again takes the new answer, mark and outcome, and keeps its days of use. A question whose words were changed is another question.
+- Making the files of an exam writes the day on its questions that are in the bank. When the bank cannot be written, the exam is made all the same.
+- Questions picked from the bank come approved, since the instructor approved them once and picks each now. An outcome comes along only into the course it was written for: "1.1" of another course means something else.
+- The bank holds the work of years. A damaged file is set aside under another name, good questions in it are kept, and a file that cannot be read is never written over.

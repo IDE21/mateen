@@ -12,6 +12,7 @@ import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, fields, replace
+from datetime import date
 from fractions import Fraction
 from functools import partial
 from pathlib import Path
@@ -23,6 +24,7 @@ from docx.shared import Pt
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from .bank import Bank, same
 from .bubbles import CODES, Form, print_sheet
 from .check import PAPER
 from .engine import SLOTS, EngineError, LocalModel
@@ -134,6 +136,7 @@ class Exam:
         self._stopped = False
         self._next = 1
         self.progress: list[int] | None = None
+        self.bank = Bank(kept.with_name("bank.json") if kept else None)
         self.versions = Versions(kept.with_name("versions.json") if kept else None)
         self._empty()
         self._restore()
@@ -168,6 +171,7 @@ class Exam:
                 "unkept": self.unkept,
                 "stale": self._stale(),
                 "outcomes": self._outcomes(),
+                "bank": {"size": len(self.bank), "turn": self.bank.turn},
                 "bubbles": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items),
                 "two": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items) > 1,
             }
@@ -465,6 +469,10 @@ class Exam:
             self.saved, self.printed = made, [replace(i, options=list(i.options), points=list(i.points)) for i in items]
             self._near = any(own.resolve().is_relative_to(f.resolve()) for f in self._folders.values())
             self._keep()
+            try:
+                self.bank.use([asdict(i) for i in items], date.today())
+            except OSError:
+                pass  # the exam is made, and it is worth more than the day in the bank
         return ""
 
     def _second(self, items: list[Item], keep: bool) -> tuple[list[Item], tuple[int, int]]:
@@ -475,6 +483,46 @@ class Exam:
         others = [some[n] if some[n].kind != "choice" else replace(some[n], options=[some[n].options[o] for o in t], right=t.index(some[n].right)) for n, t in zip(order, turned, strict=True)]
         code = self.versions.add(options, key, [i.mark for i in some], order, turned).code if keep else 0
         return [*others, *items[len(some):]], (code, code + CODES) if keep else (0, 0)
+
+    # --- The bank
+
+    def to_bank(self, course: str) -> dict:
+        """The approved questions, for later exams."""
+        with self._lock:
+            items = self.ready()
+            if not items:
+                return {"why": "none"}
+            if not isinstance(course, str) or not course.strip() or len(course) > 200:
+                return {"why": "course"}
+            try:
+                paper = self.saved.get("paper")
+                day = date.fromtimestamp(paper.stat().st_mtime) if paper and paper.is_file() else date.today()
+                used = {same(asdict(i)): day for i in self.printed}
+                added, changed = self.bank.put([_banked(i) for i in items], " ".join(course.split()), used)
+            except ValueError:
+                return {"why": "full"}
+            except OSError:
+                return {"why": "locked"}
+            return {"why": "", "added": added, "changed": changed}
+
+    def from_bank(self, ids: list[int], course: str) -> dict:
+        """They were approved once, and the instructor picks each of them now. course: the open one, whose outcomes alone mean something here."""
+        with self._lock:
+            if self.progress:
+                return {"why": "busy"}
+            here = {same(asdict(i)) for i in self.items}
+            chosen = [e for e in self.bank.entries() if e["id"] in ids]
+            new = list({same(e): e for e in chosen if same(e) not in here}.values())
+            if len(self.items) + len(new) > MOST:
+                return {"why": "many"}
+            for e in new:
+                values = {f.name: e[f.name] for f in fields(Item) if f.name in e}
+                own = bool(course) and e["course"] == course
+                self.items.append(Item(**values | {"id": self._next, "approved": True, "outcome": e["outcome"] if own else ""}))
+                self._next += 1
+            if new:
+                self._keep()
+            return {"why": "", "added": len(new), "there": len(chosen) - len(new)}
 
     # --- What the course file and the bubble sheets take from the paper as it was made
 
@@ -512,6 +560,10 @@ class Exam:
 
 def _answers(items: list[Item]) -> tuple[int, list[int]]:
     return 4 if any(i.kind == "choice" for i in items) else 2, [i.right if i.kind == "choice" else int(i.kind == "false") for i in items]
+
+
+def _banked(item: Item) -> dict:
+    return {name: value for name, value in asdict(item).items() if name not in ("id", "approved")}
 
 
 def _again(kept: dict) -> Item:
