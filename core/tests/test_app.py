@@ -681,7 +681,7 @@ def test_all_the_files_at_once_find_their_places(reading, tmp_path):
     app._ask = lambda kind: [str(folder / "questions.docx"), str(folder / "specification.docx"), str(tmp_path / "tiny.gguf"), str(tmp_path / "notes.txt")]
     status = app.pick("files")
     assert status["files"] == {"specification": "specification.docx", "model": "tiny.gguf", "papers": "questions.docx"}
-    assert status["notes"] == ["notes.txt: this is not a Word or PDF file, so it was left out."]
+    assert status["notes"] == ["notes.txt: this is not a Word, Excel or PDF file, so it was left out."]
 
 
 def test_more_files_are_added_to_the_ones_before():

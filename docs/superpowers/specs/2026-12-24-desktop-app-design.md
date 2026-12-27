@@ -456,3 +456,12 @@ alone with its instructions (it can be talked out of them); the model behind che
 - The report says that the students were not the same, so a change does not show by itself that an action worked.
 - An outcome below its target both times is pointed out, with the advice to change the action and not repeat it.
 - A report of the same semester is refused. One of another course is taken only after the instructor says yes.
+
+## Excel, Word and PDF for everything, 2026-12-27
+
+- `office.py` keeps one way to read: a workbook becomes a Word document in memory (visible sheets, values as Excel shows them, merged cells filled, places told as sheet and row), and the tables of a Word or PDF file become a workbook for `roster.py`.
+- `sorting.kind_of` tells a file by what is in it, never by its name. Marks and class lists that come before the course file is approved wait, and are used after it.
+- An instructor's own marks sheet needs no `student_key`. A column is matched to a question by its name in the course file, or by its exam and number ("Midterm Q2", "النصفي س2"). Nothing else is guessed: the other columns stay empty, and the app says how many questions were found.
+- A list over several pages whose columns stand in another order is refused. A mark under another question would go unseen.
+- Not read: old formats (.doc, .xls), which the app asks to save again, and pictures of lists.
+- Tried with invented files only: a list of 48 students and 14 questions in Word and in PDF gave the same results as the grade file.

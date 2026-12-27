@@ -29,30 +29,34 @@ from .form import Filled, check_form
 from .files import new_file, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
+from .inputs import SHEET as GRADES
 from .inputs import load_course
-from .intake import Question, read_specification
+from .intake import Question
 from .last import Last, read_last
 from .marking import Marker, told
-from .model import InputError
+from .model import Course, InputError
+from .office import BOOKS
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
 from .questions import Exam
 from .report import percent
-from .roster import load_roster
+from .roster import Listed, load_roster
 from .sheets import KINDS as SHEETS
 from .sheets import Sheets, make
+from .sorting import kind_of
 from .template import write_template
 
 HERE = Path(__file__).parent
 QUIET = 300  # seconds without a message before the model of the conversation ends: it holds 3 GB
 EXCEL_WAIT = 2  # seconds between looks at whether Excel has closed the check workbook
+ALL = "Excel, Word and PDF (*.xlsx;*.xlsm;*.docx;*.pdf)"
 KINDS = {  # what the page may ask for, and the file types offered
-    "files": ("Course files (*.docx;*.pdf)",),  # the specification and the papers together
-    "specification": ("Word and PDF (*.docx;*.pdf)",),
-    "papers": ("Word and PDF (*.docx;*.pdf)",),  # one or more
-    "students": ("Excel (*.xlsx)",),
+    "files": (ALL,),  # everything of the course together
+    "specification": (ALL,),
+    "papers": (ALL,),  # one or more
+    "students": (ALL,),
     "course": ("Course file (*.toml;*.xlsx)",),
-    "grades": ("Excel (*.xlsx)",),
+    "grades": (ALL,),
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
@@ -60,7 +64,13 @@ KINDS = {  # what the page may ask for, and the file types offered
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
     "last": ("Word (*.docx)",),  # the report of the last offering
     "form": ("Word (*.docx)",),  # an empty copy of the official course report form
-    "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
+    "class": (ALL,),  # the numbers of the students, for the bubble sheets
+}
+LEFT_OUT = {  # what a file is that has no place among the course files, by its kind
+    "old": "this is the old format of Word or Excel. Open it, save it as .docx or .xlsx, and choose that.",
+    "report": "this is a course report, not an exam. For last time's results, give it to Mateen in the check, under last time.",
+    "other": "no outcomes, questions, students or marks were found in it, so it was left out.",
+    "unknown": "this is not a Word, Excel or PDF file, so it was left out.",
 }
 MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
@@ -145,6 +155,8 @@ class App:
         if isinstance(form, str) and form and Path(form).is_file():
             self._files["form"] = Path(form)
         self._formwhy = ""
+        self._waiting: dict[str, Path] = {}  # given with the course files, and used once those are approved
+        self._gradeswhy = ""
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
         self._alone = False  # the download began by itself
@@ -191,6 +203,8 @@ class App:
             "results": self._results,
             "left": self._left,
             "formwhy": self._formwhy,
+            "waiting": {k: p.name for k, p in self._waiting.items()},
+            "gradeswhy": self._gradeswhy,
             "getting": {
                 "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
                 "done": self._fetch.done,
@@ -224,7 +238,11 @@ class App:
                 self._papers = [Path(p) for p in chosen]
             elif chosen and kind == "form":
                 self._take_form(Path(chosen))
+            elif chosen and kind == "grades":
+                self._problems, self._notes = [], []
+                self._take_marks(Path(chosen))
             elif chosen and kind == "course":
+                self._waiting = {}
                 self._open_course(Path(chosen))
             elif chosen:
                 self._files[kind] = Path(chosen)
@@ -654,33 +672,26 @@ class App:
         """Files chosen or dropped together: each goes to its place by what is in it."""
         if self._phase == "working":
             return
-        self._notes = []
-        for path in paths:
-            kind = path.suffix.lower()
-            if kind == ".gguf":
+        self._notes, self._gradeswhy = [], ""
+        known = [(kind_of(p), p) for p in paths if not p.name.startswith("~$")]  # those are of Word and Excel themselves
+        if course := next((p for kind, p in known if kind == "course"), None):
+            self._waiting = {}
+            self._open_course(course)
+        for kind, path in known:
+            if kind == "model":
                 self._files["model"] = path
                 self._remember(model=str(path))
-            elif kind in (".docx", ".pdf"):
-                try:
-                    found = read_specification(path)
-                    outcomes = bool(found.clos)
-                except InputError:  # reading it says why
-                    outcomes = False
-                if outcomes:
-                    self._files["specification"] = path
-                    self._papers = [p for p in self._papers if p != path]
-                elif path not in self._papers:
-                    self._papers = [*self._papers, path]
-            elif kind == ".xlsx" and (sheets := sheet_names(path)):
-                if {"Course", "Questions"} <= sheets:
-                    self._open_course(path)
-                    return
-                if "Grades" in sheets and self._approved:
-                    self._files["grades"] = path
-                else:
-                    self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
-            else:
-                self._notes.append(f"{path.name}: this is not a Word or PDF file, so it was left out.")
+            elif kind == "specification":
+                self._files["specification"] = path
+                self._papers = [p for p in self._papers if p != path]
+            elif kind == "paper" and path not in self._papers:
+                self._papers = [*self._papers, path]
+            elif kind == "form":
+                self._take_form(path)
+            elif kind in ("grades", "students", "drafts"):
+                self._put(kind, path)
+            elif kind in LEFT_OUT:
+                self._notes.append(f"{path.name}: {LEFT_OUT[kind]}")
 
     def restart(self) -> dict:
         """The next course. The files of this one stay where they are."""
@@ -688,7 +699,7 @@ class App:
             self._new_course(Path())
             for kind in ("course", "specification"):
                 self._files.pop(kind, None)
-            self._papers, self._out = [], None
+            self._papers, self._out, self._waiting = [], None, {}
             self._reset("files")
         return self.status()
 
@@ -995,7 +1006,47 @@ class App:
                 self._remember_course()
             except InputError as e:
                 self._problems = e.problems
+            if self._approved:
+                waiting, self._waiting = self._waiting, {}
+                for kind in ("drafts", "students", "grades"):
+                    if kind in waiting:
+                        self._put(kind, waiting[kind])
         return self.status()
+
+    def _put(self, kind: str, path: Path) -> None:
+        """A file that needs the course file: now, or when that is approved."""
+        if not self._approved:
+            self._waiting[kind] = path
+        elif kind == "drafts":
+            self._files["drafts"] = path
+        else:
+            self._take_marks(path)
+
+    def _take_marks(self, path: Path) -> None:
+        """The grade file that Mateen made, or a list of the instructor's own, whose marks go into a new one."""
+        self._gradeswhy = ""
+        if not self._approved or path.suffix.lower() in BOOKS and GRADES in sheet_names(path):
+            self._files["grades"] = path
+            return
+        try:
+            course = load_course(self._files["course"])
+            students, notes = load_roster(path, course)
+            if any(s.marks for s in students):
+                made = self._write_grades(course, students, notes)
+                self._notes.append(f"{path.name}: its marks were copied to {made.name}. Compare some of its rows with your list.")
+            else:
+                self._files["students"], self._gradeswhy = path, "list"
+        except InputError as e:
+            self._problems = [*self._problems, *e.problems]
+        except OSError as e:
+            self._problems = [*self._problems, f"Could not write the file: {e.strerror}"]
+
+    def _write_grades(self, course: Course, students: list[Listed], notes: list[str]) -> Path:
+        path = new_file(self._files["course"].parent, "grades")
+        write_template(path, course, students)
+        self._files["grades"] = path
+        self._notes += [n for n in notes if "no column is headed" not in n]  # most lists hold names only
+        return path
 
     def template(self) -> dict:
         """An empty grade file beside the course file, from the class list if one was chosen."""
@@ -1004,10 +1055,7 @@ class App:
             try:
                 course = load_course(self._files["course"])
                 students, notes = load_roster(self._files["students"], course) if "students" in self._files else ([], [])
-                path = new_file(self._files["course"].parent, "grades")
-                write_template(path, course, students)
-                self._files["grades"] = path
-                self._notes = [n for n in notes if "no column is headed" not in n]  # most lists hold names only
+                self._write_grades(course, students, notes)
             except InputError as e:
                 self._problems = e.problems
             except OSError as e:

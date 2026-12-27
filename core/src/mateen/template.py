@@ -85,6 +85,10 @@ def write_template(path: Path, course: Course, students: list[Listed] = ()) -> N
         put(ws, row, 1, s.key)
         for h in who:
             put(ws, row, heads.index(h) + 1, getattr(s, FIELDS[h]))
+        if s.status:
+            put(ws, row, heads.index("status") + 1, s.status)
+        for item, mark in s.marks.items():
+            put(ws, row, heads.index(item) + 1, mark)
         for a in course.assessments:
             put(ws, row, heads.index(total_heading(a)) + 1, s.totals.get(a.id))
     if students:

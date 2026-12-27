@@ -54,9 +54,9 @@ An open-source assistant for course-quality files that runs on your own computer
    - **ويندوز:** نزّل `Mateen-setup.exe` وشغّله. ما يحتاج صلاحية مدير.
    - **ماك:** نزّل `Mateen-mac.dmg` وافتحه، واسحب Mateen إلى Applications. لأجهزة معالج Apple (M1 وأحدث) بنظام macOS 14 أو أحدث.
 2. **خل النموذج ينزل:** يبدأ لحاله أول ما تفتح متين (3 GB، مرة وحدة)، وتقدر تشتغل وهو ينزل. يقترح لك مخرج كل سؤال وصياغة التوصيات. إذا نتك محدود اضغط «إيقاف التنزيل»، وما يبدأ لحاله مرة ثانية. وبدونه تختار المخارج بنفسك.
-3. **أعطه ملفاتك:** اسحب توصيف المقرر وأوراق الأسئلة (Word أو PDF) مرة وحدة، ومتين يفرزها.
+3. **أعطه ملفاتك:** اسحب توصيف المقرر وأوراق الأسئلة وكشف الطلاب أو الدرجات مرة وحدة، بصيغة Excel أو Word أو PDF. متين يعرف كل ملف من اللي فيه ويحطه في مكانه.
 4. **راجع وأكّد:** قارن اللي قرأه بملفاتك، وعبّ الناقص، وأكّد مخرج كل سؤال.
-5. **حط الدرجات:** اختر كشف الدرجات، أو خل متين يجهّز لك كشف Excel فاضي تعبّيه.
+5. **حط الدرجات:** اختر كشفك (Excel أو Word أو PDF، وفيه عمود لكل سؤال مثل «النصفي س1»)، أو خل متين يجهّز لك كشف Excel فاضي تعبّيه.
 6. **استلم ودقّق:** تطلع الملفات في مجلد جديد جنب كشف الدرجات. راجعها قبل ما تعتمدها.
 
 ![شاشة النتائج: تحقق كل مخرج](docs/images/results.png)
@@ -136,9 +136,9 @@ The window is in Arabic.
    - **Windows:** download `Mateen-setup.exe` and run it. It needs no administrator.
    - **Mac:** download `Mateen-mac.dmg`, open it, and drag Mateen to Applications. For Macs with an Apple chip (M1 or later) on macOS 14 or later.
 2. **Let the model come:** the download begins by itself when you first open Mateen (3 GB, once), and you can work meanwhile. The model proposes the outcome of each question and wording for recommendations. On a limited connection press «إيقاف التنزيل» (stop the download), and it will not begin by itself again. Without the model, you choose the outcomes yourself.
-3. **Give it your files:** drop the course specification and question papers (Word or PDF) all at once; Mateen sorts them.
+3. **Give it your files:** drop the course specification, the question papers and the class list or marks all at once, in Excel, Word or PDF. Mateen tells each file by what is in it.
 4. **Check and confirm:** compare what it read with your files, fill in what is missing, and confirm the outcome of each question.
-5. **Add the marks:** choose your grade sheet, or let Mateen prepare an empty Excel sheet for you to fill in.
+5. **Add the marks:** choose your own sheet (Excel, Word or PDF, with a column for each question, such as "Midterm Q1"), or let Mateen prepare an empty Excel sheet for you to fill in.
 6. **Collect and review:** the files appear in a new folder beside the grade sheet. Review them before you approve anything.
 
 > **If Windows shows a warning:** the installer is not signed at present, so you may see "Windows protected your PC". First make sure you downloaded it from the releases page here, then choose "More info" and "Run anyway". A computer managed by your university may block it; ask your IT department.

@@ -1,4 +1,4 @@
-"""Read a course specification and question papers from Word and PDF files, by code alone.
+"""Read a course specification and question papers from Word, PDF and Excel files, by code alone.
 
 Nothing is guessed: what is not found, or is found twice, stays empty for the instructor.
 """
@@ -12,6 +12,7 @@ from docx import Document
 
 from .files import TooLarge, check_size
 from .model import InputError
+from .office import BOOKS, book_as_document
 
 LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٪", "01234567890123456789.%")
 DIGITS = {**LATIN, **str.maketrans("أإآ", "ااا"), **dict.fromkeys(range(0x64B, 0x653))}  # for comparing only: "السؤال الاول" is found too
@@ -71,6 +72,7 @@ QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECAS
 FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
 BARE = re.compile(r"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*$", re.MULTILINE)  # "(6)" at the end of a line
 PART = re.compile(r"\s*[(\[]?\s*(?:viii|vii|vi|iv|v|iii|ii|i|[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
+EXAM_HEAD = re.compile(r"(?:assessment|exam|test|activity)(?:\s+(?:name|activity))?|(?:اسم\s+)?(?:الاختبار|التقييم|التقويم|النشاط)", re.IGNORECASE)  # which exam each question is in
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
 GENERIC = {"exam", "exams", "examination", "test", "tests", "group", "written", "the", "اختبار", "امتحان", "اختبارات"}
@@ -219,6 +221,13 @@ def _rows(tbl) -> list[list[str]]:
 
 def _open(path: Path):
     path = Path(path)
+    if path.suffix.lower() in BOOKS:
+        try:
+            return book_as_document(path, _begins_table)
+        except TooLarge:
+            raise InputError([f"{path.name}: the file is too large."]) from None
+        except Exception:  # openpyxl raises many types for damaged files
+            raise InputError([f"{path.name}: the file cannot be opened. Save it in Excel as .xlsx and try again."]) from None
     if path.suffix.lower() not in (".docx", ".pdf"):
         raise InputError([f"{path.name}: open the file in Word and save it as .docx."])
     if path.suffix.lower() == ".pdf":
@@ -240,7 +249,9 @@ def _open(path: Path):
 
 
 def _at(path: Path, block, place: str) -> str:
-    """Where a block stands. A PDF has pages, and its paragraphs cannot be counted by eye."""
+    """Where a block stands. A PDF has pages, and its paragraphs cannot be counted by eye. Excel has sheets and rows."""
+    if (sheet := block.get("sheet")) is not None:
+        return f"{path.name}, sheet {sheet}, row {block.get('row')}"
     page = block.get("page")
     if page is None:
         return f"{path.name}, {place}"
@@ -274,6 +285,19 @@ def _plain(number: str) -> int | float:
     return float(number) if "." in number and float(number) % 1 else int(float(number))
 
 
+def _row(source: str, r: int) -> str:
+    """Row r of the table at source. In Excel the row is that of the sheet."""
+    sheet = re.fullmatch(r"(.+, sheet .+, row )(\d+)", source, re.DOTALL)
+    return f"{sheet[1]}{int(sheet[2]) + r - 1}" if sheet else f"{source}, row {r}"
+
+
+def _begins_table(row: list[str]) -> bool:
+    """The headings of the outcomes or of the assessments."""
+    outcomes = any(OUTCOME_HEAD.search(h) and not PLO_HEAD.search(h) for h in row) and any(PLO_HEAD.search(h) for h in row)
+    shares = [h for h in row if PERCENT_HEAD.search(h) and len(h) < 60 and not re.search(r"\d", h)]
+    return outcomes or bool(shares) and any(ACTIVITY_HEAD.search(h) and h not in shares for h in row)
+
+
 def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
     for n, head in enumerate(rows[:3]):
         texts = [i for i, h in enumerate(head) if OUTCOME_HEAD.search(h) and not PLO_HEAD.search(h)]
@@ -292,7 +316,7 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
         if not text or (codes and int(codes[0][2]) == 0) or (not row[plo].strip() and DOMAIN_TITLE.match(text) and not codes):
             continue
         code = f"{codes[0][1]}.{codes[0][2]}" if codes else ""
-        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), f"{source}, row {r}",
+        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), _row(source, r),
                             row[how].strip() if how is not None and how < len(row) else ""))  # fmt: skip
     return out
 
@@ -311,11 +335,12 @@ def _assessment_rows(rows: list[list[str]], source: str) -> list[FoundAssessment
             continue
         name = _clean(row[names[0]])
         if name and not any(TOTAL_ROW.match(c.strip()) for c in row):
-            out.append(FoundAssessment(name, _amount(row[share[0]]), f"{source}, row {r}"))
+            out.append(FoundAssessment(name, _amount(row[share[0]]), _row(source, r)))
     return out
 
 
-def read_specification(path: Path) -> Specification:
+def read_specification(path: Path, doc=None) -> Specification:
+    """doc: the file, when it is already open."""
     path = Path(path)
     course: dict[str, Found] = {}
     clos: list[FoundClo] = []
@@ -327,7 +352,7 @@ def read_specification(path: Path) -> Specification:
             course.setdefault(field, Found(value, source))
 
     paragraphs = tables = 0
-    for kind, block in _blocks(_open(path).element.body):
+    for kind, block in _blocks((doc or _open(path)).element.body):
         if kind == "p":
             paragraphs += 1
             for field, value in _identity(_text(block)):
@@ -341,9 +366,9 @@ def read_specification(path: Path) -> Specification:
             for i, cell in enumerate(row):
                 field = LABELS.get(cell.strip().rstrip(":").strip().lower())
                 if field and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
-                    keep(field, row[i + 1], f"{source}, row {r}")
+                    keep(field, row[i + 1], _row(source, r))
                 for name, value in _identity(cell):
-                    keep(name, value, f"{source}, row {r}")
+                    keep(name, value, _row(source, r))
     return Specification(course, clos, assessments)
 
 
@@ -573,10 +598,10 @@ def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | 
     return texts[-1], marks[0], 0 if texts[-1] > 0 else None, clos[0] if clos else None
 
 
-def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list[Question]:
+def read_questions(path: Path, assessments: list[str], codes: list[str], doc=None) -> list[Question]:
     """Every question of a paper in order. Text after a question's first line belongs to it until the next one."""
     path = Path(path)
-    doc = _open(path)
+    doc = doc or _open(path)
     blocks = list(_blocks(doc.element.body))
     texts = [LEAD.sub("", _digits(_text(b)), count=1) if kind == "p" else "" for kind, b in blocks]
     # One way of numbering per file, the clearest that it uses, so that steps and choices are not questions.
@@ -670,6 +695,9 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                 current["unread"] |= {_unread(block)} - {""}
             continue
         at, marks, label, clo = columns
+        exam = next((i for i, h in enumerate(rows[0]) if EXAM_HEAD.fullmatch(h.strip()) and i not in (at, marks, clo)), None)
+        if exam is not None and label == exam:  # the first column names the exam, and the next one may hold the number
+            label = exam + 1 if exam + 1 < at and exam + 1 not in (marks, clo) else None
         asked = [row[at].translate(DIGITS).strip().rstrip(".):") for row in rows[1:] if at < len(row)]
         if all(not x or x.isdigit() or NAMED.fullmatch(x) or TOTAL_ROW.match(x) for x in asked):
             continue  # the cover's table of marks: it names the questions but does not ask them
@@ -683,7 +711,8 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             number = NAMED.fullmatch(name.translate(DIGITS).rstrip(".):")) or re.fullmatch(r"(\d+)", name.rstrip(".):"))
             if number:
                 name = _label(number)[0]
-            out.append(_question(name, section, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
+            of = section if exam is None else _assessment_in(row[exam], assessments)
+            out.append(_question(name, of, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
                                  row[marks], row[clo] if clo is not None else ""))  # fmt: skip
     close()
     if not out:
