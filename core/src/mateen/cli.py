@@ -15,12 +15,13 @@ from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
 from .inputs import load_course, personal
-from .form import check_form, fill_form, form_filename
+from .form import check_form, fill_form
 from .intake import Question, Specification, read_questions, read_specification, repeated
 from .matrix import write_matrix
 from .model import Course, InputError, Student
+from .names import output_names, plain_names
 from .propose import Interrupted, propose
-from .report import report_filename, write_report
+from .report import write_report
 from .roster import load_roster
 from .sections import Section, combine
 from .template import write_template
@@ -45,9 +46,9 @@ def load(course_path: Path, grades_path: Path, warn=_warn, more: Sequence[Sectio
 
 def build(
     course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn, form: Path | None = None, left: list[str] | None = None,
-    more: Sequence[Section] = (),
+    more: Sequence[Section] = (), clear: bool = False,
 ) -> list[Path]:
-    """form: an empty copy of the official form, to fill in as well. left: gets the places in it that stay with the instructor."""
+    """The files, the main one first. clear: names that say what each file is, for people. form: an empty copy of the official form, to fill in as well. left: gets the places in it that stay with the instructor."""
     course, students, results = load(course_path, grades_path, warn, more)
     drafts = read_drafts(drafts_path, course, results) if drafts_path else None
     if form:
@@ -63,19 +64,18 @@ def build(
         by_code = sorted(shown, key=lambda s: (order.index(s.section), s.key))
         if more:  # two sections may use the same code
             by_code = [replace(s, key=f"{s.section} / {s.key}") for s in by_code]
-        write_matrix(work / "matrix.xlsx", course, by_code, results)
-        write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
-        names, filled = ["matrix.xlsx", report_filename(course)], None
+        names, filled = (output_names if clear else plain_names)(course, bool(form)), None
+        write_matrix(work / names["matrix"], course, by_code, results)
+        write_report(work / names["report"], course, results, drafts.rows if drafts else ())
         if form:
-            names.append(form_filename(course))
-            filled = form, fill_form(form, work / names[-1], course, results, drafts.rows if drafts else ())
+            filled = form, fill_form(form, work / names["form"], course, results, drafts.rows if drafts else ())
             if left is not None:
                 left += filled[1]
         write_audit(
-            work / "audit.json", course, results, [course_path, grades_path, *(s.path for s in more)], students,
+            work / names["audit"], course, results, [course_path, grades_path, *(s.path for s in more)], students,
             (drafts_path, drafts) if drafts else None, filled,
         )  # fmt: skip
-        return _install(work, out, [*names, "audit.json"])
+        return _install(work, out, list(names.values()))
 
 
 def _install(work: Path, out: Path, names: list[str]) -> list[Path]:

@@ -42,7 +42,8 @@ from .office import BOOKS
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
 from .questions import Exam
-from .report import is_arabic, percent, report_filename
+from .names import ENDS, in_arabic, output_names, without_number
+from .report import percent, report_filename
 from .roster import Listed, load_roster
 from .sections import Section, following, valid
 from .sheets import KINDS as SHEETS
@@ -119,11 +120,11 @@ def _open(path: Path) -> None:
         subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(path)], check=False)
 
 
-def _new_folder(beside: Path) -> Path:
+def _new_folder(beside: Path, course: Course) -> Path:
     """A folder of its own for each run, so a file the instructor edited is never replaced."""
-    n = 1
+    n, name = 1, "مخرجات متين" if in_arabic(course) else "Mateen output"
     while True:
-        folder = beside / ("Mateen output" if n == 1 else f"Mateen output {n}")
+        folder = beside / (name if n == 1 else f"{name} {n}")
         try:
             folder.mkdir()
             return folder
@@ -214,7 +215,7 @@ class App:
         self._phase, self._step = phase, ""
         self._problems: list[str] = []
         self._notes: list[str] = []
-        self._outputs: list[str] = []
+        self._outputs: dict[str, str] = {}  # the kind of each file by its name, the main one first
         self._results: list[dict] = []
         self._left: list[str] = []  # places in the official form that stay with the instructor
         self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
@@ -253,7 +254,8 @@ class App:
             | ({"papers": "، ".join(p.name for p in self._papers)} if self._papers else {}),
             "problems": self._problems,
             "notes": [*self._kept, *self._notes],
-            "outputs": self._outputs,
+            "outputs": list(self._outputs),
+            "kinds": dict(self._outputs),
             "results": self._results,
             "left": self._left,
             "formwhy": self._formwhy,
@@ -1440,7 +1442,7 @@ class App:
             _ = self._course_file  # forgets those that are gone
             held = next((f for f in self._course_files if f.course == which), None)
             name = report_filename(course).removesuffix(".docx")
-            tongue = "ar" if sum(is_arabic(c.text) for c in course.clos) * 2 > len(course.clos) else "en"
+            tongue = "ar" if in_arabic(course) else "en"
             got = tuple(dict.fromkeys(g[0] for g, n in results.distribution.items() if n and g.rstrip("+") in tuple("ABCDF")))
             why = ""
             try:
@@ -1451,16 +1453,16 @@ class App:
                 held.name, held.tongue, held.grades, held.students, held.kept = name, tongue, got, results.started, []
                 specification, papers = self._sources
                 exam = self._own_exam()
-                official = [n for n in self._outputs if n.startswith("TP-154")]
+                made = {k: self._out / n for n, k in self._outputs.items()}
                 places = {
                     "specification": [specification] if specification else [],
-                    "report": [self._out / n for n in official or [n for n in self._outputs if n.endswith(".docx")]],
+                    "report": [made.get("form") or made["report"]],
                     "exams": [*papers, *(p for k, p in exam.items() if k in ("paper", "paperb", "sheet", "sheetb"))],
                     "answers": [p for k, p in exam.items() if k.startswith(("key", "sheetkey"))],
-                    "measurement": [self._out / "matrix.xlsx"],
+                    "measurement": [made["matrix"]],
                 }
                 for key, paths in places.items():
-                    held.place(key, [copy_of(p) for p in paths if p.is_file()])
+                    held.place(key, [copy_of(p, without_number(p.name) if key in ("report", "measurement") else "") for p in paths if p.is_file()])
                 held.place("table", [specification_table(course)])
                 held.place("results", [results_table(course, students)])
                 held.place("survey", survey_text(course))
@@ -1515,7 +1517,7 @@ class App:
                 | _last(old.get(c["code"])) | _parts(course, students, n)
                 for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
             ]  # fmt: skip
-            self._out = _new_folder(files["grades"].parent)
+            self._out = _new_folder(files["grades"].parent, course)
             self._build(files, files.get("drafts"))
             self._told = course, students, results
             phase = "done"
@@ -1539,8 +1541,9 @@ class App:
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
         left: list[str] = []
-        made = build(files["course"], files["grades"], self._out, drafts, self._notes.append, files.get("form"), left, files.get("more", ()))
-        self._outputs, self._left = [p.name for p in made], left
+        made = build(files["course"], files["grades"], self._out, drafts, self._notes.append, files.get("form"), left, files.get("more", ()), clear=True)
+        kinds = [k for k in ENDS if k != "drafts" and (k != "form" or "form" in files)]
+        self._outputs, self._left = {p.name: k for p, k in zip(made, kinds, strict=True)}, left
 
     # --- The model's suggestions, decided one by one, then the report with the accepted ones
 
@@ -1575,13 +1578,23 @@ class App:
                 self._go(lambda files: self._finish(before))
         return self.status()
 
-    def _finish(self, before: dict) -> None:
-        drafts, files = before["_drafts"]
+    def fill(self) -> dict:
+        """The files again, with the official form that was given after the work."""
+        with self._lock:
+            self._outdated()
+            if self._phase == "done" and self._told and "form" in self._files and not self._at_hand():
+                before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out", "_left")}
+                self._go(lambda files: self._finish(before, files))
+        return self.status()
+
+    def _finish(self, before: dict, now: dict | None = None) -> None:
+        """now: the files in use, for when there are no suggestions of this work."""
+        drafts, files = before["_drafts"] or (now.get("drafts"), now)
         files = {k: p for k, p in files.items() if k != "form"} | {k: p for k, p in self._files.items() if k == "form"}  # it may be chosen after the work
         self._step, made = "report", None
         try:
-            told = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
-            self._out = made = _new_folder(files["grades"].parent)
+            told = course, *_ = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
+            self._out = made = _new_folder(files["grades"].parent, course)
             self._build(files, drafts)
             self._told = told
         except InputError as e:
@@ -1606,9 +1619,10 @@ class App:
         with self._local as local:
             rows, dropped = suggest(places(course, results), local.ask)
         self._local = None
-        write_drafts(self._out / "drafts.xlsx", rows, fingerprint(course, results), files["model"].name)
-        self._outputs = [*self._outputs, "drafts.xlsx"]
-        self._drafts = self._out / "drafts.xlsx", files
+        name = output_names(course, "form" in files, drafts=True)["drafts"]
+        write_drafts(self._out / name, rows, fingerprint(course, results), files["model"].name)
+        self._outputs = self._outputs | {name: "drafts"}
+        self._drafts = self._out / name, files
         if dropped:
             self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
 

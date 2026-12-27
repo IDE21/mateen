@@ -90,8 +90,8 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def copy_of(path: Path) -> New:
-    return path.name, _digest(path), partial(shutil.copyfile, path)
+def copy_of(path: Path, name: str = "") -> New:
+    return name or path.name, _digest(path), partial(shutil.copyfile, path)
 
 
 def _files(folder: Path) -> list[Path]:

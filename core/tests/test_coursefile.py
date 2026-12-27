@@ -76,7 +76,7 @@ def test_the_report_makes_the_first_part_of_it(done, tmp_path):
     status = {r["item"]: r["status"] for r in seen["rows"]}
     assert status["measurement"] == status["table"] == status["results"] == "there"
     assert status["specification"] == status["mid"] == status["cv"] == "none"
-    assert (home / "11 Outcome measurement" / "matrix.xlsx").is_file()
+    assert (home / "11 Outcome measurement" / "How each outcome was calculated.xlsx").is_file()
     assert (home / "Checklist.docx").is_file()
     assert not list(home.rglob("audit.json"))
     assert str(tmp_path) not in json.dumps(seen)  # names, never places
@@ -171,7 +171,7 @@ def test_made_again_it_replaces_only_what_nobody_touched(done, files):
     done.course_file_make()
     home = done._course_file.folder
     draft = next((home / "02 Course report").iterdir())
-    before = (home / "11 Outcome measurement" / "matrix.xlsx").read_bytes()
+    before = (home / "11 Outcome measurement" / "How each outcome was calculated.xlsx").read_bytes()
     paper(draft, "My own words")
     files.write_grades([[*GOLDEN_ROWS[1][:2], 0, 0, 0, 0], *GOLDEN_ROWS[2:]])
     done.start()
@@ -180,8 +180,8 @@ def test_made_again_it_replaces_only_what_nobody_touched(done, files):
     assert seen["folder"] == home.name  # the same course, the same folder
     assert Document(draft).paragraphs[0].text == "My own words"
     assert len(list((home / "02 Course report").iterdir())) == 2 and seen["kept"] == [draft.name]
-    assert [p.name for p in (home / "11 Outcome measurement").iterdir()] == ["matrix.xlsx"]
-    assert (home / "11 Outcome measurement" / "matrix.xlsx").read_bytes() != before
+    assert [p.name for p in (home / "11 Outcome measurement").iterdir()] == ["How each outcome was calculated.xlsx"]
+    assert (home / "11 Outcome measurement" / "How each outcome was calculated.xlsx").read_bytes() != before
     again = done.course_file_make()
     assert again["kept"] == [] and len(list((home / "02 Course report").iterdir())) == 2  # nothing new to give
 
@@ -189,7 +189,7 @@ def test_made_again_it_replaces_only_what_nobody_touched(done, files):
 def test_the_official_form_takes_the_place_of_the_draft(done):
     done.course_file_make()
     paper(done._out / "TP-154 draft - x.docx", "Official", "[To be completed by the instructor]")
-    done._outputs.append("TP-154 draft - x.docx")
+    done._outputs["TP-154 draft - x.docx"] = "form"
     row = {r["item"]: r for r in done.course_file_make()["rows"]}["report"]
     assert row["files"] == ["TP-154 draft - x.docx"] and row["why"] == "blank"
 

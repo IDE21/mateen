@@ -6,7 +6,7 @@ Each card: when it fits (for the model), the Arabic text, the English text. Name
 CARDS = {
     "steps": (
         "the order of the work, where to start, what this program does, what comes next",
-        "أربع خطوات: «الملفات» تعطيني التوصيف وأوراق الأسئلة، «التأكد» تراجع اللي قرأته وتعتمده، «العمل» تعطيني الدرجات، «الاعتماد» تفتح التقرير والمصفوفة وتدققها.",
+        "أربع خطوات: «الملفات» تعطيني التوصيف وأوراق الأسئلة، «التأكد» تراجع اللي قرأته وتعتمده، «العمل» تعطيني الدرجات، «الاعتماد» تفتح نموذج TP-154 معبّى وتدققه.",
         "Four steps: on the files page (الملفات) give me the specification and question papers; on the check page (التأكد) review what I read and approve it; on the work page (العمل) give me the marks; on the last page (الاعتماد) open the report and the matrix and check them.",
     ),
     "which_files": (
@@ -46,7 +46,7 @@ CARDS = {
     ),
     "open_results": (
         "where the report or the matrix is, how to open them, where files are saved, their format",
-        "في صفحة «الاعتماد»: التقرير Word والمصفوفة Excel، وجنب كل واحد زر «فتح». وتلقاها محفوظة في مجلد جديد جنب كشف الدرجات.",
+        "في صفحة «الاعتماد»: أول شي نموذج TP-154 الرسمي معبّى، وتحته تقرير متين وحساب تحقق كل مخرج ومصدر كل رقم، وجنب كل واحد زر «فتح». وإذا ما عطيتني نسخة فاضية من النموذج، تعطيني إياها من نفس الصفحة. وتلقاها محفوظة في مجلد جديد جنب كشف الدرجات.",
         "On the last page (الاعتماد): the report is a Word file and the matrix an Excel file, each with a «فتح» button. They are saved in a new folder beside the grade file.",
     ),
     "suggestions": (
@@ -91,7 +91,7 @@ CARDS = {
     ),
     "the_matrix": (
         "what the outcome matrix (المصفوفة) is and what it shows",
-        "المصفوفة ملف Excel يبيّن درجة كل طالب في كل مخرج، ومين حققه، ونسبة تحقق المخرج في المقرر كله.",
+        "المصفوفة هي ملف «حساب تحقق كل مخرج»، Excel يبيّن درجة كل طالب في كل مخرج، ومين حققه، ونسبة تحقق المخرج في المقرر كله.",
         "The matrix is an Excel file that shows each student's mark for each outcome, who achieved it, and the share of the class that did.",
     ),
     "improvement_plan": (

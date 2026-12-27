@@ -41,7 +41,7 @@ def finish(app):
 
 def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
-        "status", "pick", "marks", "start", "cancel", "open_file",
+        "status", "pick", "marks", "fill", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
         "talk", "site",
@@ -106,8 +106,8 @@ def test_report_without_a_model(app, files):
     assert done["phase"] == "done", done
     folder = files.grades.parent / "Mateen output"
     assert {p.name for p in folder.iterdir()} == set(done["outputs"])
-    assert [n for n in done["outputs"] if n.endswith(".docx")] and "matrix.xlsx" in done["outputs"]
-    assert "audit.json" in done["outputs"]
+    assert [n for n in done["outputs"] if n.endswith(".docx")] and "matrix" in done["kinds"].values()
+    assert "audit" in done["kinds"].values()
 
 
 def test_second_run_leaves_the_first_alone(app, files):
@@ -137,7 +137,7 @@ def test_suggestions_go_to_their_own_file(app, fake):
     app._engine, app._files["model"] = str(exe), model
     app.start()
     done = finish(app)
-    assert done["phase"] == "done" and "drafts.xlsx" in done["outputs"]
+    assert done["phase"] == "done" and "drafts" in done["kinds"].values()
     assert gone(log()[0])
 
 
@@ -146,7 +146,7 @@ def test_report_survives_a_model_that_fails(app, fake):
     app._engine, app._files["model"] = str(exe), model
     app.start()
     done = finish(app)
-    assert done["phase"] == "done" and "matrix.xlsx" in done["outputs"]
+    assert done["phase"] == "done" and "matrix" in done["kinds"].values()
     assert any("bad model file" in n for n in done["notes"])
 
 
@@ -174,7 +174,7 @@ def test_stopping_stops_the_model(app, fake, how):
     getattr(app, how)()
     done = finish(app)
     assert gone(log()[0])
-    assert done["phase"] == "done" and "matrix.xlsx" in done["outputs"]  # the report was already finished
+    assert done["phase"] == "done" and "matrix" in done["kinds"].values()  # the report was already finished
 
 
 def test_opens_only_its_own_outputs(app, monkeypatch):
@@ -182,10 +182,10 @@ def test_opens_only_its_own_outputs(app, monkeypatch):
     monkeypatch.setattr("mateen.app._open", opened.append)
     app.start()
     finish(app)
-    app.open_file("matrix.xlsx")
+    app.open_file("2 - How each outcome was calculated.xlsx")
     app.open_file("../grades.xlsx")
     app.open_file(os.path.abspath("/etc/passwd"))
-    assert [p.name for p in opened] == ["matrix.xlsx"]
+    assert [p.name for p in opened] == ["2 - How each outcome was calculated.xlsx"]
 
 
 @pytest.fixture
@@ -363,7 +363,7 @@ def test_a_change_takes_the_old_report_off_the_page(reading):
     app, _ = reading
     app.read()
     finish(app)
-    app._phase, app._outputs, app._used = "done", ["matrix.xlsx"], app._inputs()
+    app._phase, app._outputs, app._used = "done", {"matrix.xlsx": "matrix"}, app._inputs()
     app.review()
     app.change("questions", 2, "marks", "ten")  # refused: nothing changed
     assert app.status()["outputs"] == ["matrix.xlsx"]
@@ -404,7 +404,7 @@ def suggested(app, fake, monkeypatch):
     exe, model, log = fake()
     app._engine, app._files["model"] = str(exe), model
     app.start()
-    assert "drafts.xlsx" in finish(app)["outputs"]
+    assert "drafts" in finish(app)["kinds"].values()
     return app, log
 
 
@@ -447,8 +447,8 @@ def test_decisions_that_cannot_be_kept(suggested, files):
     assert app.decide(row, "accept", " ", "", "") == "value"
     assert app.decide(row, "maybe", "Text", "", "") == "value"
     assert app.decide(999, "accept", "Text", "", "") == "value"
-    drafts = files.grades.parent / "Mateen output" / "drafts.xlsx"
-    (drafts.parent / "~$drafts.xlsx").touch()
+    drafts = files.grades.parent / "Mateen output" / "4 - Suggestions to review.xlsx"
+    (drafts.parent / f"~${drafts.name}").touch()
     assert app.decide(row, "accept", "Text", "", "") == "locked"
     assert not any(r["decision"] for r in app.suggestions())
 
@@ -475,10 +475,10 @@ def test_no_suggestions_without_a_model(app):
 
 def test_reviewed_suggestions_are_not_asked_for_again(suggested, files):
     app, log = suggested
-    app._files["drafts"] = files.grades.parent / "Mateen output" / "drafts.xlsx"
+    app._files["drafts"] = files.grades.parent / "Mateen output" / "4 - Suggestions to review.xlsx"
     asked = log()[0]
     app.start()
-    assert "drafts.xlsx" not in finish(app)["outputs"] and log()[0] == asked
+    assert "drafts" not in finish(app)["kinds"].values() and log()[0] == asked
 
 
 @pytest.fixture

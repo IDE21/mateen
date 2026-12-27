@@ -240,7 +240,7 @@ def test_the_page_remembers_the_form(files, tmp_path):
     again._files["grades"] = files.grades
     again._work(dict(again._files))
     seen = again.status()
-    assert any(n.startswith("TP-154 draft") for n in seen["outputs"]) and "topics" in seen["left"]
+    assert seen["kinds"][seen["outputs"][0]] == "form" and "topics" in seen["left"]
     assert again.form_drop()["files"].get("form") is None
     again._close()
     assert "form" not in App(engine="absent-engine", memory=memory).status()["files"]

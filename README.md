@@ -30,12 +30,13 @@ An open-source assistant for course-quality files that runs on your own computer
 
 ### وش يطلع لك؟
 
-- **مصفوفة تحقق المخرجات** بملف Excel، ومعادلاتها ظاهرة تقدر تراجعها.
-- **مسودة تقرير المقرر** بملف Word، بالإنجليزي.
+- **تقرير المقرر على النموذج الرسمي TP-154**، معبّى من نتائجك ومعلّم بالأصفر اللي باقي عليك. تعطيه نسخة فاضية من النموذج بصيغة Word، قبل الحساب أو بعده.
+- **حساب تحقق كل مخرج** (المصفوفة) بملف Excel، ومعادلاته ظاهرة تقدر تراجعها.
+- **تقرير متين**، مسودة بملف Word فيها نفس النتائج، وتطلع حتى لو ما عندك النموذج الرسمي.
 - **متابعة خطة التحسين:** تعطيه تقرير المرة الماضية، ياخذ منه التحسينات اللي وعدت فيها، ويقارن تحقق كل مخرج بين المرتين.
 - **المواضيع اللي ما تغطّت:** ياخذ قائمة المواضيع من التوصيف، وأنت تعلّم اللي ما تغطّى وتكتب السبب.
 - **ملخص استبيان الطلاب:** تعطيه ملف الإجابات، ويحسب نتيجة كل سؤال. ما ينقل للتقرير اسم طالب ولا تعليق مكتوب، وإذا جاوب أقل من 5 طلاب ما يعطي نتيجة.
-- **ملف تدقيق** يبيّن مصدر كل رقم.
+- **مصدر كل رقم** في ملف لحاله، ترجع له إذا سألك أحد.
 - **تنبيهات** على الأخطاء اللي يلقاها في ملفاتك، مثل درجة ناقصة أو مجموع ما يطابق.
 
 وللاختبارات:
@@ -92,7 +93,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - تدرّس أكثر من شعبة لنفس المقرر؟ أضف كشف كل شعبة، ويجمع متين كل الطلاب في تقرير واحد، ويعرض لك نتيجة كل شعبة لحالها. وإذا لقى طالب في شعبتين ينبّهك.
 - بعد التقرير يجمع لك متين ملف المقرر في مجلد واحد مرتب، ويجهّز جدول مواصفات الاختبارات وجداول النتائج، ومعه قائمة تحقق تقول وش موجود ووش ناقص. المتطلبات تختلف بين الجامعات، فقارنها بقائمة كليتك.
 - رأيك يهمنا: زر «قيّم متين» يفتح لك نموذج قصير في Google والتقييم مكتوب فيه ومعه إصدار متين، وما ينرسل إلا إذا ضغطت «إرسال» هناك. ما يحتاج حساب، ويوصل لمطوّر متين. وتقدر تمسح الباركود بكاميرا جوالك وتقيّم منه. لا تكتب فيه بيانات طلاب.
-- التقرير مسودة مستقلة على ترتيب أقسام TP-154، وليس النموذج الرسمي. وإذا عندك نسخة فاضية من النموذج الرسمي بصيغة Word، عربي أو إنجليزي، يعبّيها متين على جهازك ويعلّم بالأصفر اللي باقي عليك. النموذج نفسه غير موجود في المستودع.
+- «تقرير متين» مسودة مستقلة على ترتيب أقسام TP-154، وليس النموذج الرسمي. وإذا عندك نسخة فاضية من النموذج الرسمي بصيغة Word، عربي أو إنجليزي، يعبّيها متين على جهازك ويعلّم بالأصفر اللي باقي عليك. النموذج نفسه غير موجود في المستودع.
 - الطالب يحقق المخرج إذا وصل الحد اللي تكتبه أنت، فتأكد إنه المعمول به في كليتك.
 - المشروع مستقل وغير تابع لأي جامعة أو جهة.
 
@@ -118,12 +119,13 @@ Mateen does the repetitive part: it reads your files, proposes an outcome for ea
 
 ### What you get
 
-- **An outcome attainment matrix** in Excel, with visible formulas you can check.
-- **A draft course report** in Word, in English.
+- **The course report on the official TP-154 form**, filled in from your results, with what is left to you marked in yellow. You give Mateen an empty Word copy of the form, before the work or after it.
+- **How each outcome was calculated** (the attainment matrix) in Excel, with visible formulas you can check.
+- **Mateen's own report**, a Word draft with the same results, which you get even without the official form.
 - **Following up your improvement plan:** give it the last course report; it takes the improvements you promised and compares the level of each outcome then and now.
 - **Topics not covered:** it takes the list of topics from the specification; you mark what was not covered and write why.
 - **A summary of the student survey:** give it the file of answers and it counts the result of each question. No student name and no written comment goes into the report, and there is no result when fewer than 5 students answered.
-- **An audit file** showing where every number came from.
+- **Where each figure came from**, in a file of its own, for when someone asks.
 - **Warnings** about mistakes it finds in your files, such as a missing mark or a total that does not add up.
 
 And for exams:
@@ -180,7 +182,7 @@ The students, marks and question papers used to test Mateen are **all synthetic,
 - If you teach several sections of a course, add the grade file of each one. Mateen puts all the students in one report, shows the result of each section, and tells you if a student stands in two.
 - After the report, Mateen puts the course file together in one tidy folder. It makes the exam specification table and the tables of results, and a checklist of what is there and what is missing. Colleges ask for different things, so compare it with the list of your own college.
 - Tell us what you think: the rating button opens a short Google form with your rating and the version of Mateen written in it. It is sent only if you press send there. It needs no account and goes to Mateen's developer. You can also scan the code with your phone's camera and answer there. Do not write student data in it.
-- The report is an independent draft that follows the order of the TP-154 sections. It is not the official form. Give Mateen your own empty Word copy of the official form, in Arabic or English, and it fills it in on your computer and marks in yellow what is left to you. The form itself is not in this repository.
+- Mateen's own report is an independent draft that follows the order of the TP-154 sections. It is not the official form. Give Mateen your own empty Word copy of the official form, in Arabic or English, and it fills it in on your computer and marks in yellow what is left to you. The form itself is not in this repository.
 - A student achieves an outcome on reaching the threshold you enter, so confirm it matches your college's rule.
 - The project is independent and not affiliated with any university or authority.
 

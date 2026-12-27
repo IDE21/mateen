@@ -183,7 +183,7 @@ def test_the_report_of_the_window(app, second):
     assert done["phase"] == "done", done["problems"]
     first = done["results"][0]
     assert first["actual"] == "50.0%" and first["sections"] == [["01", "60.0%"], ["02", "33.3%"]]
-    assert "Sections" in load_workbook(app._out / "matrix.xlsx").sheetnames
+    assert "Sections" in load_workbook(next(app._out.glob("*.xlsx"))).sheetnames
 
 
 def test_one_section_shows_no_parts(app):

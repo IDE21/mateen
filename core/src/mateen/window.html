@@ -103,22 +103,25 @@ dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:10
 </section>
 <section id="s-check" hidden><div id="tabs" role="tablist"></div><div id="table"></div></section>
 <section id="s-work" hidden>
+<h2>النموذج الرسمي</h2><div class="card">
+<div class="row"><div><b>نسخة فاضية من تقرير المقرر TP-154</b><span class="mute">هذا هو الملف اللي تسلّمه. عطني نسخة فاضية بصيغة Word، عربي أو إنجليزي، من وحدة الجودة في كليتك أو موقع هيئة تقويم التعليم والتدريب، وأعبّيها لك. نسختك ما تتغير، وأتذكرها للمقررات الجاية. ولو ما هي عندك الحين، تقدر تبدأ وتعطيني إياها بعدين</span><br><bdi dir="auto" class="name" id="f-form"></bdi></div><button id="formdrop" hidden>لا تعبّيه</button><button data-pick="form">اختيار</button></div></div>
 <h2>الدرجات</h2><div class="card">
 <div class="row"><div><b>ما عندك كشف بدرجة كل سؤال؟</b><span class="mute">أجهز لك ملف Excel فيه خانة لكل سؤال. إذا اخترت كشف أسماء طلابك أعبّي الصفوف برموز عشوائية</span><br><bdi dir="auto" class="name" id="f-students"></bdi></div><button data-pick="students">كشف الطلاب</button><button id="template">جهّز الملف</button></div>
 <div class="row"><div><b>كشف الدرجات</b><span class="mute">الملف اللي أجهزه لك، أو كشفك أنت بصيغة Excel أو Word أو PDF إذا فيه عمود لكل سؤال، مثل «النصفي س1»</span><br><bdi dir="auto" class="name" id="f-grades"></bdi></div><button id="opengrades" hidden>فتح</button><button data-pick="grades">اختيار</button></div>
 <div id="sections"></div>
 <div class="row" id="addsection" hidden><div><b>تدرّس أكثر من شعبة لنفس المقرر؟</b><span class="mute">أضف كشف كل شعبة، وأجمع كل الطلاب في تقرير واحد. لازم يكون لها نفس الأسئلة والدرجات</span></div><button data-pick="section">أضف شعبة</button></div>
-<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="auto" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
-<div class="row"><div><b>نموذج تقرير المقرر الرسمي TP-154</b><span class="mute">اختياري. عطني نسخة فاضية منه بصيغة Word، عربي أو إنجليزي، وأعبّيها لك. نسختك ما تتغير، وأتذكرها للمقررات الجاية</span><br><bdi dir="auto" class="name" id="f-form"></bdi></div><button id="formdrop" hidden>لا تعبّيه</button><button data-pick="form">اختيار</button></div></div>
+<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف «اقتراحات تراجعها» بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="auto" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
+</div>
 <div id="seen" hidden><h2>اللي لقيته في الكشف</h2><p class="mute" style="margin:0 0 8px">قارنه باللي عندك قبل ما تضغط «ابدأ».</p><div class="card" id="seenlist" role="status"></div></div>
 <div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر كشف الدرجات أول.</span></div>
 </section>
 <section id="s-end" hidden>
 <p>المسودة جاهزة، وباقي دورك في التدقيق.</p>
-<h2>تحقق المخرجات</h2><div class="card" id="results"></div>
-<h2>الملفات</h2><div class="card" id="outputs"></div>
-<p class="mute" id="kept">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
+<h2>تقرير المقرر TP-154</h2><div class="card" id="official"></div>
 <div id="formleft"></div>
+<h2>تحقق المخرجات</h2><div class="card" id="results"></div>
+<h2>ملفات تساعدك في التدقيق</h2><div class="card" id="outputs"></div>
+<p class="mute" id="kept">كلها محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
 <div id="suggest"></div>
 <div class="card row" id="fileask" style="margin-top:18px"><div><b>ملف المقرر كامل</b><span class="mute">أجمع لك كل ملفات المقرر في مجلد واحد مرتب، ومعه قائمة تقول وش موجود ووش ناقص</span></div><button id="filego" class="act">جهّزه</button></div>
 <div class="card row" id="rateask" style="margin-top:18px" hidden><div><b>كيف كان متين معك؟</b><span class="mute">رأيك يساعدنا نحسّنه</span></div><button id="rateno">لا، شكرًا</button><button id="rateyes" class="act">قيّمه</button></div>
@@ -229,8 +232,11 @@ const FORMWHY={wrong:'هذا مو نموذج تقرير المقرر TP-154 بص
 const SPOT={location:'مكان تقديم المقرر',sections:'عدد الشعب',topics:'الموضوعات اللي ما تغطّت، أو اكتب إن كلها تغطّت',last:'خطط التحسين من المرة الماضية',evaluation:'تقييم الطلاب ومقترحاتهم',department:'القسم',program:'البرنامج',college:'الكلية',institution:'المؤسسة',academic_year:'العام الدراسي',semester:'الفصل',instructor:'أستاذ المقرر',coordinator:'منسق المقرر','Comment on Student Grades':'التعليق على نتائج الطلاب',Recommendations:'التوصيات','Improvement plan':'خطة تطوير المقرر'};
 const placed=left=>{const by={CLO:[],PLO:[],target:[]},rest=[];for(const x of left){const [k,c]=x.split(' ');if(by[k]&&c)by[k].push(c);else rest.push(SPOT[x]||x)}
   const many=(k,t)=>by[k].length?[`${t}: \u2068${by[k].join('، ')}\u2069`]:[];return [...rest,...many('CLO','التعليق على نتائج المخرجات'),...many('PLO','مخرج البرنامج المرتبط بـ'),...many('target','المستوى المستهدف لـ')]};
-const outname=n=>OUT[n]||(n.startsWith('TP-154')?'نموذج تقرير المقرر الرسمي، معبّى':'مسودة تقرير المقرر');
-const OUT={'matrix.xlsx':'مصفوفة المخرجات','audit.json':'سجل التدقيق','drafts.xlsx':'اقتراحات النموذج، تحتاج قبولك'};
+const OUT={form:['النموذج الرسمي معبّى','راجعه وكمّل اللي بالأصفر. هذا هو الملف اللي تسلّمه'],report:['تقرير متين','نفس النتائج بترتيب متين، ومو النموذج الرسمي'],matrix:['حساب تحقق كل مخرج','نتيجة كل طالب في كل مخرج، والمعادلات ظاهرة لك في Excel'],audit:['مصدر كل رقم','سجل يبيّن كل نسبة من أي سؤال وأي خانات. ترجع له إذا أحد سألك عن رقم'],drafts:['اقتراحات تراجعها','نفس الاقتراحات اللي تحت. تقدر تراجعها هنا بدون ما تفتح الملف']};
+const outrow=(n,main)=>{const [t,why]=OUT[S.kinds[n]];return el('div',{className:'row'},el('div',{},el('b',{textContent:t}),el('span',{className:'mute',textContent:why}),el('br'),el('bdi',{className:'name',dir:'rtl',textContent:n})),el('button',{textContent:'فتح',className:main?'act':'','aria-label':`فتح ${t}`,onclick:()=>api().open_file(n)}))};
+// Without the form, its place says so and takes one: the files are then made again, in a new folder.
+const fillnow=()=>call(async()=>{if(!S.files.form){const s=await api().pick('form');if(!s.files.form){S=s;draw();if(s.formwhy)say(FORMWHY[s.formwhy]);return}}await show(await api().fill())});
+const official=busy=>{const n=S.outputs.find(n=>S.kinds[n]==='form');return n?outrow(n,true):el('div',{className:'row'},el('div',{},el('b',{textContent:'ما تعبّى للحين'}),el('span',{className:'mute',textContent:S.files.form?'عندي نسختك الفاضية. أعبّيها لك من نفس النتائج، وأحط الملفات في مجلد جديد.':'هذا هو الملف اللي تسلّمه. عطني نسخة فاضية منه بصيغة Word، وأعبّيها لك من نفس النتائج.'})),el('button',{id:'fillnow',className:'act',disabled:busy,textContent:S.files.form?'عبّه الحين':'اختر النسخة الفاضية',onclick:fillnow}))};
 const DOMAIN={knowledge:'المعرفة',skills:'المهارات',values:'القيم'};
 const FIELDS={title:'اسم المقرر',code:'رمز المقرر',program:'البرنامج',department:'القسم',college:'الكلية',institution:'الجامعة',academic_year:'السنة الدراسية، مثل 2026-2027',semester:'الفصل',instructor:'اسمك',coordinator:'منسق المقرر',section:'رقم الشعبة',mastery_threshold:'حد تحقق المخرج للطالب، مثل 80%. تحدده كليتك',source:'وين مكتوب هذا الحد؟'};
 const EXTRA={location:'مكان التدريس',sections:'عدد الشعب',date:'تاريخ التقرير، والفاضي يعني تاريخ اليوم',first_offering:'أول مرة يُدرّس المقرر؟',student_evaluation:'رأي الطلاب في المقرر'};
@@ -730,7 +736,7 @@ function paint(moved){
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
   list('problems',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.notes);
-  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:outname(n)}),el('bdi',{className:'mute',dir:'auto',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${outname(n)}`,onclick:()=>api().open_file(n)}))));
+  $('official').replaceChildren(official(busy));$('outputs').replaceChildren(...S.outputs.filter(n=>S.kinds[n]!=='form').map(n=>outrow(n)));
   $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
   $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...near(r).map(t=>el('span',{className:'close',textContent:t})),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
@@ -1048,7 +1054,7 @@ const TOUR=[
   {at:'nav [data-stage=files]',title:'عطني ملفاتك كلها مرة وحدة',text:'التوصيف وأوراق الأسئلة وكشف الدرجات واستبيان الطلاب، بصيغة Excel أو Word أو PDF. أعرف كل ملف من اللي فيه. وملفاتك تبقى على جهازك.'},
   {at:'nav [data-stage=check]',title:'أقرأ وأرتّب، وأنت تتأكد',text:'أطلّع المخرجات والأوزان والأسئلة والمواضيع، وأقول لك من وين جبت كل معلومة. واللي ما ألقاه أسألك عنه وما أخمّنه.',demo:()=>demo([el('span',{textContent:'اكتب استعلام يعرض أسماء الموظفين'}),el('b',{textContent:'المخرج 2.2'})])},
   {at:'nav [data-stage=work]',title:'أحسب لك تحقق المخرجات',text:'من درجات طلابك لكل سؤال، أحسب كم طالب حقق كل مخرج وأقارنه بالمستهدف. المعادلات ظاهرة لك في ملف Excel.',demo:()=>demo(...[['المخرج 1.1',82,75],['المخرج 2.2',58,65]].map(([n,v,t])=>[el('span',{textContent:n}),el('meter',{min:0,max:100,value:v}),el('span',{className:v>=t?'met':'miss',textContent:`${v}% ${v>=t?'تحقق':'ما تحقق'}`})]))},
-  {at:'nav [data-stage=end]',title:'تقرير المقرر جاهز لمراجعتك',text:'مسودة التقرير، ونموذج TP-154 الرسمي معبّى إذا عطيتني نسخة فاضية منه، وملف يبيّن مصدر كل رقم. واللي باقي عليك يكون واضح.'},
+  {at:'nav [data-stage=end]',title:'تقرير المقرر جاهز لمراجعتك',text:'نموذج TP-154 الرسمي معبّى إذا عطيتني نسخة فاضية منه، ومعه حساب كل مخرج ومصدر كل رقم. واللي باقي عليك يكون واضح.'},
   {at:'nav [data-stage=exam]',title:'أسئلة اختبار من محاضراتك',text:'أكتب أسئلة مع إجاباتها النموذجية، وأجهز نموذجين أ و ب، وأوريك أي مخرج ما عليه سؤال. وما يدخل الورقة إلا اللي تعتمده.'},
   {at:'nav [data-stage=hand]',title:'أساعدك في التصحيح',text:'أقرأ الإجابات المكتوبة بخط اليد وأقترح درجاتها على إجابتك النموذجية. ومن «ورقة التظليل» أقرأ إجابات الاختيارات وأقارنها بالصحيحة. الصور تنعالج على جهازك.'},
   {at:'#ask',title:'اسألني في أي وقت',text:'اكتب سؤالك هنا عن المخرجات أو التقرير أو طريقة الاستخدام. أجاوب في شغل المقرر والجودة بس.'},
