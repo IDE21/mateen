@@ -140,7 +140,7 @@ uv run --project core mateen photos course.toml grades.xlsx photos/ --assessment
 
 نموذج صغير على جهازك يقترح توصيات وخطة تحسين لكل مخرج ما وصل المستهدف، بلغة المقرر. متين يكتب جمل النتائج بنفسه، والنموذج ما يشوف النتائج ولا بيانات الطلاب، وما يدخل التقرير إلا اللي تقبله.
 
-نسخة Windows فيها كل شي إلا النموذج، وتنزّله من داخلها. ومن الأوامر تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac وعلى جهاز Windows في GitHub Actions.
+نسخة Windows فيها كل شي إلا النموذج، وينزل لحاله أول ما تفتحها. ومن الأوامر تحتاج [llama.cpp](https://github.com/ggml-org/llama.cpp) وملف نموذج GGUF تنزّلهما بنفسك. جرّبناه بنموذج [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) على Mac وعلى جهاز Windows في GitHub Actions.
 
 </div>
 
@@ -202,7 +202,7 @@ A student achieves an outcome with at least 80% of its marks. The threshold and 
 
 `uv run --project core --extra app mateen-app` opens Mateen in a window, in Arabic, with four stages. Drop all your files at once, or choose them (Word or PDF); Mateen tells the specification from the papers and shows each question under its proposed outcome. Correct what is wrong, fill in what is missing and confirm the questions group by group, and one that contradicts the specification by itself: the next stage stays closed, and says why, until nothing is left. Then choose the grade sheet, or let Mateen make an empty one, and it writes the report and matrix to a new folder beside the grade sheet. Everything you change is saved in `course.xlsx`, so you can also go on in Excel. A local model is optional; without it you choose the outcomes yourself. It links the questions while you check the rest, and says about how long is left. Where it hesitates, the candidates are buttons, first the one that fits the specification. After the report the window shows the result of each outcome and the model's suggestions: edit, accept or reject each one, and only accepted text goes into the report. The window remembers, in a settings file on your computer, where the model is and the last course's facts (such as the semester and your name), and fills those in only when you ask. It does not read marks from photos yet.
 
-A button brings the model (3 GB, once, from Hugging Face). After a stop or a lost connection it goes on from where it was, and only the exact file Mateen was measured with is accepted; you can also choose a model file of your own. On Windows, install with `Mateen-setup.exe`, which the `windows` workflow builds and tries: for your account only, without an administrator. It is unsigned, so Windows may warn about it and a managed computer may refuse it. To update, run the new installer over the old one; the model and settings stay. Removing Mateen asks about the model and never touches your course files.
+The model comes by itself when Mateen first opens (3 GB, once, from Hugging Face), and you can stop it; after that only the button goes on. After a stop or a lost connection it goes on from where it was, and only the exact file Mateen was measured with is accepted; you can also choose a model file of your own. On Windows, install with `Mateen-setup.exe`, which the `windows` workflow builds and tries: for your account only, without an administrator. It is unsigned, so Windows may warn about it and a managed computer may refuse it. To update, run the new installer over the old one; the model and settings stay. Removing Mateen asks about the model and never touches your course files.
 
 On a Mac with an Apple chip, open `Mateen-mac.dmg` and drag Mateen to Applications; the `mac` workflow builds and tries it. To update, replace it with the new one; to remove it, delete it from Applications. The model and settings are in `~/Library/Application Support/Mateen` and stay until you delete them.
 
@@ -218,7 +218,7 @@ The reader file is not included, because the licence of part of its training dat
 
 `mateen draft` runs a small model on your computer to suggest next steps and an improvement plan for each outcome that missed its target, in the language of the course. Mateen writes every sentence about results itself; the model sees no results and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
 
-The Windows program holds everything but the model, which its button brings. For the commands you supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac and on a Windows machine of GitHub Actions.
+The Windows program holds everything but the model, which comes when it first opens. For the commands you supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac and on a Windows machine of GitHub Actions.
 
 An optional `standard = "..."` on a CLO shows the code of the standard you link it to.
 
