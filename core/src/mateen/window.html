@@ -45,7 +45,23 @@ progress{width:100%;accent-color:var(--teal)}
 .paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
 @media(max-width:700px){nav #made{margin:0}nav .apart{margin:0;border:0;padding-top:6px}}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.keys label{display:flex;gap:6px;align-items:center;flex:none!important}.keys span{min-width:20px;text-align:center}.keys select,.keys input{padding:5px 4px;margin:0;min-width:0}
+#splash{--mark:url("{{dark}}");position:fixed;inset:0;z-index:99;overflow:hidden;display:grid;place-content:center;justify-items:center;background:radial-gradient(90% 80% at 50% 44%,#123a35 0,#0b211e 45%,#060f0e 100%);color:#e9eeec;cursor:default;user-select:none;-webkit-user-select:none;transition:opacity .6s ease}
+#splash.off{opacity:0;pointer-events:none}#splash>*{opacity:0}
+#splash svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#3fb8aa;stroke-width:1.5}#splash path{stroke-dasharray:1;stroke-dashoffset:1;vector-effect:none}
+#splash i{position:relative;display:block;width:clamp(150px,20vmin,210px);aspect-ratio:400/315;background:var(--mark) center/contain no-repeat}
+#splash i::before{content:"";position:absolute;inset:0;background:var(--mark) center/contain no-repeat;filter:blur(26px) saturate(1.6) brightness(1.25);transform:scale(1.12);z-index:-1}
+#splash i::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,#fff 50%,transparent 58%) 160% 0/300% 100% no-repeat;-webkit-mask:var(--mark) center/contain no-repeat;mask:var(--mark) center/contain no-repeat}
+#splash b{position:relative;font-size:clamp(50px,8.5vmin,78px);line-height:1.5;font-weight:700;margin-top:14px;text-shadow:0 0 14px #8ff0e399,0 0 44px #3fb8aacc,0 0 90px #3fb8aa88}
+#splash span{position:relative;font-size:18px;font-weight:500;color:#d3e8e4;margin-top:4px;text-shadow:0 0 18px #3fb8aa99}
+#splash.on>*{opacity:1}
+@media(prefers-reduced-motion:no-preference){
+#splash.on svg{opacity:.55}#splash.on path{animation:draw 2.2s cubic-bezier(.3,0,.2,1) both}#splash.on path:nth-child(2){animation-delay:.12s}#splash.on path:nth-child(3){animation-delay:.24s}#splash.on path:nth-child(4){animation-delay:.36s}#splash.on path:nth-child(5){animation-delay:.48s}#splash.on path:nth-child(6){animation-delay:.6s}
+#splash.on i{animation:rise .9s cubic-bezier(.16,1,.3,1) .15s both}#splash.on i::before{animation:glow 2.6s ease-in-out .3s infinite alternate both}#splash.on i::after{animation:sweep 1.3s ease-in-out .9s both}
+#splash.on b{animation:rise .9s cubic-bezier(.16,1,.3,1) .7s both}#splash.on span{animation:rise .9s cubic-bezier(.16,1,.3,1) 1.15s both}}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}@keyframes glow{from{opacity:.35}to{opacity:.95}}@keyframes sweep{to{background-position:-60% 0}}
+@media(prefers-reduced-motion:reduce){#splash path{stroke-dashoffset:0}#splash.on svg{opacity:.4}#splash i::after{display:none}}
 </style></head><body>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice"><path pathLength="1" opacity="0.3" d="M-40 505L520 617Q560 625 600 605L1240 255"/><path pathLength="1" opacity="0.65" d="M-40 550L520 662Q560 670 600 650L1240 300"/><path pathLength="1" opacity="1" d="M-40 585L520 697Q560 705 600 685L1240 335"/><path pathLength="1" opacity="0.5" d="M-40 640L520 752Q560 760 600 740L1240 390"/><path pathLength="1" opacity="0.3" d="M-40 705L520 817Q560 825 600 805L1240 455"/><path pathLength="1" opacity="0.16" d="M-40 780L520 892Q560 900 600 880L1240 530"/></svg><i></i><b>متين</b><span>تم تطويره من قبل عناد الروقي</span></div>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
 <button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button><button id="made" title="افتح موقعه">تم تطويره من قبل عناد الروقي</button></nav>
 <aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
@@ -737,5 +753,11 @@ $('get').onclick=()=>call(async()=>{S=await api().get_model();draw()});
 $('getstop').onclick=()=>call(async()=>{S=await api().stop_getting();draw()});
 $('opengrades').onclick=()=>api().open_file('grades');
 $('cancel').onclick=()=>{halted=true;$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
+// The opening: at least SPLASH milliseconds from the moment it is seen, and until the page under it is ready.
+const SPLASH=3400;
+{const e=$('splash');let begun=0;
+  const begin=()=>{if(begun)return;begun=performance.now();e.classList.add('on');
+    const look=()=>{const t=performance.now()-begun;if(t<SPLASH||!document.body.dataset.phase&&t<10000){setTimeout(look,Math.max(60,SPLASH-t));return}e.classList.add('off');setTimeout(()=>e.remove(),700)};look()};
+  requestAnimationFrame(begin);setTimeout(begin,1500)}
 window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files');if(S.update?.on)newswatch(20)});
 </script></body></html>

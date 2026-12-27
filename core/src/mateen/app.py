@@ -1109,6 +1109,7 @@ def main() -> None:
     app = App(memory=None if "--self-test" in sys.argv and not {"--get", "--update"} & set(sys.argv) else _memory())
     window = webview.create_window(
         "متين", html=page(), js_api=app, width=1200, height=800, min_size=(760, 560),
+        background_color="#0b211e",  # of the opening, so that no white window comes before it
         maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
     )  # fmt: skip
 
