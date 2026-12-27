@@ -363,7 +363,7 @@ def test_a_change_takes_the_old_report_off_the_page(reading):
     app, _ = reading
     app.read()
     finish(app)
-    app._phase, app._outputs = "done", ["matrix.xlsx"]
+    app._phase, app._outputs, app._used = "done", ["matrix.xlsx"], app._inputs()
     app.review()
     app.change("questions", 2, "marks", "ten")  # refused: nothing changed
     assert app.status()["outputs"] == ["matrix.xlsx"]
@@ -419,7 +419,7 @@ def test_results_are_on_the_page(app):
     app.start()
     results = finish(app)["results"]
     assert [r["code"] for r in results][:2] == ["1.1", "2.1"]
-    assert set(results[0]) == {"code", "text", "target", "actual", "met"} and results[0]["actual"].endswith("%")
+    assert set(results[0]) == {"code", "text", "target", "actual", "met", "count"} and results[0]["actual"].endswith("%")
 
 
 def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
@@ -839,7 +839,7 @@ def test_what_the_conversation_knows(app, fake, monkeypatch):
     given = []
     monkeypatch.setattr("mateen.chat.talk", lambda text, results, model: given.append(results) or "")
     app.talk("وش النتائج؟")
-    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met"}] * 2  # nothing about a student
+    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count"}] * 2  # nothing about a student
 
 
 def test_the_only_site_it_opens(app, monkeypatch):

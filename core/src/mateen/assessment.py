@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
-from .model import ABSENT, EXCUSED, Clo, Course, Item, Student
+from .model import ABSENT, EXCUSED, NOT_CHOSEN, Clo, Course, Item, Student
 
 GRADES = (
     ("A+", 95), ("A", 90), ("B+", 85), ("B", 80), ("C+", 75),
@@ -40,6 +40,20 @@ class Results:
     distribution: dict[str, int]
     started: int
     completed: int
+    excused: int = 0  # graded Incomplete for an excused item, but counted for the outcomes
+
+
+def who_counted(results: Results) -> str:
+    """The students behind the outcomes, in one place, so that every file says the same."""
+    out = {s: results.distribution[s] for s in ("Withdrawn", "Denied", "In Progress", "Incomplete")}
+    out["Incomplete"] -= results.excused
+    left = ", ".join(f"{n} {s}" for s, n in out.items() if n)
+    said = f"{results.started - sum(out.values())} of {results.started} students are counted for the outcomes."
+    if left:
+        said += f" Not counted: {left}."
+    if n := results.excused:
+        said += f" {n} student{'s' * (n > 1)} with an excused item {'are' if n > 1 else 'is'} graded Incomplete but still counted, on the other items only."
+    return said
 
 
 def compare(course: Course, results: Results) -> list[Change]:
@@ -72,20 +86,34 @@ def item_weight(course: Course, item: Item) -> Fraction:
     return weight * item.max / sum(i.max for i in course.items if i.assessment == item.assessment)
 
 
+def student_weights(course: Course, student: Student, weights: dict[str, Fraction]) -> dict[str, Fraction]:
+    """The weights for one student: the questions that were chosen share the whole weight of their paper."""
+    if NOT_CHOSEN not in student.scores.values():
+        return weights
+    out = {}
+    for a in course.assessments:
+        items = [i for i in course.items if i.assessment == a.id]
+        most = sum(i.max for i in items if student.scores[i.id] != NOT_CHOSEN)
+        out |= {i.id: a.weight * i.max / most if most else Fraction(0) for i in items}
+    return out
+
+
 def evaluate(course: Course, students: list[Student]) -> Results:
     weights = {i.id: item_weight(course, i) for i in course.items}
     active = [s for s in students if s.status == "active"]
+    shares = {id(s): student_weights(course, s, weights) for s in active}
 
     def marks(student: Student, items: list[Item]) -> tuple[Fraction, Fraction]:
-        """Marks earned and marks available, leaving excused items out of both."""
+        """Marks earned and marks available, leaving excused items and questions not chosen out of both."""
+        own = shares[id(student)]
         earned = available = Fraction(0)
         for i in items:
             score = student.scores[i.id]
-            if score == EXCUSED:
+            if score in (EXCUSED, NOT_CHOSEN):
                 continue
-            available += weights[i.id]
+            available += own[i.id]
             if score != ABSENT:
-                earned += score / i.max * weights[i.id]
+                earned += score / i.max * own[i.id]
         return earned, available
 
     clos = []
@@ -99,16 +127,17 @@ def evaluate(course: Course, students: list[Student]) -> Results:
         clos.append(CloResult(clo, weight, achieved, len(counted), actual, met))
 
     distribution = dict.fromkeys(DISTRIBUTION, 0)
-    completed = 0
+    completed = excused = 0
     for s in students:
         if s.status != "active":
             distribution[s.status.title()] += 1
         elif EXCUSED in s.scores.values():
             distribution["Incomplete"] += 1
+            excused += 1
         else:
             total = marks(s, list(course.items))[0]
             grade = next(g for g, low in GRADES if total >= low)
             distribution[grade] += 1
             distribution["Fail" if grade == "F" else "Pass"] += 1
             completed += 1
-    return Results(tuple(clos), distribution, len(students), completed)
+    return Results(tuple(clos), distribution, len(students), completed, excused)

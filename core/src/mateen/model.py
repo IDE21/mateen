@@ -8,6 +8,7 @@ DOMAINS = ("knowledge", "skills", "values")
 STATUSES = ("active", "withdrawn", "denied", "in progress", "incomplete")
 ABSENT = "absent"
 EXCUSED = "excused"
+NOT_CHOSEN = "not chosen"  # a question left out of a paper that lets the student choose
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class Assessment:
     id: str
     name: str
     weight: Fraction
+    counts: Fraction | None = None  # the marks that count, when the student chooses some of the questions
 
 
 @dataclass(frozen=True)

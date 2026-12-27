@@ -40,9 +40,9 @@ CARDS = {
         "On the work page (العمل) press «جهّز الملف»: you get an Excel file with a column for each question. Fill in the marks, save it, choose it beside «كشف الدرجات» and press «ابدأ».",
     ),
     "absent_student": (
-        "a student who was absent, excused or has no mark: what to write for them",
-        "اكتب في خانة الدرجة absent للغايب، أو excused للمعذور. لا تترك الخانة فاضية.",
-        "In the mark's cell write absent for an absent student, or excused for an excused one. Do not leave the cell empty.",
+        "a student who was absent, excused, left out an optional question or has no mark: what to write for them",
+        "اكتب في خانة الدرجة absent للغايب، أو excused للمعذور. وإذا الاختبار يخلي الطالب يختار بعض الأسئلة، اكتب not chosen للسؤال اللي ما اختاره. لا تترك غيرها فاضي.",
+        "In the mark's cell write absent for an absent student, or excused for an excused one. If the paper lets students choose some questions, write not chosen for a question the student left out. Do not leave any other cell empty.",
     ),
     "open_results": (
         "where the report or the matrix is, how to open them, where files are saved, their format",

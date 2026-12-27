@@ -65,8 +65,32 @@ _ANY = r"(?:question|item|statement|point|one|part|answer|سؤال|فقرة|عب
 EACH = re.compile(rf"(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))\s*(?:(?:for|per)\s+)?(?:each|per\s+{_ANY}|لكل\s+{_ANY})"
                   rf"|(?:each\s+{_ANY}|لكل\s+{_ANY})\s*(?:is|has|carries|=|:|is worth)?\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|درج|علام)", re.IGNORECASE)  # fmt: skip
 SECTION = re.compile(r"\s*(?:section|part|القسم|الجزء)\s+\w+", re.IGNORECASE)
-SOME = re.compile(r"(?:answer|attempt|solve|choose)\s+(?:any|only)\s+(?:\d+|one|two|three|four|five|six)"
-                  r"|(?:اجب|اختر|حل)\s+(?:عن\s+|على\s+)?(?:اي\s+)?(?:\d+|سؤال|سؤالين|ثلاثة|اربعة|خمسة|ستة)(?:\s+اسئلة)?\s+فقط", re.IGNORECASE)  # fmt: skip
+CHOICE = "Students may leave out some questions of this paper. Type the marks that count beside its assessment."
+_COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "سؤال": 1, "سؤالين": 2,
+          "ثلاث": 3, "اربع": 4, "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "ثماني": 8, "تسع": 9, "عشر": 10}  # fmt: skip
+SOME = re.compile(
+    r"\b(?P<verb>answer|attempt|solve|choose)\s+(?P<any>any\s+|only\s+)?(?P<n>\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?:\s*\(\d+\))?"
+    r"(?P<noun>\s+(?:(?:full|complete|essay|other)\s+)?(?:questions?|problems?)\b|(?=\s+(?:out\s+)?(?:of|from)\s+(?:the\s+)?(?:following\s+)?(?:\w+\s+)?(?:questions|problems)\b))?(?P<of>\s+(?:only|(?:out\s+)?of|from)\b)?"
+    r"|(?<!\w)(?P<verb2>اجب|اجيبي|اجيبوا|جاوب|حل|اختر|اختاري)\s+(?:(?:عن|على|علي)\s+)?(?P<any2>اي\s+)?"
+    r"(?:(?P<n2>\d+|(?:ثلاث|اربع|خمس|ست|سبع|ثمان|ثماني|تسع|عشر)ه?)(?P<noun2>\s+اسئله|(?=\s+من\s+(?:هذه\s+)?الاسئله))?|(?P<few>سؤالين|سؤال)(?:\s+واحد)?)(?!\w)(?P<of2>\s+(?:فقط|من)(?!\w))?",
+    re.IGNORECASE,
+)
+
+
+def _lets_choose(text: str, questions: int, inside: bool) -> bool:
+    """The paper asks for some of its questions. inside: a line between the questions, where the words must be plainer."""
+    folded = re.sub(r"[\u064b-\u0652\u0640]", "", text.translate(DIGITS)).translate(str.maketrans("أإآة", "اااه"))
+    for m in SOME.finditer(folded):
+        said = (m["n"] or m["n2"] or m["few"]).lower().removesuffix("ه")
+        noun = any(m[g] is not None for g in ("noun", "noun2", "few"))
+        some = m["any"] or m["any2"] or m["of"] or m["of2"]
+        if not noun and (inside or (m["verb"] or m["verb2"]).lower() in ("choose", "اختر", "اختاري")):
+            continue  # "Choose one of the following answers" is said of every question
+        if some or noun and not inside and (int(said) if said.isdigit() else _COUNT[said]) < questions:
+            return True
+    return False
+
+
 LEAD = re.compile(rf"^\s*[(\[]\s*\d+(?:\.\d+)?\s*{_UNIT}\s*[)\]]\s*", re.IGNORECASE)  # "(6 marks) Q1. ..."
 MARK_WORDS = re.compile(r"(?<=[(\[])\s*(?:(درجت[اي]ن|علامت[اي]ن)|(?:درجة|علامة)\s+واحدة)\s*(?=[)\]])")  # "(درجتان)"
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
@@ -663,7 +687,9 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
     covers: dict[tuple[str, str], int | float] = {}
     each: str | None = None  # "(2 marks each)" above a group of questions
     totals: list[tuple[int, int | float]] = []  # the paper says so after this many questions
-    choice = any(SOME.search(t) for t in texts[: next((n for n, s in enumerate(starts) if s), 0)])
+    first, asked_for = next((n for n, s in enumerate(starts) if s), len(texts)), sum(map(bool, starts))
+    said = [t if kind == "p" else " ".join(c for row in _rows(b) for c in row) if n < first < len(texts) else "" for n, ((kind, b), t) in enumerate(zip(blocks, texts, strict=True))]
+    choice = any(_lets_choose(t, asked_for, inside=n >= first) for n, t in enumerate(said) if not (n >= first and starts[n]))
 
     def close() -> None:
         nonlocal current
@@ -779,6 +805,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
         elif own and all(found[n].marks is not None for n in own) and round(sum(found[n].marks for n in own), 6) != marks:
             found[own[0]] = replace(found[own[0]], note=f"The cover gives this question {marks} marks. {found[own[0]].note}".strip())
     if choice:
-        note = "Students may leave out some questions of this paper, but Mateen counts them all. Check the marks."
+        known = {total for _, total in totals}
+        note = f"{CHOICE} The paper's total is {known.pop()} marks." if len(known) == 1 else CHOICE
         found = [replace(q, note=f"{note} {q.note}".strip()) for q in found]
     return found

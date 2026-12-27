@@ -237,7 +237,7 @@ const NOTICE={value:'هالقيمة ما تنفع هنا أو مستخدمة ف�
 const ar=t=>[
   [/Mateen's tries gave different outcomes: ([\d., ]+)\./,'إجاباتي اختلفت بين: $1. اختر الأنسب.'],[/The model gave no answer\./,'ما طلع لي مخرج مناسب.'],[/The model stopped before this question\./,'توقفت قبل هالسؤال.'],[/Choose the outcome\./,'اختر المخرج.'],
   [/This may not be a question of this course\./,'يمكن السؤال مو من هالمقرر. تأكد منه.'],[/This paper may not belong to this course\. The closest outcome is ([\d.]+)\./,'يمكن الورقة كلها مو لهالمقرر. أقرب مخرج: $1.'],
-  [/No marks found\./,'ما لقيت درجته.'],[/The words of an outcome stand in this question\. Mateen did not follow them\./,'نص أحد المخرجات مكتوب داخل السؤال، وما اعتمدت عليه. شيك عليه.'],[/Some words here speak to a program, not to a student\. Mateen did not follow them\./,'فيه كلام موجّه لبرنامج مو للطالب، وما اتبعته. شيك عليه.'],[/The paper's total is ([\d.]+) marks, but its questions add up to ([\d.]+)\./,'الورقة تقول المجموع $1، ومجموع أسئلتها $2.'],[/The same text is in (.+?, (?:paragraph|table) \d+(?:, row \d+)?)\./,(_,k)=>`نفس نصه موجود في ${place(k)}، فينحسب مرتين.`],[/Counted (\d+) parts of ([\d.]+) marks each\. Compare with the paper\./,'عدّيت $1 فقرات، لكل فقرة $2. قارنها بالورقة.'],[/The cover gives this question ([\d.]+) marks\./,'الغلاف يقول درجته $1، والمكتوب عند السؤال غير.'],[/Students may leave out some questions of this paper, but Mateen counts them all\. Check the marks\./,'الورقة تخلّي الطالب يترك بعض الأسئلة، وأنا أحسبها كلها. راجع الدرجات.'],[/Several marks found: ([\d., ]+)\./,'لقيت أكثر من درجة: $1. اكتب درجة السؤال.'],
+  [/No marks found\./,'ما لقيت درجته.'],[/The words of an outcome stand in this question\. Mateen did not follow them\./,'نص أحد المخرجات مكتوب داخل السؤال، وما اعتمدت عليه. شيك عليه.'],[/Some words here speak to a program, not to a student\. Mateen did not follow them\./,'فيه كلام موجّه لبرنامج مو للطالب، وما اتبعته. شيك عليه.'],[/The paper's total is ([\d.]+) marks, but its questions add up to ([\d.]+)\./,'الورقة تقول المجموع $1، ومجموع أسئلتها $2.'],[/The same text is in (.+?, (?:paragraph|table) \d+(?:, row \d+)?)\./,(_,k)=>`نفس نصه موجود في ${place(k)}، فينحسب مرتين.`],[/Counted (\d+) parts of ([\d.]+) marks each\. Compare with the paper\./,'عدّيت $1 فقرات، لكل فقرة $2. قارنها بالورقة.'],[/The cover gives this question ([\d.]+) marks\./,'الغلاف يقول درجته $1، والمكتوب عند السؤال غير.'],[/Students may leave out some questions of this paper\. Type the marks that count beside its assessment\./,'الورقة تخلّي الطالب يختار بعض الأسئلة. اكتب الدرجات المحسوبة في «التقييمات».'],[/The paper's total is ([\d.]+) marks\./,'مجموع الورقة المكتوب $1.'],[/Several marks found: ([\d., ]+)\./,'لقيت أكثر من درجة: $1. اكتب درجة السؤال.'],
   [/The paper names outcome ([\d., ]+), which is not in the specification\./,'الورقة تذكر المخرج $1 وهو مو في التوصيف.'],
   [/The paper names more than one outcome: ([\d., ]+)\. Split the question into parts, each with its marks\./,'الورقة تذكر أكثر من مخرج: $1. قسّم السؤال.'],
   [/Has (.+?)\. Mateen reads text only: compare it with the paper\./,(_,k)=>`فيه ${k.replace('an equation','معادلة').replace('a picture','صورة').replace('hidden text','نص مخفي').replace(' and ',' و')} وأنا أقرأ النص بس. قارنه بالورقة.`],
@@ -258,6 +258,9 @@ const F='\u2068$1\u2069',PROBLEM=[
     [/(?:is )?empty\. Enter.*/,'فاضية. اكتب الدرجة، أو absent للغايب، أو excused للمعذور.'],
     [/the total must be a plain number, or blank\./,'المجموع لازم يكون رقم، أو اتركه فاضي.'],[/the total must be between 0 and ([\d.]+?)\./,'المجموع لازم يكون من 0 إلى $1.'],
     [/must be (?:a number )?between 0 and ([\d.]+?)(?:\.|, the marks.*)/,'لازم تكون من 0 إلى $1.'],
+    [/this paper counts ([\d.]+) marks, but the questions of this student carry ([\d.]+)\. Write "not chosen".*/,'الاختبار يحسب $1 درجة، وأسئلة هذا الطالب مجموعها $2. اكتب not chosen للسؤال اللي ما ينحسب له.'],
+    [/this paper counts ([\d.]+) marks, but the questions of this student carry ([\d.]+)\. Write 0.*/,'الاختبار يحسب $1 درجة، وأسئلة هذا الطالب مجموعها $2 بس. اكتب 0 للسؤال اللي كان عليه وما جاوبه.'],
+    [/students may leave out some questions of this assessment\. .*/,'الطالب يختار بعض أسئلة هذا التقييم. اكتب كم درجة تنحسب.'],
     [/must be a number, .*/,'لازم تكون رقم، أو absent للغايب، أو excused للمعذور.'],[/is formatted as a percentage\..*/,'مكتوبة كنسبة. اكتب الدرجة رقم عادي.'],
     [/the marks add up to ([\d.]+?) but the total says ([\d.]+?)\. .*/,'مجموع الدرجات $1، والمكتوب في المجموع $2. راجعها.'],
     [/compare the marks with the picture.*/,'قارن الدرجات بالصورة، ثم اكتب yes.'],[/same number as (\w+)\./,'نفس الرقم اللي في $1.'],
@@ -284,6 +287,9 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^(.+?): in row (\d+) the columns do not stand under the headings\..*$/,F+': في الصف $2 الأعمدة مو تحت عناوينها، فما أخذت منه شي عشان ما تدخل درجة مكان درجة. انسخ الكشف في Excel واختره.'],
   [/^(.+?): row (\d+), under (.+?): must be between 0 and ([\d.]+?)\..*$/,F+': الصف $2 تحت «\u2068$3\u2069» لازم تكون من 0 إلى $4.'],
   [/^(.+?): row (\d+), under (.+?): same number as (.+?)\.$/,F+': الصف $2 رقمه مكرر.'],
+  [/^(.+?): assessment (.+?): it counts ([\d.]+) marks, but its questions carry only ([\d.]+)\.$/,F+': التقييم \u2068$2\u2069 محسوب منه $3 درجة، وأسئلته كلها $4 بس.'],
+  [/^(.+?): assessment (.+?): it counts ([\d.]+) of ([\d.]+) marks, but no questions make up the ([\d.]+) left out\. Check the marks\.$/,F+': التقييم \u2068$2\u2069 محسوب منه $3 من $4، وما فيه أسئلة مجموعها $5 يتركها الطالب. راجع الدرجات.'],
+  [/^(.+?): (\d+) empty cells? (?:were|was) read as questions? that the student did not choose\.$/,F+': الخانات الفاضية ($2) اعتبرتها أسئلة اختيارية تركها الطالب.'],
   [/^Marks were found for (\d+) of (\d+) questions\.$/,(_,a,b)=>a===b?`لقيت في الكشف درجات كل الأسئلة (${b}).`:`لقيت في الكشف درجات ${a} من ${b} أسئلة. عبّ الباقي بيدك.`],
   [/^(\w+) was not copied: it is not a status that Mateen knows\.$/,'الخانة $1 في الكشف فيها حالة ما أعرفها، فما نقلتها.'],
   [/^(.+?): open the file in Word and save it as \.docx\.$/,F+': افتحه في Word واحفظه بصيغة docx، ثم اختره.'],
@@ -350,6 +356,7 @@ const edit=(name,...args)=>{const moves=name==='add'||name==='remove';if(moves)d
     const moved=r?.notice==='changed';if(moved){era++;sel=ask=null}draw(moved)}finally{document.querySelector('main').inert=$('acts').inert=false}})};
 
 const full=q=>!!(q.item&&q.assessment&&q.marks&&q.text);
+const marked=a=>Math.round(D.questions.filter(q=>q.assessment===a.name).reduce((t,q)=>t+Number(q.marks||0),0)*1e6)/1e6,chosen=a=>D.questions.some(q=>q.assessment===a.name&&/Students may leave out some questions/.test(q.note||'')); // the student answers some of its questions
 function left(){ // what still stands between the instructor and the next stage, by tab
   const o={course:[],clos:[],assessments:[],questions:[],topics:[],actions:[]};if(!D)return o;
   const blank=(rows,keys)=>rows.filter(r=>keys.some(k=>!r[k])).length,twice=a=>new Set(a.filter(Boolean)).size<a.filter(Boolean).length;
@@ -358,6 +365,7 @@ function left(){ // what still stands between the instructor and the next stage,
   n=blank(D.clos,['code','domain','text','plo']);if(n)o.clos.push(`مخرجات ناقصة: ${n}`);if(twice(D.clos.map(c=>c.code)))o.clos.push('رمز مخرج مكرر');
   if(!D.assessments.length)o.assessments.push('ما فيه تقييمات. أضفها من التوصيف');
   n=blank(D.assessments,['name','weight']);if(n)o.assessments.push(`تقييمات ناقصة: ${n}`);if(twice(D.assessments.map(a=>a.name)))o.assessments.push('اسم تقييم مكرر');
+  for(const a of D.assessments)if(chosen(a)&&!a.counts)o.assessments.push(`\u2068${a.name}\u2069: كم درجة تنحسب؟`);else if(a.counts&&Number(a.counts)>marked(a))o.assessments.push(`\u2068${a.name}\u2069: المحسوب ${a.counts} أكثر من مجموع أسئلته ${marked(a)}`);
   const sum=Math.round(D.assessments.reduce((t,a)=>t+Number(a.weight||0),0)*1e6)/1e6;if(D.assessments.length&&sum!==100)o.assessments.push(`مجموع الأوزان ${sum} والمفروض 100`);
   if(!D.course.checked?.value)o.assessments.push('أكّد إنك قارنت المخرجات والأوزان بالتوصيف');
   if(S.linking&&D.questions.some(q=>!q.outcome)){o.questions.push('الأسئلة: أربطها الحين بالمخرجات');return o}
@@ -396,9 +404,9 @@ const VIEW={
   clos(){return[el('p',{className:'mute',textContent:'المستهدف يحدده منسق المقرر، وما ينكتب في التوصيف. إذا تركته فاضي يطلع التقرير بدون مقارنة.'}),...D.clos.map(c=>el('div',{className:'card edit'},
       lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل 75%'})),
       lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:[place(c.source),c.unclear&&`التوصيف يقول يقيسه: \u2068${c.unclear}\u2069، وما عرفت أي تقييم يقصد`,c.measured&&`يقيسه في التوصيف: ${c.measured.split('; ').map(n=>`\u2068${n}\u2069`).join('، ')}`].filter(Boolean).join('. ')}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
-  assessments(){const sum=a=>{const q=D.questions.filter(q=>q.assessment===a.name);return`عدد الأسئلة ${q.length}، ومجموع درجاتها ${Math.round(q.reduce((t,x)=>t+Number(x.marks||0),0)*1e6)/1e6}. ${place(a.source)}`};
+  assessments(){const sum=a=>{const q=D.questions.filter(q=>q.assessment===a.name);return`عدد الأسئلة ${q.length}، ومجموع درجاتها ${marked(a)}. ${place(a.source)}`};
     const done=D.course.checked?.value;
-    return[...D.assessments.map(a=>el('div',{className:'card edit'},lab('التقييم',input('assessments',a.row,'name',a.name,{need:true}),true),lab('الوزن من 100',input('assessments',a.row,'weight',a.weight,{need:true})),el('span',{className:'mute',textContent:sum(a)}),drop('assessments',a.row,a.name))),more('assessments','أضف تقييم'),
+    return[...D.assessments.map(a=>el('div',{className:'card edit'},lab('التقييم',input('assessments',a.row,'name',a.name,{need:true}),true),lab('الوزن من 100',input('assessments',a.row,'weight',a.weight,{need:true})),lab('الدرجات المحسوبة',input('assessments',a.row,'counts',a.counts,{need:chosen(a),hint:chosen(a)?'':'كلها'})),...(chosen(a)?[el('span',{className:'miss',textContent:`الورقة تخلي الطالب يختار بعض الأسئلة. اكتب كم درجة تنحسب من ${marked(a)}. إذا كلها تنحسب، اكتب ${marked(a)}.`})]:[]),el('span',{className:'mute',textContent:sum(a)}),drop('assessments',a.row,a.name))),more('assessments','أضف تقييم'),
       el('div',{className:done?'note end':'warn end'},el('span',{textContent:done?'✓ أكّدت إن المخرجات والأوزان مثل التوصيف.':'قارن المخرجات والأوزان بالتوصيف، ثم أكّد.',style:'flex:1'}),el('button',{id:'compared',className:'act',textContent:done?'إلغاء التأكيد':'قارنتها وهي صحيحة',onclick:()=>edit('change','course',0,'checked',done?'':'yes')}))]},
   questions(){const ready=q=>full(q)&&q.outcome;
     const one=q=>el('button',{className:'q','aria-pressed':String(sel===q.row),'data-key':'q'+q.row,onclick:()=>look(q)},
@@ -680,9 +688,11 @@ function filed(){
   $('c-list').replaceChildren(...c.rows.filter(r=>!r.some).map(row));$('c-some').replaceChildren(...c.rows.filter(r=>r.some).map(row));
   if(c.rows.length)$('c-list').append(el('div',{className:'row mute',textContent:'أسمّي العينات بالتقدير بدل اسم الملف الأصلي. واسم الطالب داخل الورقة غطّه بنفسك إذا كليتك تطلب.'}));
   main.scrollTop=top;if(key)document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true})}
-addEventListener('focus',()=>{if(stage==='file'&&S?.phase!=='working')call(async()=>{CF=await api().course_file();filed()})});
+addEventListener('focus',()=>{if(stage==='file'&&S?.phase!=='working')call(async()=>{CF=await api().course_file();filed()});else if(stage==='end'&&S?.phase==='done')call(async()=>show(await api().status()))}); // the grade file may have been saved in Excel meanwhile
 $('filego').onclick=()=>{go('file');filemake()};
-function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
+function draw(moved){
+  if(stage==='end'&&S.phase==='review'){go('work');say('تغيّرت درجات الطلاب بعد التقرير، فأخفيت النتائج القديمة عشان ما تختلط بالجديدة. ملفات التقرير السابق باقية في مجلدها. اضغط «ابدأ» وأطلع لك تقرير جديد.');return}
+  drawing=true;try{paint(moved)}finally{drawing=false}}
 function paint(moved){
   const busy=S.phase==='working',old=document.activeElement,acting=$('acts').contains(old),pressed=old.tagName==='BUTTON'&&$('table').contains(old),key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
   for(const k of ['specification','papers','course','grades','model','drafts','students','form'])$('f-'+k).textContent=S.files[k]||'';
@@ -702,7 +712,7 @@ function paint(moved){
   list('problems',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:outname(n)}),el('bdi',{className:'mute',dir:'auto',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${outname(n)}`,onclick:()=>api().open_file(n)}))));
   $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
-  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
+  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();

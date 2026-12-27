@@ -5,7 +5,7 @@ import json
 from importlib.metadata import version
 from pathlib import Path
 
-from .assessment import Results, evaluate
+from .assessment import Results, evaluate, who_counted
 from .drafts import Drafts
 from .inputs import SHEET, item_columns, photo_papers
 from .model import Course, Student
@@ -13,8 +13,9 @@ from .report import BANNER
 
 RULE = (
     "actual = achieved / counted. A student achieves the outcome when marks earned are at least "
-    "mastery_threshold x marks available. absent = 0; excused items are left out; "
-    "withdrawn, denied, in progress and incomplete students are not counted."
+    "mastery_threshold x marks available. absent = 0; excused items and "
+    "questions that the student did not choose are left out. A student whose status is withdrawn, denied, in progress or "
+    "incomplete is not counted. An active student with an excused item is counted, on the other items."
 )
 
 
@@ -80,6 +81,7 @@ def write_audit(
             "source": course.threshold_source,
         },
         "rule": RULE,
+        "students_counted": who_counted(results),
         "clos": clos,
         "last_offering": [
             {

@@ -64,8 +64,11 @@ uv run --project core mateen template course.toml --students class-list.xlsx --o
 |---|---|
 | رقم | درجة البند |
 | `absent` | غائب، تنحسب صفر |
-| `excused` | معذور، البند يطلع من حساب الطالب |
-| فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `in progress` أو `incomplete` |
+| `excused` | معذور، البند يطلع من حساب الطالب، والطالب ينحسب في المخرجات على باقي البنود |
+| `not chosen` | سؤال اختياري تركه الطالب. لاختبار له `counts` فقط |
+| فاضية | خطأ يوقف العمل، إلا لطالب حالته `withdrawn` أو `denied` أو `in progress` أو `incomplete`، أو لسؤال اختياري تركه الطالب |
+
+إذا الاختبار يخلي الطالب يختار (مثل: أجب عن أربعة من خمسة)، اكتب الدرجات المحسوبة في `course.toml` جنب وزن التقييم، مثل `counts = 40`، أو في عمود `Marks that count` في ملف المقرر. الأسئلة اللي اختارها الطالب تتقاسم وزن الاختبار كامل.
 
 ### معلومات التقرير (اختيارية)
 
@@ -192,7 +195,9 @@ You can also copy the example `course.toml` and edit it by hand. Then run the `m
 
 With `--students class-list.xlsx`, the file comes with one row per student from your own list (a column headed `name` or `student id`, in English or Arabic), a random code for each, and any assessment totals found under the assessment's name. If the marks of the questions do not add up to a total, the cell turns red in Excel and `mateen build` stops and names it. Totals are only a check, and two mistakes can cancel out.
 
-A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student.
+A blank cell for an active student is an error, `absent` counts as zero, and `excused` leaves the item out for that student, who still counts for the outcomes on the other items. The report says how many students are counted.
+
+For a paper that lets the student choose, such as four questions of five, set the marks that count: `counts = 40` beside the assessment's weight in `course.toml`, or the `Marks that count` column in `course.xlsx`. Mateen asks for it when it reads such words in a paper. Write `not chosen` for a question the student left out, or leave it empty when it can only be that one. The questions the student chose share the whole weight of the paper.
 
 If the matrix looks empty in a preview, open it in Excel and choose Enable Editing so it calculates the formulas.
 

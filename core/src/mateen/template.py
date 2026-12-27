@@ -11,7 +11,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from .files import save_new
 from .inputs import SHEET, plain, total_heading
 from .matrix import fit_page, put
-from .model import ABSENT, EXCUSED, STATUSES, Course
+from .model import ABSENT, EXCUSED, NOT_CHOSEN, STATUSES, Course
 from .roster import Listed
 
 LAST_ROW = 1000  # typing checks reach this row; mateen build itself has no limit
@@ -39,16 +39,17 @@ def _status_rule(column: str) -> DataValidation:
     return rule
 
 
-def _score_rule(col: str, top: str) -> DataValidation:
+def _score_rule(col: str, top: str, choice: bool) -> DataValidation:
     cell = f"{col}2"
+    also = f'{cell}="{NOT_CHOSEN}",' if choice else ""
     rule = DataValidation(
         type="custom",
-        formula1=f'OR({cell}="{ABSENT}",{cell}="{EXCUSED}",'
+        formula1=f'OR({cell}="{ABSENT}",{cell}="{EXCUSED}",{also}'
         f"AND(ISNUMBER({cell}),{cell}>=0,{cell}<={top}))",
         allow_blank=True,
     )
     rule.promptTitle = rule.errorTitle = "Score"  # Excel allows 32 characters here
-    rule.prompt = rule.error = f"A number from 0 to {top}, or {ABSENT}, or {EXCUSED}."
+    rule.prompt = rule.error = f"A number from 0 to {top}, or {ABSENT}, or {EXCUSED}{f", or {NOT_CHOSEN}" * choice}."
     rule.add(f"{cell}:{col}{LAST_ROW}")
     return rule
 
@@ -79,8 +80,9 @@ def write_template(path: Path, course: Course, students: list[Listed] = ()) -> N
         ws.column_dimensions[letter(col)].width = 30 if text == "name" else 14
     ws.freeze_panes = f"{letter(len(who) + 3)}2"
     ws.add_data_validation(_status_rule(at["status"]))
+    chosen = {a.id: a for a in course.assessments if a.counts}
     for item in course.items:
-        ws.add_data_validation(_score_rule(at[item.id], plain(item.max)))
+        ws.add_data_validation(_score_rule(at[item.id], plain(item.max), item.assessment in chosen))
     for row, s in enumerate(students, 2):
         put(ws, row, 1, s.key)
         for h in who:
@@ -100,6 +102,11 @@ def write_template(path: Path, course: Course, students: list[Listed] = ()) -> N
     guide = wb.create_sheet("Guide")
     put(guide, 1, 1, f"{course.code} {course.title}").font = Font(bold=True, size=14)
     notes = (*NOTES, *LISTED_NOTES) if students else NOTES
+    notes += tuple(
+        f'{a.name}: {plain(a.counts)} of {plain(sum(i.max for i in course.items if i.assessment == a.id))} marks count. '
+        f'Leave a question that the student did not choose empty, or write "{NOT_CHOSEN}". A question that was due and not answered gets 0.'
+        for a in chosen.values()
+    )
     for row, text in enumerate(notes, 2):
         put(guide, row, 1, text)
     head = len(notes) + 3

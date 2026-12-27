@@ -93,7 +93,7 @@ def check_figures(folder: Path, out: Path, grades: Path) -> tuple[int, int]:
     shown = dict(zip(tables[1][0][1:], zip(tables[1][1][1:], tables[1][2][1:])))
     pairs += [(shown.get(g), (str(n), p)) for g, (n, p) in want["grades"].items()]
     levels = {r[0]: (r[4], r[5]) for r in tables[2]}
-    pairs += [(levels.get(k), (v["target"], v["actual"])) for k, v in want["clos"].items()]
+    pairs += [(levels.get(k), (v["target"], f"{v['actual']}\n({v['achieved']} of {v['counted']})")) for k, v in want["clos"].items()]
     audit = {c["code"]: c for c in json.loads((out / "audit.json").read_text(encoding="utf-8"))["clos"]}
     pairs += [((audit[k]["achieved"], audit[k]["counted"], audit[k]["met_target"]), (v["achieved"], v["counted"], v["met"])) for k, v in want["clos"].items()]
     for a, b in pairs:

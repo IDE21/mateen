@@ -54,7 +54,7 @@ def test_report(out):
     heads, numbers, percents = tables[1]
     grades = {g: (n, p) for g, n, p in zip(heads[1:], numbers[1:], percents[1:], strict=True)}
     assert grades == {g: tuple(v) for g, v in SHOWN["grades"].items()}
-    clos = {r[0]: (r[4], r[5]) for r in tables[2] if r[0] in SHOWN["clos"]}
+    clos = {r[0]: (r[4], r[5].partition("\n")[0]) for r in tables[2] if r[0] in SHOWN["clos"]}
     assert clos == {c: tuple(v[:2]) for c, v in SHOWN["clos"].items()}
 
 

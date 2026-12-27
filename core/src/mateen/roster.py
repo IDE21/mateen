@@ -10,9 +10,9 @@ from fractions import Fraction
 from pathlib import Path
 
 from .files import TooLarge, open_book
-from .inputs import blank, number, plain
+from .inputs import blank, full_marks, number, plain
 from .intake import DIGITS, NAMED, _assessment_in, _open, _rows
-from .model import ABSENT, EXCUSED, Assessment, Course, InputError, Item
+from .model import ABSENT, EXCUSED, NOT_CHOSEN, Assessment, Course, InputError, Item
 from .office import BOOKS, tables_as_book
 
 NAMES = {"name", "student name", "full name", "الاسم", "اسم الطالب", "اسم الطالبه", "اسم الطالب/ه", "اسم المتدرب"}
@@ -25,7 +25,8 @@ STATES = {
     "active": "active", "withdrawn": "withdrawn", "denied": "denied", "in progress": "in progress", "incomplete": "incomplete",
     "منتظم": "active", "منسحب": "withdrawn", "منسحبه": "withdrawn", "محروم": "denied", "محرومه": "denied", "مستمر": "in progress", "غير مكتمل": "incomplete",
 }  # fmt: skip
-AWAY = {"absent": ABSENT, "غائب": ABSENT, "غائبه": ABSENT, "غ": ABSENT, "excused": EXCUSED, "معذور": EXCUSED, "معذوره": EXCUSED}
+AWAY = {"absent": ABSENT, "غائب": ABSENT, "غائبه": ABSENT, "غ": ABSENT, "excused": EXCUSED, "معذور": EXCUSED, "معذوره": EXCUSED,
+        "not chosen": NOT_CHOSEN, "لم يختر": NOT_CHOSEN, "متروك": NOT_CHOSEN}
 SUMS = {"average", "mean", "total", "max", "min", "المتوسط", "المعدل", "المجموع", "الاجمالي"}  # rows below the students
 HEADING_ROWS = 30  # university exports put titles above the table
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # no I or O, which look like 1 and 0
@@ -162,7 +163,7 @@ def load_roster(path: Path, course: Course) -> tuple[list[Listed], list[str]]:
     name_at = next((i for i, h in enumerate(heads) if _among(h, NAMES)), None)
     id_at = next((i for i, h in enumerate(heads) if _among(h, IDS)), None)
 
-    most = {a.id: sum(i.max for i in course.items if i.assessment == a.id) for a in course.assessments}
+    most = {a.id: full_marks(course, a) for a in course.assessments}
     notes, total_at = [], {}
     for a in course.assessments:
         if most[a.id] != a.weight:  # cannot tell which of the two the list uses

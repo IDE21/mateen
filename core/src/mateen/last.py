@@ -28,8 +28,8 @@ class Last:
 
 
 def _share(text: str) -> Fraction | None:
-    """75.0% as a part of 1. Anything else, such as N/A, is not a figure."""
-    found = re.fullmatch(r"(\d{1,3}(?:\.\d{1,3})?)\s*%", text.translate(LATIN).strip())
+    """75.0%, or 75.0% (24 of 32), as a part of 1. Anything else, such as N/A, is not a figure."""
+    found = re.fullmatch(r"(\d{1,3}(?:\.\d{1,3})?)\s*%(?:\s*\(\d+ of \d+\))?", text.translate(LATIN).strip())
     value = Fraction(found[1]) / 100 if found else None
     return value if value is not None and value <= 1 else None
 

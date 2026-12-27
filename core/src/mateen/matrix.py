@@ -8,7 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as letter
 
 from .assessment import Results
-from .model import Course, Student
+from .model import NOT_CHOSEN, Course, Student
 from .report import BANNER
 
 HEAD = PatternFill("solid", fgColor="0B7D72")
@@ -101,14 +101,24 @@ def _points(ws, course: Course, active: list[tuple[int, Student]]) -> None:
         put(ws, row, 1, text, head=True)
         put(ws, row, 2, "Scores row" if row == 3 else None, head=True)
     ws.column_dimensions["A"].width = ws.column_dimensions["B"].width = 14
+    choice, gap = any(a.counts for a in course.assessments), len(course.items) + 4
     for n, item in enumerate(course.items):
         col, source = letter(n + 3), MAP_HEAD + 1 + n
+        if choice:
+            put(ws, 1, n + gap, f"{item.id}: weight for this student", head=True)
+            put(ws, 2, n + gap, item.clo, head=True)
+            ws.column_dimensions[letter(n + gap)].width = 13
         put(ws, 1, n + 3, item.id, head=True)
         put(ws, 2, n + 3, item.clo, head=True)
         put(ws, 3, n + 3, f"=Mapping!$E${source}", formula=True, head=True, fmt="0.00")
         ws.column_dimensions[col].width = 13
         for row, (src, _) in enumerate(active, FIRST):
             cell = f"Scores!{col}{src}"
+            if choice:  # what the item is worth to this student stands in a second block
+                worth = f"{letter(n + gap)}{row}"
+                put(ws, row, n + 3, f'=IF({worth}="","",IF({cell}="absent",0,{cell}/Mapping!$D${source}*{worth}))', formula=True, fmt="0.00")
+                put(ws, row, n + gap, _worth(course, n, src, f"{col}$3"), formula=True, fmt="0.00")
+                continue
             put(
                 ws, row, n + 3,
                 f'=IF({cell}="excused","",IF({cell}="absent",0,{cell}/Mapping!$D${source}*{col}$3))',
@@ -117,6 +127,15 @@ def _points(ws, course: Course, active: list[tuple[int, Student]]) -> None:
     for row, (src, s) in enumerate(active, FIRST):
         put(ws, row, 1, s.key)
         put(ws, row, 2, src)
+
+
+def _worth(course: Course, n: int, src: int, weight: str) -> str:
+    """The course marks of item n for one student: the questions chosen share the weight of their paper."""
+    item, cell = course.items[n], lambda k: f"Scores!{letter(k + 3)}{src}"
+    if next(a.counts for a in course.assessments if a.id == item.assessment):
+        due = "+".join(f'({cell(k)}<>"{NOT_CHOSEN}")*Mapping!$D${MAP_HEAD + 1 + k}' for k, i in enumerate(course.items) if i.assessment == item.assessment)
+        weight = f"Mapping!$C${MAP_HEAD + 1 + n}*Mapping!$D${MAP_HEAD + 1 + n}/({due})"
+    return f'=IF(OR({cell(n)}="excused",{cell(n)}="{NOT_CHOSEN}"),"",{weight})'
 
 
 def _achievement(ws, course: Course, results: Results, active: list[tuple[int, Student]]) -> None:
@@ -128,6 +147,7 @@ def _achievement(ws, course: Course, results: Results, active: list[tuple[int, S
     ws.column_dimensions["A"].width = 20
     end = letter(len(course.items) + 2)
     codes, weights = f"Points!$C$2:${end}$2", f"Points!$C$3:${end}$3"
+    choice, gap = any(a.counts for a in course.assessments), len(course.items) + 4
     last = max(FIRST, FIRST + len(active) - 1)
     foot = last + 2
     for row, (_, s) in enumerate(active, FIRST):
@@ -147,7 +167,8 @@ def _achievement(ws, course: Course, results: Results, active: list[tuple[int, S
             marks = f"Points!$C{row}:${end}{row}"
             formulas = (
                 f"=SUMPRODUCT(--({codes}={earned}$2),{marks})",
-                f'=SUMPRODUCT(({codes}={available}$2)*({marks}<>""),{weights})',
+                f"=SUMPRODUCT(--({codes}={available}$2),Points!${letter(gap)}{row}:${letter(gap + len(course.items) - 1)}{row})"
+                if choice else f'=SUMPRODUCT(({codes}={available}$2)*({marks}<>""),{weights})',
                 f'=IF({available}{row}=0,"",IF({earned}{row}>=$B$1*{available}{row}-0.000000001,1,0))',
             )
             for offset, f in enumerate(formulas):

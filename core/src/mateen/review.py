@@ -12,20 +12,20 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, TOPICS, UNCLEAR, WHOLE, formulas, open_check, short_name, topics_sheet
+from .check import CHECKED, COLUMNS, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, TOPICS, UNCLEAR, WHOLE, formulas, open_check, short_name, topics_sheet
 from .files import save_over
-from .intake import LATIN
+from .intake import CHOICE, LATIN
 from .matrix import put
 from .model import DOMAINS
 
 PARTS = {  # sheet, then the field in each column; None holds a formula
     "clos": ("Outcomes", ("code", "domain", "text", "plo", "target", "source", "measured")),
-    "assessments": ("Assessments", ("name", "weight", None, None, "source")),
+    "assessments": ("Assessments", ("name", "weight", None, None, "source", "counts")),
     "questions": ("Questions", ("item", "assessment", "marks", "text", "outcome", None, "note", "checked", "source")),
     "topics": (TOPICS, ("topic", "covered", "reason", "impact", "instead", "source")),
     "actions": ("Last offering", ("action", "achieved", "comment")),
 }
-SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections"}
+SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections", "counts"}
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
@@ -114,6 +114,9 @@ def _edit(path: Path, work: Callable) -> None:
     wb = open_check(path)
     if TOPICS not in wb.sheetnames:  # made by an earlier Mateen
         topics_sheet(wb)
+    if (head := wb["Assessments"].cell(1, 6)).value is None:
+        put(wb["Assessments"], 1, 6, COLUMNS["Assessments"][5][0], head=True)
+        wb["Assessments"].column_dimensions[head.column_letter].width = COLUMNS["Assessments"][5][1]
     work(wb)
     save_over(path, wb.save)
 
@@ -222,7 +225,11 @@ def change(path: Path, part: str, row: int, field: str, text: str) -> None:
             _set(cells["checked"], None)
             if field in SETTLED and value is not None:
                 _set(cells["note"], re.sub(SETTLED[field], "", _shown("note", cells["note"])).strip() or None)
-        if part in ("clos", "assessments") and field != "target":
+        if part == "assessments" and field == "counts" and value is not None:
+            for r in _rows(wb["Questions"], "questions"):
+                if _shown("", r[1]) == _shown("name", cells["name"]):
+                    _set(r[6], re.sub(rf"{re.escape(CHOICE)}(?: The paper's total is [\d.]+ marks\.)?", "", _shown("note", r[6])).strip() or None)
+        if part in ("clos", "assessments") and field not in ("target", "counts"):
             _compare_again(wb)
         if part == "clos" and field == "code":
             _follow(wb, "outcome", old, value)
@@ -410,6 +417,9 @@ def put_exam(path: Path, assessment: str, exam: list[dict]) -> None:
             values = {"item": item, "assessment": assessment, "marks": int(mark) if mark.denominator == 1 else float(mark), "text": q["text"],
                       "outcome": q["outcome"] if known else None, "note": None if known else "Choose the outcome.", "source": q["source"]}  # fmt: skip
             new.append([values.get(f) if f else None for f in fields])
+        for r in _rows(wb["Assessments"], "assessments"):
+            if _shown("name", r[0]) == assessment:
+                _set(r[5], None)  # it was said of the paper that stood here before
         at = old[0] if old else len(rest)
         _rewrite(ws, "questions", [*rest[:at], *new, *rest[at:]])
 

@@ -11,7 +11,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .files import TooLarge, open_book, save_new
-from .intake import LATIN, Question, Specification, _clean, key_words, measured_by
+from .intake import CHOICE, LATIN, Question, Specification, _clean, key_words, measured_by
 from .matrix import fit_page, put
 from .model import DOMAINS, InputError
 
@@ -39,7 +39,8 @@ COLUMNS = {
     "Course": (("Field", 20), ("What it is", 60), ("Value", 45), ("Read from", 34)),
     "Outcomes": (("Code", 8), ("Domain", 13), ("Outcome", 70), ("PLO", 9), ("Target", 9), ("Read from", 34),
                  ("Measured by", 34)),
-    "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34)),
+    "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34),
+                    ("Marks that count", 17)),
     "Questions": (("Item", 18), ("Assessment", 18), ("Marks", 8), ("Question", 60), ("Outcome", 10), ("Outcome text", 40),
                   ("Look at this", 34), ("Checked", 10), ("Read from", 30)),
     "Topics": (("Topic", 50), ("Covered", 10), ("Reason", 40), ("Impact on outcomes", 40), ("Compensating action", 40), ("Read from", 34)),
@@ -54,6 +55,7 @@ NOTES = (
     "Orange outcome: the specification measures that outcome by other assessments, not by this one. Check the choice, or the paper.",
     "Outcomes: type the target of each outcome, such as 75%. Your course coordinator sets it. The specification does not have it.",
     "Assessments: compare the number of questions and the total marks with your papers. The weights must add up to 100.",
+    "Marks that count: only for a paper that lets the student choose, such as 40 when four questions of five are answered. Otherwise leave it empty.",
     "Questions: read each question beside its outcome, correct the outcome if needed, then type yes.",
     "If a question measures two outcomes, add a row for each part, each with its own item name, marks and outcome.",
     "An assessment with no question file has one row. Split it if it measures more than one outcome.",
@@ -169,8 +171,9 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     _choices(ws, "B", f'"{",".join(DOMAINS)}"', f"Use one of: {', '.join(DOMAINS)}.")
     _red(ws, f"A2:E{LAST}", 'AND($C2<>"",A2="")')
 
-    ws = _sheet(wb, "Assessments", [(a.name, a.weight, None, None, a.source) for a in spec.assessments])
+    ws = _sheet(wb, "Assessments", [(a.name, a.weight, None, None, a.source, None) for a in spec.assessments])
     _red(ws, f"B2:B{LAST}", 'AND($A2<>"",B2="")')
+    _red(ws, f"F2:F{LAST}", f'AND($A2<>"",F2="",COUNTIFS(Questions!$B$2:$B${LAST},$A2,Questions!$G$2:$G${LAST},"*{CHOICE[:37]}*")>0)')
 
     ws = _sheet(
         wb, "Questions",
@@ -215,7 +218,7 @@ def open_check(path: Path) -> Workbook:
             continue
         heads = [h for h, _ in columns]
         found = [c.value for c in wb[name][1][: len(heads)]] if name in wb.sheetnames else []
-        if found != heads and not (name == "Outcomes" and [h for h in found if h] == heads[:-1]):  # made before "Measured by"
+        if found != heads and not (name in ("Outcomes", "Assessments") and [h for h in found if h] == heads[:-1]):  # made before that column
             raise InputError([f"{path.name}: this is not a course file made by mateen read (sheet {name})."])
     return wb
 
@@ -302,7 +305,8 @@ def read_check(path: Path) -> dict:
         goal = number(target, "the target", share=True, needed=False)
         data["clos"].append(clo if goal is None else {**clo, "target": goal})
     data["assessments"], ids = [], {}
-    for name, weight, *_ in lines("Assessments", 2):
+    choice = {str(r[1].value).strip() for r in lines("Questions", 5) if CHOICE in str(r[6].value or "")}
+    for name, weight, _, _, _, counts in lines("Assessments", 2):
         title = text(name, "the name")
         if title in ids:
             problem(name, "this name is used twice. Give each assessment its own name.")
@@ -310,7 +314,12 @@ def read_check(path: Path) -> dict:
             short = short_name(title)
             same = sum(i == short or i.startswith(f"{short}_") for i in ids.values())
             ids[title] = f"{short}_{same + 1}" if short in ids.values() else short
-        data["assessments"].append({"id": ids.get(title), "name": title, "weight": number(weight, "the weight")})
+        entry = {"id": ids.get(title), "name": title, "weight": number(weight, "the weight")}
+        if title in choice and raw(counts) is None:
+            problem(counts, "students may leave out some questions of this assessment. Type how many of its marks count.")
+        elif (marks := number(counts, "the number of marks that count", needed=False)) is not None:
+            entry["counts"] = marks
+        data["assessments"].append(entry)
     codes = {c["code"] for c in data["clos"]}
     data["items"] = []
     for item, assessment, marks, _, outcome, _, _, checked, _ in lines("Questions", 5):

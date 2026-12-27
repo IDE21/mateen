@@ -183,6 +183,8 @@ class App:
         self._survey: Survey | None = None  # read. It holds no student
         self._example: Example | None = None  # the invented course, while it is open
         self._sources: tuple[Path | None, list[Path]] = None, []  # the specification and the exam papers that the course file was read from
+        self._used: tuple | None = None  # the files, as saved then, that the report on the page was made of
+        self._said: list[str] = []  # the notes of that report
         self._told: tuple | None = None  # the course, students and results that the report on the page was made of
         kept = self._remembered().get("coursefiles")  # the one worked on last comes last
         self._course_files = [f for x in kept if (f := CourseFile.back(x))] if isinstance(kept, list) else []
@@ -216,7 +218,29 @@ class App:
         self._left: list[str] = []  # places in the official form that stay with the instructor
         self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
 
+    def _inputs(self) -> tuple:
+        """The course and the marks as they are now: each file by name, and when it was saved."""
+        files = [("", self._files.get("course")), ("", self._files.get("grades")), *((s.name, s.path) for s in self._sections)]
+        saved = []
+        for _, path in files:
+            try:
+                saved.append(stamp(path) if path else None)
+            except OSError:  # taken away
+                saved.append(None)
+        return files, saved
+
+    def _outdated(self) -> None:
+        """Results of other marks leave the page, for they would stand beside the new file. The report stays in its folder."""
+        if self._phase != "done" or not self._used:
+            return
+        (files, saved), (files_now, saved_now) = self._used, self._inputs()
+        if files != files_now or any(now not in (None, then) for then, now in zip(saved, saved_now, strict=True)):  # a file that is gone says nothing new
+            problems, notes = self._problems, [n for n in self._notes if n not in self._said]
+            self._reset("review")
+            self._problems, self._notes, self._told, self._used = problems, notes, None, None
+
     def status(self) -> dict:
+        self._outdated()
         return {
             "phase": self._phase,
             "step": self._step,
@@ -866,6 +890,7 @@ class App:
         self._reset("working")
         self._end_talk()
         self._stopped = False
+        self._used = self._inputs()  # before they are read: a save in between makes the report old
         self._thread = threading.Thread(target=work, args=(self._files | {"more": tuple(self._sections)},))
         self._thread.start()
 
@@ -1360,6 +1385,7 @@ class App:
             return self._course_file_now("")
 
     def _course_file_now(self, why: str) -> dict:
+        self._outdated()
         ready, held = bool(self._told and self._outputs), self._course_file
         try:
             rows = held.look() if held else []
@@ -1396,6 +1422,7 @@ class App:
     def course_file_make(self) -> dict:
         """The folder with all that Mateen has for it, or the same folder with what is new."""
         with self._lock:
+            self._outdated()
             if self._phase == "working" or not (self._told and self._outputs and self._out):
                 return self._course_file_now("working" if self._phase == "working" else "report")
             (course, students, results), which = self._told, self._which()
@@ -1470,7 +1497,8 @@ class App:
             course, students, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))  # problems first, then the folder
             old = {c.code: c for c in compare(course, results)}
             self._results = [
-                {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
+                {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target,
+                 "count": [r.achieved, r.counted]}
                 | _last(old.get(c["code"])) | _parts(course, students, n)
                 for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
             ]  # fmt: skip
@@ -1493,6 +1521,7 @@ class App:
             self._end_model()
             if self._out and not self._outputs and self._out.is_dir() and not any(self._out.iterdir()):
                 self._out.rmdir()
+            self._said = list(self._notes)
             self._phase = phase
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
@@ -1527,6 +1556,7 @@ class App:
     def finish(self) -> dict:
         """The report again, with the accepted suggestions, in a folder of its own."""
         with self._lock:
+            self._outdated()
             if self._drafts and self._phase == "done" and not self._at_hand():
                 before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out", "_left")}
                 self._go(lambda files: self._finish(before))
@@ -1551,6 +1581,7 @@ class App:
             for name, value in before.items():
                 if self._problems or name in ("_results", "_drafts"):
                     setattr(self, name, value)
+            self._said = list(self._notes)
             self._phase = "done"
 
     def _suggest(self, files: dict[str, Path]) -> None:

@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from .engine import EngineError, LocalModel
 from .files import stamp
 from .intake import (
-    DIGITS, LEAD, MARKS, NAMED, PLAIN, Question, _assessment_in, _blocks, _child, _digits, _name, _open, _rows, _shown_text, _style,
+    CHOICE, DIGITS, LEAD, MARKS, NAMED, PLAIN, Question, _assessment_in, _blocks, _child, _digits, _name, _open, _rows, _shown_text, _style,
     _text, _total, read_questions,
 )  # fmt: skip
 from .marking import told
@@ -40,7 +40,6 @@ NOTES = {  # what the reading of the paper found, by its own words
     "cover": r"The cover gives this question ([\d.]+) marks\.",
 }
 TOTAL = re.compile(r"The paper's total is ([\d.]+) marks, but its questions add up to ([\d.]+)\.")
-CHOOSE = "Students may leave out some questions"
 
 ALPHABETS = ("ABCDEFGH", "abcdefgh", "ابجدهوزح")
 LETTER = re.compile(r"(?:^|(?<=\s))[(\[]?(?:([A-Ha-h])|([أابجدوزح]|هـ|ه))\s*[).\]\-](?=\s|\S{2})", re.MULTILINE)
@@ -172,7 +171,7 @@ class Paper:
                 finds.append(_find(kind, *(x for x in m.groups() if x)))
         if m := TOTAL.search(q.note):
             self.whole.append(_find("total", *m.groups()))
-        if CHOOSE in q.note and not any(f["kind"] == "choose" for f in self.whole):
+        if CHOICE in q.note and not any(f["kind"] == "choose" for f in self.whole):
             self.whole.append(_find("choose"))
         given = any(not TO_CHOOSE.search(m[1] or m[2]) for m in ANSWER.finditer(q.text))
         if given or not options and any(len(JUDGED.findall(x)) == 1 and not TOLD_TO.search(x) for x in MARKS.sub(" ", _digits(q.text)).split("\n")):
