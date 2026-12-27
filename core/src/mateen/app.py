@@ -79,7 +79,9 @@ MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
 
-RATINGS = "https://github.com/IDE21/mateen/issues/new"
+# The form of the project's owner, and the names of its three questions there. Who changes a question must change its name here.
+RATINGS = "https://docs.google.com/forms/d/e/1FAIpQLSet2-N1yyjuG62RnMsBk4gI5yJgmaW0rpbwnxIY3RuhKdqXFg/viewform"
+STARS, WORDS, MADE = "entry.2097667647", "entry.14712370", "entry.1260058610"
 COMMENT = 600  # letters: it goes in an address, and those have a limit
 
 
@@ -844,7 +846,7 @@ class App:
         self._remember(tour=True)
 
     def rate(self, stars: int, text: str) -> str:
-        """Open a page of the project with the rating written in it. The instructor sends it there, or does not. Returns why not.
+        """Open the form of the project with the rating written in it. The instructor sends it there, or does not. Returns why not.
 
         It holds the stars, the words and the version, and nothing about the course or this computer.
         """
@@ -853,9 +855,9 @@ class App:
         text = str(text or "").strip()
         if len(text) > COMMENT:
             return "long"
-        if re.search(r"\d{6}", re.sub(r"[\s\-]", "", text)) or "@" in text:  # a student's number or an address. The page is public
+        if re.search(r"\d{6}", re.sub(r"[\s\-]", "", text)) or "@" in text:  # a student's number or an address. Those stay on this computer
             return "private"
-        said = {"title": f"تقييم متين: {stars}/5", "body": f"التقييم: {'★' * stars}{'☆' * (5 - stars)} ({stars}/5)\n\n{text}\n\nMateen {update.VERSION}"}
+        said = {"usp": "pp_url", STARS: stars, WORDS: text, MADE: update.VERSION}
         if not webbrowser.open(f"{RATINGS}?{urlencode(said)}"):
             return "browser"
         self.rate_later()

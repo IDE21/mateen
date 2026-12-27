@@ -87,7 +87,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 - متين مساعد وممكن يغلط. راجع كل رقم ونص، والاعتماد قرارك.
 - أول ما تفتح متين يعرض عليك جولة قصيرة تشرح لك وش يسوي ووش لازم تراجعه. وتلقاها بعدين من زر «جولة في متين».
-- رأيك يهمنا: زر «قيّم متين» يفتح لك صفحة المشروع في GitHub والتقييم مكتوب فيها، وما ينرسل إلا إذا أرسلته أنت من هناك. الصفحة عامة، فلا تكتب فيها بيانات طلاب.
+- رأيك يهمنا: زر «قيّم متين» يفتح لك نموذج قصير في Google والتقييم مكتوب فيه ومعه إصدار متين، وما ينرسل إلا إذا ضغطت «إرسال» هناك. ما يحتاج حساب، ويوصل لمطوّر متين. وتقدر تمسح الباركود بكاميرا جوالك وتقيّم منه. لا تكتب فيه بيانات طلاب.
 - التقرير مسودة مستقلة على ترتيب أقسام TP-154، وليس النموذج الرسمي. وإذا عندك نسخة فاضية من النموذج الرسمي بصيغة Word، عربي أو إنجليزي، يعبّيها متين على جهازك ويعلّم بالأصفر اللي باقي عليك. النموذج نفسه غير موجود في المستودع.
 - الطالب يحقق المخرج إذا وصل الحد اللي تكتبه أنت، فتأكد إنه المعمول به في كليتك.
 - المشروع مستقل وغير تابع لأي جامعة أو جهة.
@@ -171,7 +171,7 @@ The students, marks and question papers used to test Mateen are **all synthetic,
 
 - Mateen is an assistant and can be wrong. Check every number and sentence; approval is your decision.
 - When you first open Mateen it offers a short tour of what it does and what you must check. You can take it later from the tour button.
-- Tell us what you think: the rating button opens this project's page on GitHub with your rating written in it. It is sent only if you send it there. That page is public, so do not write student data in it.
+- Tell us what you think: the rating button opens a short Google form with your rating and the version of Mateen written in it. It is sent only if you press send there. It needs no account and goes to Mateen's developer. You can also scan the code with your phone's camera and answer there. Do not write student data in it.
 - The report is an independent draft that follows the order of the TP-154 sections. It is not the official form. Give Mateen your own empty Word copy of the official form, in Arabic or English, and it fills it in on your computer and marks in yellow what is left to you. The form itself is not in this repository.
 - A student achieves an outcome on reaching the threshold you enter, so confirm it matches your college's rule.
 - The project is independent and not affiliated with any university or authority.

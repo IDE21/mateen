@@ -480,7 +480,8 @@ alone with its instructions (it can be talked out of them); the model behind che
 
 - After the opening screen Mateen offers a tour of nine cards. It is offered until the instructor takes or refuses it, once for each computer, and a button shows it again. It points at the page itself; its numbers are marked as invented.
 - Ending the tour early leads to the last card, which says that Mateen can be wrong and what to check.
-- The rating is one to five stars and a comment. Mateen sends nothing: it opens a new issue of the project in the browser with the text in it, and the instructor sends it there or does not. It holds the stars, the words and the version of Mateen.
-- A comment with a long number or an address is refused, because the page is public.
+- The rating is one to five stars and a comment. Mateen sends nothing: it opens the owner's Google form in the browser with the text in it, and the instructor sends it there or does not. It holds the stars, the words and the version of Mateen.
+- The rating window also has a code for a phone's camera. It is a drawing in the page, made on the developer's computer from the address of the form, and opens the form empty. A new form needs a new drawing.
+- A comment with a long number or an address is refused, because it may be a student's.
 - After a report Mateen asks for a rating until the instructor rates or refuses.
-- Limit: sending needs a GitHub account, which many instructors may not have.
+- The form needs no account and asks for no email. Its address and the names of its three questions stand in `app.py`: a question that is deleted and made again in the form gets a new name, and must be changed there too.

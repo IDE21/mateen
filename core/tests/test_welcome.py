@@ -1,5 +1,6 @@
 """The tour that Mateen offers, and the rating that the instructor sends by hand. Nothing leaves this computer by itself."""
 
+import hashlib
 import json
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -8,6 +9,9 @@ import pytest
 
 import mateen.app as module
 from mateen.app import App, page
+from mateen.update import VERSION
+
+FORM = "1FAIpQLSet2-N1yyjuG62RnMsBk4gI5yJgmaW0rpbwnxIY3RuhKdqXFg"
 
 
 @pytest.fixture
@@ -36,8 +40,8 @@ def test_a_rating_opens_a_page_that_the_instructor_sends(tmp_path, opened):
     assert app.rate(4, "التقرير ممتاز & سريع #1") == ""
     url = urlsplit(opened[0])
     asked = parse_qs(url.query)
-    assert (url.scheme, url.netloc, url.path) == ("https", "github.com", "/IDE21/mateen/issues/new")
-    assert "4/5" in asked["title"][0] and "التقرير ممتاز & سريع #1" in asked["body"][0]
+    assert (url.scheme, url.netloc, url.path) == ("https", "docs.google.com", f"/forms/d/e/{FORM}/viewform")  # the form to read, not the one that takes answers
+    assert asked == {"usp": ["pp_url"], "entry.2097667647": ["4"], "entry.14712370": ["التقرير ممتاز & سريع #1"], "entry.1260058610": [VERSION]}
     assert not App(memory=tmp_path / "s.json").status()["rate"]
 
 
@@ -86,3 +90,12 @@ def test_the_tour_ends_with_the_duty_to_check():
         assert at.startswith(("nav ", "#")), at  # the body has the stage too, and would be found first
         key = re.search(r"data-stage=(\w+)|#([\w-]+)", at)
         assert (f'data-stage="{key[1]}"' if key[1] else f'id="{key[2]}"') in text, at
+
+
+def test_the_code_for_the_camera_is_of_the_same_form():
+    """The drawing was made from this address and read back. A new form needs a new drawing."""
+    code = re.search(r'<svg id="ratecode".*?</svg>', page(), re.DOTALL)[0]
+    assert re.search(r'data-for="([^"]+)"', code)[1] == module.RATINGS
+    drawn = re.search(r'fill="#000" d="([^"]+)"', code)[1]
+    assert hashlib.sha256(drawn.encode()).hexdigest()[:16] == "9ed6ce9c18d7f1bb"
+    assert 'fill="#fff"' in code and 'role="img"' in code  # dark on light also in the dark theme, or cameras miss it
