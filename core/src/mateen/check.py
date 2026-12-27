@@ -57,6 +57,8 @@ NOTES = (
     "Next: mateen template THIS-FILE --out grades.xlsx, fill in the marks, then mateen build THIS-FILE grades.xlsx --out out.",
 )
 
+PAPER = "Mateen exam, question"  # with its number: where a row of the course file came from
+WHOLE = "No question file: "  # an assessment that is one line
 PROPOSED = "Outcomes proposed by:"
 UNCLEAR = "Unclear: "  # before the words of the specification that name no assessment for sure
 
@@ -71,7 +73,7 @@ def _items(spec: Specification, questions: list[Question]) -> list[Question]:
     out = [q for q in questions if q.assessment not in names]
     for a in spec.assessments:
         mine = [q for q in questions if q.assessment == a.name]
-        whole = "No question file: the whole assessment is one line. Split it if it measures more than one outcome."
+        whole = f"{WHOLE}the whole assessment is one line. Split it if it measures more than one outcome."
         out += mine or [Question(short_name(a.name), a.name, a.weight, a.name, a.source, note=whole)]
     return out
 

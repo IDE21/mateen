@@ -281,3 +281,27 @@ Judged by the author. Not covered: real lectures, and judging by an instructor.
   the marks to another student and nobody would look. One by one, with the picture in view, needs no list.
 - **The exam in a folder of its own.** The instructor chooses where; Mateen makes a new folder there that only the user's
   account can open. When it lies among the lectures Mateen says so and does not refuse: that folder may be private.
+
+## The exam and the course file (designed 2026-12-27)
+
+What the instructor decides about a question once is used to the end: its outcome, mark and right answer go from the exam page
+to the course file, to the bubble sheets, and from there to the grade file.
+
+- **One truth: the paper as it was saved.** Saving the files also keeps a copy of the questions in their printed order. The course
+  file, the key and the marks come from that copy. When a question changes afterwards, the course file is refused until the files are made again.
+- **Outcome.** With a course file open, each question has a list of its outcomes. It may stay empty: after the questions are in the
+  course file the model proposes the missing ones, as it does for a paper it read.
+- **Into the course file.** The instructor chooses the assessment. Its rows are replaced, after a question on the page when there
+  are real ones. The rows say `Mateen exam, question N` in "Read from". None is confirmed: the yes beside the outcome stays the instructor's.
+- **Key and marks of the bubble sheets.** Offered by a button when the sheet has as many questions and options as the saved exam. Not taken
+  by itself: another exam can have the same form.
+- **Marks into the grade file.** Only approved sheets, only by university number, only for active students. The column of a question is found by
+  `Mateen exam, question N`; for another paper, by order, when the assessment has exactly as many questions. Each mark must be the same
+  in both places. The page shows first what will be written, which numbers are not in the file, how many students have no sheet, and every mark
+  that would change. Nothing is written when anything differs from what was shown. A student without a sheet stays empty: absent or excused is the instructor's word.
+- **Closing Mateen.** The questions, approvals and the saved copy are kept in `exam.json` beside the settings, readable by this user only, and
+  removed by "new exam". The lectures are not kept: they are chosen again for more questions. Bubble sheets that are not approved are not kept.
+
+Built 2026-12-27. Tried in the window with invented sheets: exam, course file, key, two approved sheets, marks written, Mateen closed and opened again.
+The model on this computer gave three new questions of the golden course their right outcomes in 2 seconds; that is a check that it works, not a measure of quality.
+Also corrected: the button for choosing lectures gave one file where a list was expected, so in 0.2.0 only dropping the files on the window works.

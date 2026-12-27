@@ -12,7 +12,7 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, UNCLEAR, formulas, open_check
+from .check import CHECKED, IDENTITY, LAST, PAPER, POLICY, PROPOSED, REPORT, UNCLEAR, WHOLE, formulas, open_check, short_name
 from .files import save_over
 from .intake import LATIN
 from .matrix import put
@@ -318,6 +318,40 @@ def remove(path: Path, part: str, row: int) -> None:
             _compare_again(wb)
         ws = wb[PARTS[part][0]]
         _rewrite(ws, part, [_plain_row(part, r) for r in _rows(ws, part) if r[0].row != row])
+
+    _edit(path, work)
+
+
+def outline(path: Path) -> dict:
+    """The outcomes, and the assessments with how many real questions each has."""
+    seen = view(path)
+    mateen = {q["assessment"] for q in seen["questions"] if q["source"].startswith(PAPER)}
+    real = [q["assessment"] for q in seen["questions"] if not q["note"].startswith(WHOLE)]
+    return {"outcomes": [{"code": c["code"], "text": c["text"]} for c in seen["clos"] if c["code"]],
+            "assessments": [{"name": a["name"], "questions": real.count(a["name"]), "mateen": a["name"] in mateen} for a in seen["assessments"] if a["name"]]}  # fmt: skip
+
+
+def put_exam(path: Path, assessment: str, exam: list[dict]) -> None:
+    """The questions of an exam Mateen wrote, in place of the rows of its assessment. None is confirmed."""
+
+    def work(wb):
+        if not isinstance(assessment, str) or not assessment or assessment not in _names(wb, "assessments", "name"):
+            raise Refused
+        sheet, fields = PARTS["questions"]
+        ws, codes = wb[sheet], _names(wb, "clos", "code") - {""}
+        rows = [_plain_row("questions", r) for r in _rows(ws, "questions")]
+        old = [n for n, r in enumerate(rows) if str(r[1] or "").strip() == assessment]
+        rest = [r for n, r in enumerate(rows) if n not in old]
+        taken, new = {str(r[0]) for r in rest if r[0]}, []
+        for n, q in enumerate(exam, 1):
+            item = _free(f"{short_name(assessment) or 'exam'}_q{n}", taken)
+            taken.add(item)
+            known, mark = q["outcome"] in codes, q["marks"]
+            values = {"item": item, "assessment": assessment, "marks": int(mark) if mark.denominator == 1 else float(mark), "text": q["text"],
+                      "outcome": q["outcome"] if known else None, "note": None if known else "Choose the outcome.", "source": q["source"]}  # fmt: skip
+            new.append([values.get(f) if f else None for f in fields])
+        at = old[0] if old else len(rest)
+        _rewrite(ws, "questions", [*rest[:at], *new, *rest[at:]])
 
     _edit(path, work)
 

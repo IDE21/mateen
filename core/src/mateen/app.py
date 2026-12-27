@@ -15,10 +15,11 @@ import time
 import webbrowser
 from base64 import b64encode
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import chat, review, update
+from . import chat, review, transfer, update
 from .bubbles import Form
-from .check import write_check
+from .check import PAPER, write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
@@ -27,7 +28,7 @@ from .files import new_file, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
-from .intake import read_specification
+from .intake import Question, read_specification
 from .marking import Marker
 from .model import InputError
 from .propose import Interrupted, propose
@@ -56,6 +57,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
     "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
+MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
 
@@ -119,7 +121,9 @@ class App:
         self._hand = Desk(self._engine, (memory or _memory()).parent / "model")  # handwritten answers
         self._marker = Marker(self._engine, self._hand)
         self._sheets = Sheets()
-        self._exam = Exam(self._engine)
+        self._exam = Exam(self._engine, memory.parent / "exam.json" if memory else None)
+        self._outlined: tuple | None = None  # the outline of the course file, and which file it was
+        self._shown: tuple | None = None  # the marks that the page showed before they are written
         self._out: Path | None = None
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
@@ -181,7 +185,8 @@ class App:
             "update": self._update_status(),
             "hand": self._hand.status(),
             "marking": self._marker.status(),
-            "sheets": self._sheets.status(),
+            "sheets": self._sheets.status() | {"offer": self._sheets.fits(self._exam.answers())},
+            "outline": self._outline(),
             "exam": self._exam.status(),
             "folder": self._out.name if self._out else "",
         }
@@ -317,6 +322,66 @@ class App:
     def sheets_approve_clear(self) -> str:
         return self._sheets.approve_clear()
 
+    def sheets_from_exam(self) -> str:
+        """The right answers and marks of the exam that Mateen wrote."""
+        return self._sheets.take_exam(self._exam.answers())
+
+    def _grades(self, assessment: str) -> tuple:
+        """What the marks of the approved sheets would change in the grade file."""
+        papers = self._sheets.results()
+        if self._sheets.progress or not papers:
+            raise transfer.Cannot("sheets")
+        path = self._checkable()
+        if not path or not self._approved or self._phase == "working":
+            raise transfer.Cannot("course")
+        if "grades" not in self._files:
+            raise transfer.Cannot("grades")
+        course, grades = load_course(path), self._files["grades"]
+        items = transfer.columns(review.view(path)["questions"], assessment, list(self._sheets.marks))
+        return grades, items, transfer.plan(grades, course, [i["item"] for i in items], papers)
+
+    def _ask_grades(self, work) -> dict:
+        try:
+            return work()
+        except transfer.Cannot as e:
+            return {"why": e.why, **({"questions": e.questions} if e.questions else {})}
+        except InputError as e:
+            return {"why": "file", "problems": e.problems}
+        except OSError:
+            return {"why": "locked"}
+
+    def sheets_grades(self, assessment: str) -> dict:
+        """What would be written, for the instructor to see. Nothing is changed."""
+
+        def work() -> dict:
+            with self._lock:
+                self._shown = None
+                path, items, plan = self._shown = self._grades(assessment)
+                left = sum(p.state == "read" for p in self._sheets.papers)
+                return {
+                    "why": "", "file": path.name, "students": plan.students, "missing": plan.missing, "inactive": plan.inactive, "without": plan.without,
+                    "changed": plan.changed, "left": left, "same": bool(plan.cells) and transfer.same(path, plan),
+                    "items": [{"n": n, "item": i["item"], "text": i["text"], "mark": i["marks"]} for n, i in enumerate(items, 1)],
+                }  # fmt: skip
+
+        return self._ask_grades(work)
+
+    def sheets_grades_save(self, assessment: str) -> dict:
+        """Exactly what was shown, or nothing."""
+
+        def work() -> dict:
+            with self._lock:
+                now = self._grades(assessment)
+                if now != self._shown:
+                    raise transfer.Cannot("changed")
+                if not now[2].cells:
+                    raise transfer.Cannot("nobody")
+                transfer.write(now[0], now[2])
+                self._shown = None
+                return {"why": "", "file": now[0].name, "students": now[2].students}
+
+        return self._ask_grades(work)
+
     def sheets_drop(self, n: int) -> str:
         return self._sheets.drop(n)
 
@@ -339,8 +404,8 @@ class App:
             self._end_talk()
             return self._exam.write(self._files["model"], counts)
 
-    def exam_approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str) -> str:
-        return self._exam.approve(n, question, options, right, answer, points, mark)
+    def exam_approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str, outcome: str = "") -> str:
+        return self._exam.approve(n, question, options, right, answer, points, mark, outcome)
 
     def exam_reopen(self, n: int) -> dict:
         self._exam.reopen(n)
@@ -360,6 +425,39 @@ class App:
             return why
         folder = self._ask("folder")
         return self._exam.save(Path(folder), digits) if folder else "cancelled"
+
+    def _outline(self) -> dict | None:
+        """The outcomes and assessments of the open course file. Read again only when the file changed."""
+        path = self._checkable()
+        try:
+            now = path and (path, stamp(path))
+            if not now:
+                return None
+            if not self._outlined or self._outlined[0] != now:
+                self._outlined = now, review.outline(path)
+        except (InputError, OSError):
+            return None
+        return self._outlined[1]
+
+    def exam_to_course(self, assessment: str) -> str:
+        """The questions of the paper as it was made, in place of the rows of the assessment. The model proposes the outcomes left open."""
+        rows, path = self._exam.rows(), self._checkable()
+        if isinstance(rows, str):
+            return rows
+        if not path:
+            return "course"
+        if self._phase == "working" or self._linking or self._at_hand():
+            return "busy"
+        seen = self._edit(review.put_exam, assessment, rows)
+        if not seen or seen["notice"]:
+            return seen["notice"] if seen else "course"
+        clos = [SimpleNamespace(code=c["code"], text=c["text"]) for c in seen["clos"] if c["code"] and c["text"]]
+        open_ones = [Question(q["item"], assessment, None, q["text"], q["source"]) for q in seen["questions"] if q["source"].startswith(PAPER) and q["assessment"] == assessment and not q["outcome"]]
+        with self._lock:
+            if "model" in self._files and open_ones and clos and not self._at_hand():
+                self._end_talk()
+                self._begin_linking(path, self._files["model"], SimpleNamespace(clos=clos), open_ones, None)
+        return ""
 
     def exam_stop(self) -> dict:
         self._exam.stop()
@@ -564,10 +662,8 @@ class App:
             self._new_course(path)
             if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
                 # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
-                self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": self._local}
-                self._local = None
-                self._linker = threading.Thread(target=self._link, args=(run, path, files["model"], spec, questions))
-                self._linker.start()
+                local, self._local = self._local, None
+                self._begin_linking(path, files["model"], spec, questions, local)
             phase = "review"
         except InputError as e:
             self._problems = e.problems
@@ -576,6 +672,11 @@ class App:
         finally:
             self._end_model()
             self._phase = phase
+
+    def _begin_linking(self, path: Path, model: Path, spec, questions: list, local: LocalModel | None) -> None:
+        self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": local}
+        self._linker = threading.Thread(target=self._link, args=(run, path, model, spec, questions))
+        self._linker.start()
 
     def _begin_model(self, files: dict[str, Path]) -> None:
         """It loads while Mateen reads or writes the files. A model that cannot start says so where it is used."""
@@ -945,6 +1046,17 @@ class App:
             self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
 
 
+def _choose(window, kind: str) -> str | list[str] | None:
+    """The file window of the system. What it returns fits what pick expects of the kind."""
+    import webview
+
+    if kind == "folder":
+        return (window.create_file_dialog(webview.FileDialog.FOLDER) or (None,))[0]
+    many = kind in MANY
+    chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
+    return (list(chosen) if many else chosen[0]) if chosen else None
+
+
 def page() -> str:
     text = (HERE / "window.html").read_text(encoding="utf-8")
     for name in ("light", "dark"):
@@ -1000,14 +1112,7 @@ def main() -> None:
         maximized=os.name == "nt",  # small or enlarged screens would cut off the stages on the right
     )  # fmt: skip
 
-    def ask(kind: str) -> str | list[str] | None:
-        if kind == "folder":
-            return (window.create_file_dialog(webview.FileDialog.FOLDER) or (None,))[0]
-        many = kind in ("papers", "files", "pictures", "sheets")
-        chosen = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many, file_types=KINDS[kind])
-        return (list(chosen) if many else chosen[0]) if chosen else None
-
-    app._ask = ask
+    app._ask = lambda kind: _choose(window, kind)
     app._quit = window.destroy
     app._look_for_update()
 

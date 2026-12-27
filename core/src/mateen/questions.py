@@ -3,13 +3,14 @@
 What the page is given: names, texts and ids, never places. The questions themselves: writer.py.
 """
 
+import json
 import random
 import shutil
 import threading
 import zipfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields, replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -21,8 +22,9 @@ from docx.text.paragraph import Paragraph
 from lxml import etree
 
 from .bubbles import Form, print_sheet
+from .check import PAPER
 from .engine import SLOTS, EngineError, LocalModel
-from .files import TooLarge, check_size, new_file, save_new
+from .files import TooLarge, check_size, new_file, save_new, save_own
 from .intake import _blocks, _open, _rows, _text
 from .marking import number as as_mark
 from .marking import told
@@ -99,6 +101,11 @@ class Item:
     place: str
     deep: bool = False  # it asks for use or analysis
     approved: bool = False
+    outcome: str = ""  # its code in the course file
+
+    def printed(self) -> tuple:
+        """What the students and the key show of it."""
+        return self.id, self.kind, self.question, self.options, self.right, self.answer, self.points, self.mark
 
 
 def _item(n: int, w: Written) -> Item:
@@ -107,8 +114,9 @@ def _item(n: int, w: Written) -> Item:
 
 
 class Exam:
-    def __init__(self, engine: str):
-        self.engine = engine
+    def __init__(self, engine: str, kept: Path | None = None):
+        self.engine, self.kept = engine, kept  # kept: where the questions stay when Mateen closes
+        self.restored = self.unkept = False
         self._lock = threading.RLock()
         self._thread: threading.Thread | None = None
         self._local: LocalModel | None = None
@@ -116,6 +124,7 @@ class Exam:
         self._next = 1
         self.progress: list[int] | None = None
         self._empty()
+        self._restore()
 
     def _empty(self) -> None:
         self.files: list[tuple[str, list[tuple[str, str]]]] = []
@@ -125,6 +134,7 @@ class Exam:
         self.trouble = ""
         self.short = 0  # asked for and not offered
         self.saved: dict[str, Path] = {}
+        self.printed: list[Item] = []  # the questions as they were when the files were made
         self._near = False
         self._turn = 0  # of the problems
         self._pairs: set[tuple[str, ...]] = set()  # what was compared already
@@ -142,13 +152,51 @@ class Exam:
                 "saved": {name: path.name for name, path in self.saved.items()},
                 "folder": next((path.parent.name for path in self.saved.values()), ""),
                 "near": self._near,  # the folder is among the lectures
+                "restored": self.restored,
+                "unkept": self.unkept,
+                "stale": self._stale(),
                 "bubbles": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items),
             }
 
     @staticmethod
     def _told(i: Item) -> dict:
         return {"id": i.id, "kind": i.kind, "question": i.question, "options": i.options, "right": i.right, "answer": i.answer,
-                "points": i.points, "mark": told(i.mark), "source": i.source, "place": i.place, "deep": i.deep, "approved": i.approved}  # fmt: skip
+                "points": i.points, "mark": told(i.mark), "source": i.source, "place": i.place, "deep": i.deep, "approved": i.approved, "outcome": i.outcome}  # fmt: skip
+
+    # --- Kept on this computer until the next exam. The lectures are not
+
+    def _keep(self) -> None:
+        if not self.kept:
+            return
+        data = {
+            "items": [asdict(i) for i in self.items], "printed": [asdict(i) for i in self.printed], "next": self._next, "turn": self._turn,
+            "used": sorted(self._used), "pairs": sorted(map(list, self._pairs)), "near": self._near,
+            "saved": {name: str(path) for name, path in self.saved.items()},
+        }  # fmt: skip
+        text = json.dumps(data, ensure_ascii=False, default=str)  # a mark becomes a text such as 5/2
+        try:
+            save_own(self.kept, lambda path: path.write_text(text, encoding="utf-8"))
+            self.unkept = False
+        except OSError:
+            self.unkept = True
+
+    def _restore(self) -> None:
+        if not self.kept or not self.kept.exists():
+            return
+        try:
+            data = json.loads(self.kept.read_text(encoding="utf-8"))
+            items, printed = ([_again(i) for i in data[part]] for part in ("items", "printed"))
+            used, pairs = set(data["used"]), {tuple(p) for p in data["pairs"]}
+            saved = {name: Path(path) for name, path in data["saved"].items() if Path(path).is_file()}
+            following, turn, near = int(data["next"]), int(data["turn"]), bool(data["near"])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, ZeroDivisionError):
+            try:
+                self.kept.replace(self.kept.with_name("exam-damaged.json"))
+            except OSError:
+                pass
+            return
+        self.items, self.printed, self._used, self._pairs, self.saved = items, printed, used, pairs, saved
+        self._next, self._turn, self._near, self.restored = following, turn, near, bool(items)
 
     def take(self, paths: list[Path]) -> None:
         with self._lock:
@@ -239,7 +287,9 @@ class Exam:
                     made = writer.write(passage, kind, about, self._turn if kind == "problem" else turn + 1)
                     made.place = place
                     if self._add(made):
-                        self._used.add(about)
+                        with self._lock:
+                            self._used.add(about)
+                            self._keep()
                         break
                 except Refused:
                     pass
@@ -299,10 +349,16 @@ class Exam:
         with self._lock:
             if not self.progress:
                 self._empty()
+                self.restored = self.unkept = False
+                if self.kept:
+                    try:
+                        self.kept.unlink(missing_ok=True)
+                    except OSError:
+                        self._keep()  # empty at least
 
     # --- The instructor's word
 
-    def approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str) -> str:
+    def approve(self, n: int, question: str, options: list, right: int | None, answer: str, points: list, mark: str, outcome: str = "") -> str:
         """The question as the instructor leaves it."""
         with self._lock:
             item = next((i for i in self.items if i.id == n), None)
@@ -311,27 +367,30 @@ class Exam:
             question, answer = (" ".join(str(t or "").split()) for t in (question, answer))
             options, points = ([" ".join(str(t).split()) for t in part] for part in (options, points))
             points, worth = [p for p in points if p], as_mark(mark)
-            if not question or not worth or max(map(len, (question, answer, *options, *points))) > 1000:
+            if not isinstance(outcome, str) or len(outcome) > 40 or not question or not worth or max(map(len, (question, answer, *options, *points))) > 1000:
                 return "value"
             if item.kind == "choice" and (len(options) != 4 or not all(options) or len(set(options)) < 4 or type(right) is not int or not 0 <= right < 4):
                 return "options"
             if item.kind == "essay" and not points or item.kind == "problem" and not answer:
                 return "answer"
-            item.question, item.mark, item.approved = question, worth, True
+            item.question, item.mark, item.approved, item.outcome = question, worth, True, outcome.strip()
             if item.kind == "choice":
                 item.options, item.right = options, right
             else:
                 item.answer, item.points = answer, points if item.kind == "essay" else []
+            self._keep()
         return ""
 
     def reopen(self, n: int) -> None:
         with self._lock:
             for item in self.items:
                 item.approved = item.approved and item.id != n
+            self._keep()
 
     def drop(self, n: int) -> None:
         with self._lock:
             self.items = [i for i in self.items if i.id != n]
+            self._keep()
 
     # --- The files
 
@@ -375,18 +434,57 @@ class Exam:
             except OSError:
                 shutil.rmtree(own, ignore_errors=True)  # made a moment ago, and half an exam helps nobody
                 return "locked"
-            self.saved = made
+            self.saved, self.printed = made, [replace(i, options=list(i.options), points=list(i.points)) for i in items]
             self._near = any(own.resolve().is_relative_to(f.resolve()) for f in self._folders.values())
+            self._keep()
         return ""
+
+    # --- What the course file and the bubble sheets take from the paper as it was made
+
+    def _stale(self) -> bool:
+        return bool(self.printed) and [i.printed() for i in self.printed] != [i.printed() for i in self.ready()]
+
+    def rows(self) -> list[dict] | str:
+        """The questions of the paper for the course file, or why not."""
+        with self._lock:
+            if not self.printed:
+                return "unsaved"
+            if self._stale():
+                return "stale"
+            outcomes, w = {i.id: i.outcome for i in self.items}, WORDS[language(" ".join(i.question for i in self.printed))]
+            return [
+                {"marks": i.mark, "text": "\n".join([i.question, *(_options(i, w) if i.kind == "choice" else [])]), "outcome": outcomes[i.id], "source": f"{PAPER} {n}"}
+                for n, i in enumerate(self.printed, 1)
+            ]
+
+    def answers(self) -> tuple[int, list[int], list[Fraction]] | None:
+        """Options, right answers and marks of the bubble sheet of the paper. The students answered that one."""
+        with self._lock:
+            items = [i for i in self.printed if _part(i) in ("choice", "judge")]
+            return (*_answers(items), [i.mark for i in items]) if items else None
 
     def sheet(self, digits: int = 9) -> tuple[Form, list[int]] | None:
         """The bubble sheet of the approved questions, and its key."""
         items = [i for i in self.ready() if _part(i) in ("choice", "judge")]
         if not items:
             return None
-        options = 4 if any(i.kind == "choice" for i in items) else 2
+        options, key = _answers(items)
         tongue = language(" ".join(i.question for i in items))
-        return Form(len(items), options, digits, tongue), [i.right if i.kind == "choice" else int(i.kind == "false") for i in items]
+        return Form(len(items), options, digits, tongue), key
+
+
+def _answers(items: list[Item]) -> tuple[int, list[int]]:
+    return 4 if any(i.kind == "choice" for i in items) else 2, [i.right if i.kind == "choice" else int(i.kind == "false") for i in items]
+
+
+def _again(kept: dict) -> Item:
+    """An item as it was kept. Raises when anything of it is not as it should be."""
+    item = Item(**{f.name: kept[f.name] for f in fields(Item)} | {"mark": Fraction(kept["mark"])})
+    texts = [item.question, item.answer, item.source, item.place, item.outcome, *item.options, *item.points]
+    if type(item.id) is not int or not all(isinstance(t, str) for t in texts) or item.kind == "choice" and not (type(item.right) is int and 0 <= item.right < len(item.options)):
+        raise ValueError
+    _order(item)
+    return item
 
 
 def _part(item: Item) -> str:

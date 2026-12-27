@@ -39,6 +39,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 - **أسئلة اختبار من محاضراتك** مع إجاباتها النموذجية، وتعتمد كل سؤال بنفسك.
 - **ورقة تظليل** تطبعها، ويقرأ صورها ويصححها على إجاباتك.
+- **ربط الاختبار بالمقرر:** تدخل الأسئلة ملف المقرر بمخارجها ودرجاتها، وتنتقل درجات التظليل لكشف الدرجات بعد ما تشوفها.
 - **قراءة الإجابات المكتوبة بخط اليد** واقتراح درجاتها على نموذج إجابتك. يعلّم الكلمات اللي شاك فيها، وما ينحفظ شي قبل اعتمادك.
 - **محادثة** تسأله فيها عن شغله ونتائج مقررك.
 
@@ -66,6 +67,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - القراءة والحساب والنموذج كلها **على جهازك**، وملفاتك ما تطلع منه.
 - النموذج **ما ينعطى كشف الدرجات ولا أسماء الطلاب**.
 - صور الإجابات بخط اليد تقرأها نماذج **على جهازك**، وما تطلع منه. صوّر الإجابة بدون اسم الطالب ورقمه.
+- أسئلة الاختبار وإجاباتها تبقى محفوظة على جهازك عشان ما تضيع لو قفلت البرنامج، وتنحذف إذا ضغطت «ابدأ اختبار جديد».
 - ملف نتائج ورقة التظليل `sheets.xlsx` فيه الأرقام الجامعية، فخله عندك.
 - أسماء الطلاب وأرقامهم ما تنكتب في المصفوفة ولا التقرير ولا ملف التدقيق. وإذا جهّزت كشف الدرجات من قائمة طلابك تبقى الأسماء فيه، فخله عندك.
 - ما يتصل بالإنترنت إلا في حالتين باختيارك: تنزيل النماذج، والتحقق من التحديثات. وفي الحالتين ما يرسل شي من ملفاتك.
@@ -112,6 +114,7 @@ And for exams (new in 0.2.0):
 
 - **Exam questions from your lectures**, with model answers. You approve each question yourself.
 - **A bubble sheet** to print; Mateen reads its photos and marks them against your answers.
+- **The exam linked to the course:** questions go into the course file with their outcomes and marks, and bubble marks go into the grade sheet after you have seen them.
 - **Reading of handwritten answers**, with marks proposed against your model answer. Doubtful words are marked, and nothing is saved before you approve it.
 - **A conversation** about its own work and your course's results.
 
@@ -139,6 +142,7 @@ Privacy is at the core of how Mateen is built:
 - Reading, calculating and the model all run **on your computer**, and your files do not leave it.
 - The model **is never given the grade sheet or students' names**.
 - Photos of handwritten answers are read by models **on your computer** and do not leave it. Photograph the answer without the student's name or number.
+- Exam questions and their answers stay on your computer so that closing Mateen loses nothing. Starting a new exam deletes them.
 - The bubble sheet results, `sheets.xlsx`, hold university numbers, so keep that file to yourself.
 - Student names and numbers are never written to the matrix, the report or the audit file. A grade sheet made from your class list does hold names, so keep that file to yourself.
 - It goes online in only two cases, both your choice: getting the models, and checking for updates. Neither sends anything from your files.

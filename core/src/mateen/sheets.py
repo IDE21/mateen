@@ -285,6 +285,30 @@ class Sheets:
             return "key"  # marks are kept already
         return self._change(lambda: setattr(self, "key", key), lambda: setattr(self, "key", before))
 
+    def fits(self, answers: tuple[int, list[int], list[Fraction]] | None) -> bool:
+        """The exam Mateen wrote has as many questions and options as these sheets, and they do not have its key and marks yet."""
+        with self._lock:
+            return bool(answers and self.form and (self.form.options, self.form.questions) == (answers[0], len(answers[1])) and (self.key, self.marks) != answers[1:])
+
+    def take_exam(self, answers: tuple[int, list[int], list[Fraction]] | None) -> str:
+        """Its key and marks, together."""
+        with self._lock:
+            if self.progress:
+                return "busy"
+            if not self.fits(answers):
+                return "value"
+            before = self.key, self.marks
+
+            def put_in(key, marks) -> None:
+                self.key, self.marks = key, marks
+
+            return self._change(lambda: put_in(list(answers[1]), list(answers[2])), lambda: put_in(*before))
+
+    def results(self) -> dict[str, list[Fraction]]:
+        """The marks of the approved sheets, question by question, by university number."""
+        with self._lock:
+            return {p.number: [m if a == k else Fraction(0) for a, k, m in zip(p.answers, self.key, self.marks, strict=True)] for p in self.papers if p.state == "approved"}
+
     def set_mark(self, text: str, question: int | None = None) -> str:
         """Of one question, or of all."""
         with self._lock:
