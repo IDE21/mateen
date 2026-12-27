@@ -494,3 +494,14 @@ alone with its instructions (it can be talked out of them); the model behind che
 - Nothing of it is remembered as the instructor's own facts, and the instructor's own facts are not offered to it. The rating is not asked for at its end.
 - A strip above every page says that the course and the students are not real.
 - `examples/golden-course/app_example.py` makes the files in `core/src/mateen/invented`.
+
+## Several sections in one report (asked for by the owner, 2026-12-27)
+
+- One course file, and a grade file for each section with the same questions. The first file belongs to the section named in the course file; each other section has a name that Mateen proposes and the instructor can change.
+- An outcome is the share of all the students counted, not the mean of the sections. The report and the official form show the combined result, all the section names, and the number of sections.
+- The number of sections comes from the course file. If it is empty, the number of files is used. If it is lower than the number of files, nothing is written; if it is higher, the instructor is told that the results are of these sections only.
+- Nobody may be counted twice. The same file twice, a copy of a file (half of its students have the same codes and marks), and a university number that stands in two files are refused, by cell and without the number. A student who moved must be left in one section only. Files without university numbers cannot be checked for this.
+- The matrix gets a sheet "Sections" with the level of each outcome in each section, as live formulas. A code is written with its section, because two sections may use the same code. The audit names each file, its section and its cells.
+- A list of the instructor's own becomes a new grade file for its section. Grade files that are given together become sections of the same course.
+- Marks from bubble sheets go to the section whose file has the most of these students. Numbers that it does not have are told, as before.
+- Command line: `mateen build course.xlsx grades.xlsx --section 02 grades-02.xlsx --out out`.

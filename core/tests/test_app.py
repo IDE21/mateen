@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from conftest import gone
@@ -50,7 +51,7 @@ def test_the_page_can_call_only_these():
         "sheets_from_exam", "sheets_grades", "sheets_grades_save", "sheets_drop", "sheets_stop", "sheets_clear",
         "exam_write", "exam_approve", "exam_reopen", "exam_drop", "exam_drop_file", "exam_save", "exam_to_course", "exam_stop", "exam_clear",
         "last_take", "last_drop", "cover_rest", "survey_take", "survey_text", "form_drop",
-        "bank", "bank_put", "bank_take", "bank_drop", "tour_seen", "rate", "rate_later", "example",
+        "bank", "bank_put", "bank_take", "bank_drop", "tour_seen", "rate", "rate_later", "example", "section_name", "section_drop",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
 
@@ -562,7 +563,7 @@ def test_linking_waits_until_excel_is_closed(linking, monkeypatch):
 def test_linking_ends_when_it_is_no_longer_wanted(linking, monkeypatch, how):
     app, folder, _ = linking
     first = (folder / "course.xlsx").read_bytes()
-    monkeypatch.setattr("mateen.app.load_course", lambda path: None)
+    monkeypatch.setattr("mateen.app.load_course", lambda path: SimpleNamespace(section="01"))
     monkeypatch.setattr("mateen.app.propose", lambda questions, *a: questions)  # for the second reading
     getattr(app, how)()
     if how != "read":

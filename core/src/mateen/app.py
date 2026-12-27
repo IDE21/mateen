@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from urllib.parse import urlencode
 
 from . import chat, review, transfer, update
-from .assessment import Change, compare
+from .assessment import Change, compare, evaluate
 from .bubbles import Form
 from .check import PAPER, write_check
 from .cli import build, load, read_files
@@ -36,13 +36,14 @@ from .inputs import load_course
 from .intake import Question
 from .last import Last, read_last
 from .marking import Marker, told
-from .model import Course, InputError
+from .model import Course, InputError, Student
 from .office import BOOKS
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
 from .questions import Exam
 from .report import percent
 from .roster import Listed, load_roster
+from .sections import Section, following, valid
 from .sheets import KINDS as SHEETS
 from .sheets import Sheets, make
 from .sorting import kind_of
@@ -60,6 +61,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "students": (ALL,),
     "course": ("Course file (*.toml;*.xlsx)",),
     "grades": (ALL,),
+    "section": (ALL,),  # the marks of other sections of the course, one file for each
     "drafts": ("Excel (*.xlsx)",),
     "model": ("Model (*.gguf)",),
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
@@ -76,7 +78,7 @@ LEFT_OUT = {  # what a file is that has no place among the course files, by its 
     "other": "no outcomes, questions, students or marks were found in it, so it was left out.",
     "unknown": "this is not a Word, Excel or PDF file, so it was left out.",
 }
-MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
+MANY = {"papers", "files", "section", "pictures", "sheets", "lectures"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
 
@@ -166,6 +168,9 @@ class App:
         if isinstance(form, str) and form and Path(form).is_file():
             self._files["form"] = Path(form)
         self._formwhy = ""
+        self._section, self._sections = "", []  # the name of the first section, and the others
+        self._others: list[Path] = []  # marks of other sections, waiting like the rest
+        self._made: list[str] = []  # grade files just made for sections whose list had no marks
         self._waiting: dict[str, Path] = {}  # given with the course files, and used once those are approved
         self._gradeswhy = ""
         self._survey_file: Path | None = None
@@ -217,7 +222,10 @@ class App:
             "results": self._results,
             "left": self._left,
             "formwhy": self._formwhy,
-            "waiting": {k: p.name for k, p in self._waiting.items()},
+            "waiting": {k: "، ".join(p.name for p in (p, *(self._others if k == self._joined() else ()))) for k, p in self._waiting.items()},
+            "section": self._section,
+            "sections": [{"name": s.name, "file": s.path.name} for s in self._sections],
+            "madesections": self._made,
             "gradeswhy": self._gradeswhy,
             "tour": self._tour,
             "rate": self._rate and not self._example,
@@ -259,8 +267,12 @@ class App:
             elif chosen and kind == "grades":
                 self._problems, self._notes = [], []
                 self._take_marks(Path(chosen))
+            elif chosen and kind == "section":
+                self._problems, self._notes, self._made = [], [], []
+                for path in chosen:
+                    self._add_section(Path(path))
             elif chosen and kind == "course":
-                self._waiting = {}
+                self._waiting, self._others = {}, []
                 self._open_course(Path(chosen))
             elif chosen:
                 self._files[kind] = Path(chosen)
@@ -409,9 +421,10 @@ class App:
             raise transfer.Cannot("course")
         if "grades" not in self._files:
             raise transfer.Cannot("grades")
-        course, grades = load_course(path), self._files["grades"]
+        course = load_course(path)
         items = transfer.columns(review.view(path)["questions"], assessment, list(self._sheets.marks))
-        return grades, items, transfer.plan(grades, course, [i["item"] for i in items], papers)
+        plans = [(p, items, transfer.plan(p, course, [i["item"] for i in items], papers)) for p in (self._files["grades"], *(s.path for s in self._sections))]
+        return max(plans, key=lambda found: found[2].students)  # of the sections, the one that has these students
 
     def _ask_grades(self, work) -> dict:
         try:
@@ -691,11 +704,14 @@ class App:
         """Files chosen or dropped together: each goes to its place by what is in it."""
         if self._phase == "working":
             return
-        self._notes, self._gradeswhy = [], ""
+        self._notes, self._gradeswhy, self._made = [], "", []
         known = [(kind_of(p), p) for p in paths if not p.name.startswith("~$")]  # those are of Word and Excel themselves
         if course := next((p for kind, p in known if kind == "course"), None):
-            self._waiting = {}
+            self._waiting, self._others = {}, []
             self._open_course(course)
+        kinds = [kind for kind, _ in known]
+        marks = [p for kind, p in known if kind == ("grades" if "grades" in kinds else "students")]  # one for each section
+        rest = marks[1:]
         for kind, path in known:
             if kind == "model":
                 self._files["model"] = path
@@ -709,10 +725,74 @@ class App:
                 self._take_form(path)
             elif kind == "survey":
                 self._survey_file, self._survey = path, None
+            elif path in rest:
+                continue
             elif kind in ("grades", "students", "drafts"):
                 self._put(kind, path)
             elif kind in LEFT_OUT:
                 self._notes.append(f"{path.name}: {LEFT_OUT[kind]}")
+        if marks and not self._approved:
+            self._others = rest
+        elif rest:
+            self._add_sections(rest)
+
+    def _joined(self) -> str:
+        """Which of the waiting files the other sections came with."""
+        return "grades" if "grades" in self._waiting else "students"
+
+    def _add_sections(self, paths: list[Path]) -> None:
+        if "grades" in self._files:
+            for path in paths:
+                self._add_section(path)
+        else:  # lists of names only: the first section has no marks yet
+            self._notes += [f"{p.name}: this list has no marks for the questions. Make the grade file of the first section, then add this one as another section." for p in paths]
+
+    def _add_section(self, path: Path) -> None:
+        """The marks of another section. A list of the instructor's own becomes a new grade file, as for the first section."""
+        if not self._approved or "grades" not in self._files:
+            return
+        if path.resolve() in {p.resolve() for p in (self._files["grades"], *(s.path for s in self._sections))}:
+            self._notes.append(f"{path.name}: this file is here already.")
+            return
+        used = {self._section.casefold(), *(s.name.casefold() for s in self._sections)}
+        name = following(self._sections[-1].name if self._sections else self._section) or str(len(self._sections) + 2)
+        name = name if valid(name) else str(len(self._sections) + 2)
+        while name.casefold() in used:
+            name = following(name)
+        try:
+            if not (path.suffix.lower() in BOOKS and GRADES in sheet_names(path)):
+                course = load_course(self._files["course"])
+                students, notes = load_roster(path, course)
+                made = new_file(self._files["course"].parent, f"grades-{re.sub(r'[^\w-]', '', name)}")
+                write_template(made, course, students)
+                self._notes += [n for n in notes if "no column is headed" not in n]
+                if any(s.marks for s in students):
+                    self._notes.append(f"{path.name}: its marks were copied to {made.name}. Compare some of its rows with your list.")
+                else:
+                    self._made.append(made.name)
+                path = made
+            self._sections.append(Section(name, path))
+        except InputError as e:
+            self._problems = [*self._problems, *e.problems]
+        except OSError as e:
+            self._problems = [*self._problems, f"Could not write the file: {e.strerror}"]
+
+    def section_name(self, n: int, name: str) -> str:
+        """Returns why it was not changed: value, twice, or nothing."""
+        name = name.strip() if isinstance(name, str) else ""
+        if type(n) is not int or not 0 <= n < len(self._sections) or not valid(name) or self._phase == "working":
+            return "value"
+        if name.casefold() in {self._section.casefold(), *(s.name.casefold() for i, s in enumerate(self._sections) if i != n)}:
+            return "twice"
+        self._sections[n] = Section(name, self._sections[n].path)
+        return ""
+
+    def section_drop(self, n: int) -> dict:
+        """Out of the report. The file stays where it is."""
+        if type(n) is int and 0 <= n < len(self._sections) and self._phase != "working":
+            self._problems = []
+            del self._sections[n]
+        return self.status()
 
     def restart(self) -> dict:
         """The next course. The files of this one stay where they are."""
@@ -720,7 +800,7 @@ class App:
             self._new_course(Path())
             for kind in ("course", "specification"):
                 self._files.pop(kind, None)
-            self._papers, self._out, self._waiting = [], None, {}
+            self._papers, self._out, self._waiting, self._others = [], None, {}, []
             self._survey_file = self._survey = None
             self._reset("files")
         return self.status()
@@ -735,7 +815,7 @@ class App:
         self._reset("working")
         self._end_talk()
         self._stopped = False
-        self._thread = threading.Thread(target=work, args=(dict(self._files),))
+        self._thread = threading.Thread(target=work, args=(self._files | {"more": tuple(self._sections)},))
         self._thread.start()
 
     def example(self) -> dict:
@@ -746,7 +826,7 @@ class App:
                 self._files.pop("specification", None)
                 self._papers, self._out = [], None
                 self._open_course(made.course)
-                self._example, self._waiting, self._survey_file = made, {"grades": made.grades}, made.survey
+                self._example, self._waiting, self._others, self._survey_file = made, {"grades": made.grades}, [], made.survey
         return self.status()
 
     def _leave_example(self) -> None:
@@ -769,6 +849,7 @@ class App:
         self._files["course"], self._seen, self._approved = path, None, False
         self._kept = []
         self._last = None
+        self._section, self._sections, self._made = "", [], []
 
     # --- Reading the instructor's files, then checking what was read
 
@@ -1102,7 +1183,7 @@ class App:
         if "course" in self._files and self._phase != "working":
             self._problems, self._approved = [], False
             try:
-                load_course(self._files["course"])
+                self._section = load_course(self._files["course"]).section
                 self._approved = True
                 self._stop_linking()  # every question has its outcome
                 self._remember_course()
@@ -1113,6 +1194,9 @@ class App:
                 for kind in ("drafts", "students", "grades"):
                     if kind in waiting:
                         self._put(kind, waiting[kind])
+                others, self._others = self._others, []
+                if others:
+                    self._add_sections(others)
         return self.status()
 
     def _put(self, kind: str, path: Path) -> None:
@@ -1186,6 +1270,8 @@ class App:
             _open(self._exam.saved[part])
         elif name in ("course", "grades") and name in self._files:
             _open(self._files[name])
+        elif (n := name.removeprefix("section_")) != name and n.isdecimal() and int(n) < len(self._sections):
+            _open(self._sections[int(n)].path)
 
     def _close(self) -> None:
         if self._setup:
@@ -1208,12 +1294,12 @@ class App:
             self._step = "report"
             if "drafts" not in files:
                 self._begin_model(files)
-            course, _, results = load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            course, students, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))  # problems first, then the folder
             old = {c.code: c for c in compare(course, results)}
             self._results = [
                 {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
-                | _last(old.get(c["code"]))
-                for c, r in zip(facts(course, results)["clos"], results.clos, strict=True)
+                | _last(old.get(c["code"])) | _parts(course, students, n)
+                for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
             ]  # fmt: skip
             self._out = _new_folder(files["grades"].parent)
             self._build(files, files.get("drafts"))
@@ -1237,7 +1323,7 @@ class App:
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
         left: list[str] = []
-        made = build(files["course"], files["grades"], self._out, drafts, self._notes.append, files.get("form"), left)
+        made = build(files["course"], files["grades"], self._out, drafts, self._notes.append, files.get("form"), left, files.get("more", ()))
         self._outputs, self._left = [p.name for p in made], left
 
     # --- The model's suggestions, decided one by one, then the report with the accepted ones
@@ -1277,7 +1363,7 @@ class App:
         files = {k: p for k, p in files.items() if k != "form"} | {k: p for k, p in self._files.items() if k == "form"}  # it may be chosen after the work
         self._step, made = "report", None
         try:
-            load(files["course"], files["grades"], lambda text: None)
+            load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
             self._out = made = _new_folder(files["grades"].parent)
             self._build(files, drafts)
         except InputError as e:
@@ -1293,7 +1379,7 @@ class App:
             self._phase = "done"
 
     def _suggest(self, files: dict[str, Path]) -> None:
-        course, _, results = load(files["course"], files["grades"], lambda text: None)
+        course, _, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
         if not self._local:
             self._local = LocalModel(files["model"], self._engine)
         if self._stopped:  # asked to stop just before the model existed
@@ -1310,6 +1396,12 @@ class App:
 
 def _ids(ids: object) -> bool:
     return isinstance(ids, list) and bool(ids) and all(type(n) is int for n in ids)
+
+
+def _parts(course: Course, students: list[Student], n: int) -> dict:
+    """How each section did in one outcome, when there are several."""
+    names = list(dict.fromkeys(s.section for s in students))
+    return {"sections": [[name, percent(evaluate(course, [s for s in students if s.section == name]).clos[n].actual, "")] for name in names]} if len(names) > 1 else {}
 
 
 def _last(c: Change | None) -> dict:

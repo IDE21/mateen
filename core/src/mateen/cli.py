@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from .audit import write_audit
 from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
-from .inputs import load_course, load_grades, personal
+from .inputs import load_course, personal
 from .form import check_form, fill_form, form_filename
 from .intake import Question, Specification, read_questions, read_specification, repeated
 from .matrix import write_matrix
@@ -21,6 +22,7 @@ from .model import Course, InputError, Student
 from .propose import Interrupted, propose
 from .report import report_filename, write_report
 from .roster import load_roster
+from .sections import Section, combine
 from .template import write_template
 
 FEW = 5  # students: below it a share says something about each of them
@@ -30,9 +32,9 @@ def _warn(text: str) -> None:
     print(f"warning: {text}", file=sys.stderr)
 
 
-def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list[Student], Results]:
-    course = load_course(course_path)
-    students, warnings = load_grades(grades_path, course)
+def load(course_path: Path, grades_path: Path, warn=_warn, more: Sequence[Section] = ()) -> tuple[Course, list[Student], Results]:
+    """more: the other sections of the course, to stand in the same report."""
+    course, students, warnings = combine(load_course(course_path), grades_path, more)
     for warning in warnings:
         warn(warning)
     results = evaluate(course, students)
@@ -42,10 +44,11 @@ def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list
 
 
 def build(
-    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn, form: Path | None = None, left: list[str] | None = None
+    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn, form: Path | None = None, left: list[str] | None = None,
+    more: Sequence[Section] = (),
 ) -> list[Path]:
     """form: an empty copy of the official form, to fill in as well. left: gets the places in it that stay with the instructor."""
-    course, students, results = load(course_path, grades_path, warn)
+    course, students, results = load(course_path, grades_path, warn, more)
     drafts = read_drafts(drafts_path, course, results) if drafts_path else None
     if form:
         check_form(form)  # before the folder is made
@@ -56,7 +59,10 @@ def build(
         work = Path(tmp)
         # By code, so the matrix does not follow the order of the class list.
         shown = [replace(s, key=f"row {s.row}") if personal(s.key) else s for s in students]
-        by_code = sorted(shown, key=lambda s: s.key)
+        order = list(dict.fromkeys(s.section for s in students))
+        by_code = sorted(shown, key=lambda s: (order.index(s.section), s.key))
+        if more:  # two sections may use the same code
+            by_code = [replace(s, key=f"{s.section} / {s.key}") for s in by_code]
         write_matrix(work / "matrix.xlsx", course, by_code, results)
         write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
         names, filled = ["matrix.xlsx", report_filename(course)], None
@@ -66,7 +72,7 @@ def build(
             if left is not None:
                 left += filled[1]
         write_audit(
-            work / "audit.json", course, results, [course_path, grades_path], students,
+            work / "audit.json", course, results, [course_path, grades_path, *(s.path for s in more)], students,
             (drafts_path, drafts) if drafts else None, filled,
         )  # fmt: skip
         return _install(work, out, [*names, "audit.json"])
@@ -101,8 +107,12 @@ def _report_problems(error: InputError) -> int:
     return 2
 
 
+def _sections(args) -> list[Section]:
+    return [Section(name, Path(path)) for name, path in args.section]
+
+
 def _draft(args) -> None:
-    course, _, results = load(args.course, args.grades)
+    course, _, results = load(args.course, args.grades, more=_sections(args))
     if args.out.exists():
         raise FileExistsError  # before the slow part
     print("Writing suggestions on this computer. This can take a few minutes.", file=sys.stderr)
@@ -244,11 +254,15 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--model", type=Path, required=True, help="model file (.gguf)")
     cmd.add_argument("--engine", default="llama-server", help="path of llama-server, if not on PATH")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to review")
+    for name in ("build", "draft"):
+        commands.choices[name].add_argument(
+            "--section", nargs=2, action="append", default=[], metavar=("NAME", "GRADES"), help="another section of the course and its grade file. Repeat it for each one"
+        )
     args = parser.parse_args(argv)
     if args.command != "build":
         return _new_file(args)
     try:
-        written = build(args.course, args.grades, args.out, args.drafts, form=args.form, left=(left := []))
+        written = build(args.course, args.grades, args.out, args.drafts, form=args.form, left=(left := []), more=_sections(args))
     except InputError as e:
         return _report_problems(e)
     except OSError as e:

@@ -106,6 +106,8 @@ dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:10
 <h2>الدرجات</h2><div class="card">
 <div class="row"><div><b>ما عندك كشف بدرجة كل سؤال؟</b><span class="mute">أجهز لك ملف Excel فيه خانة لكل سؤال. إذا اخترت كشف أسماء طلابك أعبّي الصفوف برموز عشوائية</span><br><bdi dir="auto" class="name" id="f-students"></bdi></div><button data-pick="students">كشف الطلاب</button><button id="template">جهّز الملف</button></div>
 <div class="row"><div><b>كشف الدرجات</b><span class="mute">الملف اللي أجهزه لك، أو كشفك أنت بصيغة Excel أو Word أو PDF إذا فيه عمود لكل سؤال، مثل «النصفي س1»</span><br><bdi dir="auto" class="name" id="f-grades"></bdi></div><button id="opengrades" hidden>فتح</button><button data-pick="grades">اختيار</button></div>
+<div id="sections"></div>
+<div class="row" id="addsection" hidden><div><b>تدرّس أكثر من شعبة لنفس المقرر؟</b><span class="mute">أضف كشف كل شعبة، وأجمع كل الطلاب في تقرير واحد. لازم يكون لها نفس الأسئلة والدرجات</span></div><button data-pick="section">أضف شعبة</button></div>
 <div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="auto" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
 <div class="row"><div><b>نموذج تقرير المقرر الرسمي TP-154</b><span class="mute">اختياري. عطني نسخة فاضية منه بصيغة Word، عربي أو إنجليزي، وأعبّيها لك. نسختك ما تتغير، وأتذكرها للمقررات الجاية</span><br><bdi dir="auto" class="name" id="f-form"></bdi></div><button id="formdrop" hidden>لا تعبّيه</button><button data-pick="form">اختيار</button></div></div>
 <div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر كشف الدرجات أول.</span></div>
@@ -246,6 +248,7 @@ const F='\u2068$1\u2069',PROBLEM=[
     [/must be a number, .*/,'لازم تكون رقم، أو absent للغايب، أو excused للمعذور.'],[/is formatted as a percentage\..*/,'مكتوبة كنسبة. اكتب الدرجة رقم عادي.'],
     [/the marks add up to ([\d.]+?) but the total says ([\d.]+?)\. .*/,'مجموع الدرجات $1، والمكتوب في المجموع $2. راجعها.'],
     [/compare the marks with the picture.*/,'قارن الدرجات بالصورة، ثم اكتب yes.'],[/same number as (\w+)\./,'نفس الرقم اللي في $1.'],
+    [/this student is also in (.+?\.xlsx) (.+?)!(\w+)\. .*/,'نفس الطالب موجود في \u2068$1\u2069 الخانة $3. خلّه في شعبة وحدة بس، حتى لو نقل من شعبة لثانية.'],
     [/contains a formula\..*/,'فيها معادلة. الصق القيمة بدلها.'],[/contains a hidden control character\..*/,'فيها رمز مخفي. اكتب النص من جديد.'],
     [/this student_key looks like a name or a university number\. .*/,'فيها اسم أو رقم جامعي. ما حطيته في المصفوفة، وكتبت رقم السطر بداله.'],
     [/Decision must be accept or reject\./,'القرار لازم يكون accept أو reject.'],[/this is not a place in the report\./,'هذا المكان مو في التقرير.'],[/this place is accepted more than once\./,'قبلت أكثر من نص لنفس المكان.'],[/is empty\. Write the text.*/,'فاضية. اكتب النص أو ارفض الاقتراح.'],
@@ -281,6 +284,13 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^totals for "(.+?)" were not copied: its questions add up to ([\d.]+) but it counts for ([\d.]+)\..*$/,'ما نقلت مجموع \u2068$1\u2069: أسئلته مجموعها $2 ووزنه $3.'],[/^totals for "(.+?)" were not copied: .*$/,'ما نقلت مجموع \u2068$1\u2069: ما عرفت أي عمود له في الكشف.'],
   [/^(.+?): (?:the )?assessment weights add up to ([\d.]+), not 100\.$/,F+': مجموع الأوزان $2 والمفروض 100.'],[/^(.+?): \w+ "(.+?)" has no items, so it cannot be measured\.$/,F+': \u2068$2\u2069 ما له أسئلة، فما ينقاس.'],
   [/^Could not write the file: .*$/,'ما قدرت أكتب الملف. تأكد إن المجلد مسموح الكتابة فيه.'],[/^\w*(?:Permission|OS)Error: .*$/,'ما قدرت أكتب الملفات. تأكد إن المجلد مسموح الكتابة فيه، وإن ملفاته مسكّرة في Excel.'],
+  [/^Each section needs a name of its own.*$/,'فيه شعبتين بنفس الاسم أو شعبة بدون اسم. اكتب لكل شعبة رقمها.'],
+  [/^The course file says (\d+) sections?, but marks of (\d+) were given\..*$/,'مكتوب في ملف المقرر إن عدد الشعب $1، وأنت عطيتني درجات $2. صحّح «عدد الشعب» في «التأكد» من تبويب «المقرر».'],
+  [/^The course file says (\d+) sections, but only marks of (\d+) were given\..*$/,'مكتوب في ملف المقرر إن عدد الشعب $1، والدرجات اللي عندي لـ $2 بس. فالنتائج لهالشعب وحدها.'],
+  [/^The same file was given for two sections\..*$/,'اخترت نفس الملف لشعبتين. لكل شعبة كشف خاص فيها.'],
+  [/^(.+?): most students have the same codes and marks as in (.+?)\. Choose.*$/,F+' أغلب طلابه بنفس الرموز والدرجات في \u2068$2\u2069، فالظاهر إنه نسخة منه. اختر كشف الشعبة الثانية.'],
+  [/^(.+?): this file is here already\.$/,F+' موجود عندي من قبل.'],
+  [/^(.+?): this list has no marks for the questions\..*$/,F+' ما فيه درجات للأسئلة. جهّز كشف الشعبة الأولى أول، ثم أضف هذا من «أضف شعبة».'],
   [/^(\d+) students were listed\.$/,'عدد الطلاب في الكشف: $1.'],
   [/^Not enough free space for the model: ([\d.]+) GB are needed\.$/,'مساحة جهازك ما تكفي. فضّ \u2066$1 GB\u2069 وحاول مرة ثانية.'],
   [/^The network or the site did not give the model file.*$/,'الشبكة أو الموقع ما سمح بالتنزيل. جرّب شبكة ثانية مثل جوالك، أو نزّل الملف من المتصفح واضغط «اختيار».'],
@@ -634,7 +644,7 @@ function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
 function paint(moved){
   const busy=S.phase==='working',old=document.activeElement,acting=$('acts').contains(old),pressed=old.tagName==='BUTTON'&&$('table').contains(old),key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
   for(const k of ['specification','papers','course','grades','model','drafts','students','form'])$('f-'+k).textContent=S.files[k]||'';
-  document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row)return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
+  document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row||k==='section')return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
   const writing=busy&&S.step==='model'&&S.outputs.length>0; // the report is ready: it can be read meanwhile
   const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true,bubbles:true,exam:true};
   document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false,hand:false,bubbles:false,exam:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
@@ -643,13 +653,14 @@ function paint(moved){
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   const kept=Object.entries(S.waiting||{});$('waiting').hidden=!kept.length&&!S.survey;$('waiting').textContent=[kept.length?`عندي بعد ${kept.map(([k,n])=>`${KEPT[k]} «\u2068${n}\u2069»`).join('، و')}. أستعمله بعد ما تعتمد ملف المقرر.`:'',S.survey?`${kept.length?'و':''}عندي استبيان الطلاب «\u2068${S.survey}\u2069». ألخّصه لك وقت التحقق، في تبويب المقرر.`:''].filter(Boolean).join(' ');
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;$('formdrop').hidden=!S.files.form;$('formdrop').disabled=busy;
+  sections(busy);
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
   list('problems',busy||['hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['hand','bubbles','exam'].includes(stage)?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:outname(n)}),el('bdi',{className:'mute',dir:'auto',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${outname(n)}`,onclick:()=>api().open_file(n)}))));
   $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
-  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
+  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();
@@ -673,8 +684,18 @@ async function show(s){
   draw();if(before==='working')$('problems').scrollIntoView({block:'start'})}
 async function load(){D=await api().review();S=await api().status();if(D){empty=null;tab=Object.entries(left()).find(([,x])=>x.length)?.[0]||'questions';stage='';go('check');watch()}else draw()}
 const taken=async(s,course)=>{if(course||s.files.course&&s.files.course!==S.files.course){S=s;D=null;if(s.check)return load();if(s.approved)return go('work')}await show(s);if(stage==='files')s.notes.forEach(n=>say(told(n)))}; // the list of notes may stand below what is seen
-document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>call(async()=>{const k=b.dataset.pick;const s=await api().pick(k);await taken(s,k==='course');if(k==='form'&&s.formwhy)say(FORMWHY[s.formwhy]);if(k==='grades'&&s.gradeswhy)say('هذا كشف أسماء بدون درجات للأسئلة. حفظته ككشف الطلاب، فاضغط «جهّز الملف» وأعبّي لك الأسماء، وأنت تكتب الدرجات.')}));
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>call(async()=>{const k=b.dataset.pick;const s=await api().pick(k);await taken(s,k==='course');if(k==='form'&&s.formwhy)say(FORMWHY[s.formwhy]);if(k==='section'||k==='files')added(s);if(k==='grades'&&s.gradeswhy)say('هذا كشف أسماء بدون درجات للأسئلة. حفظته ككشف الطلاب، فاضغط «جهّز الملف» وأعبّي لك الأسماء، وأنت تكتب الدرجات.')}));
 $('formdrop').onclick=()=>call(async()=>{S=await api().form_drop();draw()});
+// --- The other sections of the course
+const NAMEWHY={value:'اكتب رقم أو اسم قصير للشعبة، إلى 20 حرف.',twice:'فيه شعبة ثانية بنفس الاسم. لكل شعبة اسم.'};
+function sections(busy){
+  $('addsection').hidden=!S.files.grades||!S.approved;$('sections').style.borderBottom=S.sections?.length?'1px solid var(--line)':'';
+  $('sections').replaceChildren(...(S.sections?.length?[el('div',{className:'row mute',textContent:`الكشف اللي فوق للشعبة \u2068${S.section}\u2069، ومعه في نفس التقرير:`})]:[]),...(S.sections||[]).map((s,n)=>el('div',{className:'row',style:'flex-wrap:wrap'},
+    el('label',{style:'flex:0 0 110px'},'الشعبة',el('input',{value:s.name,maxLength:20,dir:'auto',disabled:busy,'data-key':'section'+n,'aria-label':`اسم الشعبة في ${s.file}`,onchange:e=>{const name=e.target.value;call(async()=>{const why=await api().section_name(n,name);if(why){say(NAMEWHY[why]);e.target.value=s.name}S=await api().status();draw()})}})),
+    el('div',{style:'flex:1 1 150px'},el('bdi',{dir:'auto',className:'name got',textContent:s.file})),
+    el('button',{textContent:'فتح','aria-label':`فتح ${s.file}`,onclick:()=>api().open_file('section_'+n)}),
+    el('button',{textContent:'شيلها','aria-label':`شيل ${s.file} من التقرير`,disabled:busy,onclick:()=>call(async()=>{S=await api().section_drop(n);draw();say(`شلت \u2068${s.file}\u2069 من التقرير. الملف نفسه باقي مكانه.`)})}))))}
+const added=s=>{if(s.madesections?.length)say(`كشف الشعبة ما فيه درجات للأسئلة، فجهّزت لك \u2068${s.madesections.join('، ')}\u2069 بأسماء طلابها. افتحه وعبّ الدرجات واحفظه قبل ما تبدأ.`)};
 // --- Bubble sheets
 let open_sheet=null,sheet_key='',typedSheet={},sheetwatch=false;
 const BSTATE={new:'تنتظر القراءة',read:'واضحة',approved:'معتمدة ✓',key:'ورقة الحل',broken:'ما قدرت أفتحها',kind:'مو صورة ولا PDF',corners:'ما لقيت المربعات اللي بالزوايا. صوّر الورقة كاملة من فوق',strip:'شريط المربعات اللي فوق مو واضح. صوّرها أقرب وبدون ظل',other:'ورقة مختلفة: من اختبار ثاني، أو عدد أسئلتها أو خياراتها غير الباقي',unknown:'من اختبار بنموذجين، وإجاباته مو محفوظة على هالجهاز. صححها على الجهاز اللي جهّزت منه الاختبار'};

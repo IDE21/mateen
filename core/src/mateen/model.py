@@ -107,6 +107,7 @@ class Student:
     status: str
     row: int
     scores: dict[str, Fraction | str]
+    section: str = ""  # only when several sections stand in one report
 
 
 @dataclass(frozen=True)

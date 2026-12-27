@@ -45,20 +45,24 @@ def write_matrix(path: Path, course: Course, students: list[Student], results: R
     mapping.title = "Mapping"
     scores, points, achievement = (wb.create_sheet(n) for n in ("Scores", "Points", "Achievement"))
     active = [(row, s) for row, s in enumerate(students, 2) if s.status == "active"]
-    _mapping(mapping, course)
+    _mapping(mapping, course, students)
     _scores(scores, course, students)
     _points(points, course, active)
     _achievement(achievement, course, results, active)
-    for ws, freeze in ((mapping, "A5"), (scores, "C2"), (points, "C4"), (achievement, "B4")):
+    sheets = [(mapping, "A5"), (scores, "C2"), (points, "C4"), (achievement, "B4")]
+    if len(names := list(dict.fromkeys(s.section for s in students))) > 1:
+        sheets.append((wb.create_sheet("Sections"), "B2"))
+        _sections(sheets[-1][0], results, names, [s for _, s in active])
+    for ws, freeze in sheets:
         ws.freeze_panes = freeze
         ws.oddHeader.center.text = BANNER  # on every printed page
         fit_page(ws)
     wb.save(path)
 
 
-def _mapping(ws, course: Course) -> None:
+def _mapping(ws, course: Course, students: list[Student]) -> None:
     put(ws, 1, 1, course.title).font = Font(bold=True, size=14)
-    put(ws, 2, 1, f"{course.code} | Section {course.section} | {course.semester} {course.academic_year}")
+    put(ws, 2, 1, f"{course.code} | Section{'s' * (len({s.section for s in students}) > 1)} {course.section} | {course.semester} {course.academic_year}")
     put(ws, 3, 1, BANNER).font = Font(bold=True, color="B02020")
     heads = ("Item", "Assessment", "Assessment weight", "Max score", "Item weight", "CLO", "PLO", "CLO text")
     for col, text in enumerate(heads, 1):
@@ -161,3 +165,23 @@ def _achievement(ws, course: Course, results: Results, active: list[tuple[int, S
              formula=True).alignment = Alignment(horizontal="right")  # fmt: skip
         for row in range(foot, foot + 5):
             ws.cell(row, c + 2).fill = SOFT
+
+
+def _sections(ws, results: Results, names: list[str], active: list[Student]) -> None:
+    """The actual level of each outcome in each section. The students stand section by section, so each section is one range."""
+    for col, text in enumerate(("Section", "Students counted", *(r.clo.code for r in results.clos)), 1):
+        put(ws, 1, col, text, head=True)
+        ws.column_dimensions[letter(col)].width = 18 if col < 3 else 11
+    rows = [(name, [n for n, s in enumerate(active, FIRST) if s.section == name]) for name in names]
+    rows.append(("All sections", list(range(FIRST, FIRST + len(active)))))
+    for row, (name, at) in enumerate(rows, 2):
+        put(ws, row, 1, name).font = Font(bold=True)
+        put(ws, row, 2, len(at))
+        for n in range(len(results.clos)):
+            col = letter(4 + 3 * n)  # Achieved, in the sheet Achievement
+            span = f"Achievement!{col}{at[0]}:{col}{at[-1]}" if at else ""
+            put(ws, row, 3 + n, f'=IF(COUNT({span})=0,"N/A",SUM({span})/COUNT({span}))' if at else "N/A", formula=bool(at), fmt="0.0%")
+    target = len(rows) + 2
+    put(ws, target, 1, "Target").font = Font(bold=True)
+    for n, r in enumerate(results.clos):
+        put(ws, target, 3 + n, "Not provided" if r.clo.target is None else r.clo.target, fmt="0.0%")
