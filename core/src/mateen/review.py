@@ -12,7 +12,7 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, PAPER, POLICY, PROPOSED, REPORT, UNCLEAR, WHOLE, formulas, open_check, short_name
+from .check import CHECKED, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, UNCLEAR, WHOLE, formulas, open_check, short_name
 from .files import save_over
 from .intake import LATIN
 from .matrix import put
@@ -94,6 +94,8 @@ def view(path: Path) -> dict:
             {"row": r[0].row, **{f: _shown(f, c) for f, c in zip(fields, r, strict=True) if f}}
             for r in _rows(wb[sheet], part)
         ]
+    old = wb[LAST_RESULTS].iter_rows(min_row=2, max_col=2) if LAST_RESULTS in wb.sheetnames else ()
+    out["last"] = [{"code": _shown("code", c), "text": _shown("text", t)} for c, t in old if c.value]
     for c in out["clos"]:  # unclear: how the specification says it is measured, when that names no assessment for sure
         c["unclear"] = c["measured"].removeprefix(UNCLEAR) if c["measured"].startswith(UNCLEAR) else ""
         c["measured"] = "" if c["unclear"] else c["measured"]
@@ -320,6 +322,43 @@ def remove(path: Path, part: str, row: int) -> None:
         _rewrite(ws, part, [_plain_row(part, r) for r in _rows(ws, part) if r[0].row != row])
 
     _edit(path, work)
+
+
+def put_last(path: Path, last) -> int:
+    """The plan and the results of the last offering, from its report. Returns how many actions are new.
+
+    How much of each action was done is not in that report: it stays empty for the instructor. None: no comparison.
+    """
+    added = 0
+
+    def work(wb):
+        nonlocal added
+        if LAST_RESULTS in wb.sheetnames:
+            del wb[LAST_RESULTS]
+        if last is None:
+            return
+        if (first := _course_cell(wb, "first_offering")) is not None:
+            _set(first, None)
+        if last.results:
+            ws = wb.create_sheet(LAST_RESULTS, wb.sheetnames.index("Last offering") + 1)
+            for col, (head, width) in enumerate(LAST_HEADS, 1):
+                ws.column_dimensions[put(ws, 1, col, head, head=True).column_letter].width = width
+            for n, r in enumerate(last.results, 2):
+                for col, value in enumerate((r.code, r.text, r.target, r.actual, r.threshold), 1):
+                    cell = ws.cell(n, col)
+                    _set(cell, value if value is None or isinstance(value, str) else float(value))
+                    cell.number_format = "@" if col < 3 else "0.0%"
+                    cell.alignment = Alignment(wrap_text=True, vertical="top")
+        ws = wb["Last offering"]
+        rows = [_plain_row("actions", r) for r in _rows(ws, "actions")]
+        there = {" ".join(str(r[0] or "").split()) for r in rows}
+        new = [[text, None, None] for text in last.plan if text not in there]
+        added = len(new)
+        if new:
+            _rewrite(ws, "actions", rows + new)
+
+    _edit(path, work)
+    return added
 
 
 def outline(path: Path) -> dict:

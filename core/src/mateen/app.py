@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from . import chat, review, transfer, update
+from .assessment import Change, compare
 from .bubbles import Form
 from .check import PAPER, write_check
 from .cli import build, load, read_files
@@ -29,6 +30,7 @@ from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
 from .intake import Question, read_specification
+from .last import Last, read_last
 from .marking import Marker, told
 from .model import InputError
 from .propose import Interrupted, propose
@@ -55,6 +57,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "pictures": (f"Pictures ({';'.join(f'*{kind}' for kind in sorted(PICTURES))})",),  # of handwritten answers, one or more
     "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
+    "last": ("Word (*.docx)",),  # the report of the last offering
     "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
 MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
@@ -129,6 +132,7 @@ class App:
         self._papers: list[Path] = []
         self._seen: tuple[int, int] | None = None  # the check workbook as the page last saw it
         self._approved = False
+        self._last: Last | None = None  # read, and waiting for a yes
         self._kept: list[str] = []  # about the linking: an edit does not clear them
         self._memory = memory
         self._reset("files")
@@ -679,6 +683,7 @@ class App:
             self._files.pop(kind, None)
         self._files["course"], self._seen, self._approved = path, None, False
         self._kept = []
+        self._last = None
 
     # --- Reading the instructor's files, then checking what was read
 
@@ -917,6 +922,39 @@ class App:
     def confirm(self, rows: list[int]) -> dict | None:
         return self._edit(review.confirm, rows)
 
+    def last_take(self, sure: bool = False) -> dict:
+        """The plan and the results in the report of the last offering. sure: it is of another course, and the instructor says yes."""
+        if sure is not True:
+            self._last = None
+            if not self._checkable() or self._phase == "working" or not (chosen := self._ask("last")):
+                return {"why": "cancelled"}
+            try:
+                self._last = read_last(Path(chosen))
+            except InputError:
+                return {"why": "file"}
+            course = review.view(self._checkable())["course"]
+
+            def alike(field: str, other: str) -> bool:
+                return "".join(re.findall(r"\w", course[field]["value"].casefold())) == "".join(re.findall(r"\w", other.casefold()))
+
+            if self._last.year and alike("academic_year", self._last.year) and alike("semester", self._last.semester):
+                self._last = None
+                return {"why": "same"}
+            if not alike("code", self._last.code):
+                return {"why": "other", "course": f"{self._last.code} {self._last.title}".strip()}
+        if not (last := self._last):
+            return {"why": "cancelled"}
+        added = []
+        seen = self._edit(lambda path: added.append(review.put_last(path, last)))
+        if not added:
+            return {"why": (seen or {}).get("notice") or "file"}
+        self._last = None
+        return {"why": "", "actions": added[0], "outcomes": len(last.results)}
+
+    def last_drop(self) -> str:
+        """No comparison. The actions stay: each has its own button."""
+        return (self._edit(review.put_last, None) or {"notice": "file"})["notice"]
+
     def approve(self) -> dict:
         """Mateen's own checks on the course file. The instructor's yes is already in it."""
         if "course" in self._files and self._phase != "working":
@@ -991,10 +1029,12 @@ class App:
             if "drafts" not in files:
                 self._begin_model(files)
             course, _, results = load(files["course"], files["grades"], lambda text: None)  # problems first, then the folder
+            old = {c.code: c for c in compare(course, results)}
             self._results = [
                 {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target}
+                | _last(old.get(c["code"]))
                 for c, r in zip(facts(course, results)["clos"], results.clos, strict=True)
-            ]
+            ]  # fmt: skip
             self._out = _new_folder(files["grades"].parent)
             self._build(files, files.get("drafts"))
             phase = "done"
@@ -1087,6 +1127,11 @@ class App:
 
 def _ids(ids: object) -> bool:
     return isinstance(ids, list) and bool(ids) and all(type(n) is int for n in ids)
+
+
+def _last(c: Change | None) -> dict:
+    """How the outcome did last time, when there is a report of it."""
+    return {} if c is None else {"last": {"before": percent(c.before, ""), "why": c.why, "points": None if c.points is None else round(float(c.points * 100), 1), "again": c.again}}
 
 
 def _choose(window, kind: str) -> str | list[str] | None:

@@ -32,6 +32,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 - **مصفوفة تحقق المخرجات** بملف Excel، ومعادلاتها ظاهرة تقدر تراجعها.
 - **مسودة تقرير المقرر** بملف Word، بالإنجليزي.
+- **متابعة خطة التحسين:** تعطيه تقرير المرة الماضية، ياخذ منه التحسينات اللي وعدت فيها، ويقارن تحقق كل مخرج بين المرتين.
 - **ملف تدقيق** يبيّن مصدر كل رقم.
 - **تنبيهات** على الأخطاء اللي يلقاها في ملفاتك، مثل درجة ناقصة أو مجموع ما يطابق.
 
@@ -111,6 +112,7 @@ Mateen does the repetitive part: it reads your files, proposes an outcome for ea
 
 - **An outcome attainment matrix** in Excel, with visible formulas you can check.
 - **A draft course report** in Word, in English.
+- **Following up your improvement plan:** give it the last course report; it takes the improvements you promised and compares the level of each outcome then and now.
 - **An audit file** showing where every number came from.
 - **Warnings** about mistakes it finds in your files, such as a missing mark or a total that does not add up.
 

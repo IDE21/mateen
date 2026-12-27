@@ -442,3 +442,12 @@ one; none of 28 others got an answer from outside its work.
 
 Approaches considered: a list of allowed questions (safe, but not the free conversation that was asked for); the model
 alone with its instructions (it can be talked out of them); the model behind checks in our code (chosen).
+
+## Following up the last improvement plan (2026-12-27)
+
+- The instructor chooses the Word report of the last offering, on the "last offering" tab. Mateen reads its improvement plan and the level of each outcome. Tables are found by their headings, so a report that was finished in Word still works. It was tried with reports made by Mateen; the official form was not tried.
+- Each promised improvement becomes a line of section D. How much of it was done is empty until the instructor writes it: Mateen cannot know it, and it never takes it from the results.
+- The levels are kept in the course file, on a sheet of their own, and section D compares them with the new ones. Only like is compared with like: the same code, the same words, the same threshold, measured both times. Otherwise the report says why there is no comparison. The change is the difference of the printed figures.
+- The report says that the students were not the same, so a change does not show by itself that an action worked.
+- An outcome below its target both times is pointed out, with the advice to change the action and not repeat it.
+- A report of the same semester is refused. One of another course is taken only after the instructor says yes.

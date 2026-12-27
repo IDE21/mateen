@@ -23,6 +23,7 @@ from .model import (
     Course,
     InputError,
     Item,
+    LastResult,
     PreviousAction,
     ReportFacts,
     Student,
@@ -133,9 +134,16 @@ def _report_facts(r: _Reader, data: dict) -> ReportFacts:
                 r.text(t, "comment", where) if "comment" in t else None,
             )
         )
+    results = []
+    for i, t in enumerate(r.tables(data, "last_results") if "last_results" in data else [], 1):
+        where = f"last result {i}"
+        shares = {f: r.number(t, f, where, 0, 1, low_ok=True) for f in ("target", "actual", "threshold") if f in t}
+        results.append(LastResult(r.text(t, "code", where), r.text(t, "text", where), **shares))
+    r.unique([x.code for x in results], "last result")
     if first is True and actions:
         r.add('[report]: "first_offering" is true, so there can be no [[previous_actions]]. Remove one of them.')
-    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions))
+    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions),
+                       last_results=tuple(results))  # fmt: skip
 
 
 def load_course(path: Path) -> Course:

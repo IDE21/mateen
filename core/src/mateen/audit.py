@@ -66,6 +66,15 @@ def write_audit(
         },
         "rule": RULE,
         "clos": clos,
+        "last_offering": [
+            {
+                "code": r.code,
+                "actual": None if r.actual is None else float(r.actual),
+                "target": None if r.target is None else float(r.target),
+                "mastery_threshold": None if r.threshold is None else float(r.threshold),
+            }
+            for r in course.report.last_results
+        ],
         "distribution": results.distribution,
         "students_started": results.started,
         "students_completed": results.completed,

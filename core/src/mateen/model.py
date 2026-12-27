@@ -45,6 +45,17 @@ class PreviousAction:
 
 
 @dataclass(frozen=True)
+class LastResult:
+    """An outcome in the report of the last offering. Shares as they were printed there."""
+
+    code: str
+    text: str
+    target: Fraction | None = None
+    actual: Fraction | None = None
+    threshold: Fraction | None = None  # of the marks, to achieve it
+
+
+@dataclass(frozen=True)
 class ReportFacts:
     """What only the instructor knows. Anything missing is left for them in the report."""
 
@@ -54,6 +65,7 @@ class ReportFacts:
     first_offering: bool = False
     student_evaluation: str | None = None
     previous_actions: tuple[PreviousAction, ...] = ()
+    last_results: tuple[LastResult, ...] = ()
 
 
 @dataclass(frozen=True)

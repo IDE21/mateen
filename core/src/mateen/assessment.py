@@ -23,11 +23,47 @@ class CloResult:
 
 
 @dataclass(frozen=True)
+class Change:
+    """An outcome now and in the last offering, both as printed. why: the reason the two cannot be compared."""
+
+    code: str
+    before: Fraction | None
+    now: Fraction | None
+    why: str = ""
+    points: Fraction | None = None
+    again: bool = False  # below its target both times
+
+
+@dataclass(frozen=True)
 class Results:
     clos: tuple[CloResult, ...]
     distribution: dict[str, int]
     started: int
     completed: int
+
+
+def compare(course: Course, results: Results) -> list[Change]:
+    """Only like with like: the same outcome in the same words, achieved by the same rule."""
+    last = {r.code: r for r in course.report.last_results}
+    found = []
+    for r in results.clos if last else ():
+        old = last.get(r.clo.code)
+        before = old and old.actual
+        now = None if r.actual is None else Fraction(int(r.actual * 1000 + Fraction(1, 2)), 1000)
+        if old is None:
+            why = "new"
+        elif " ".join(old.text.casefold().split()) != " ".join(r.clo.text.casefold().split()):
+            why = "text"
+        elif before is None or now is None:
+            why = "unmeasured"
+        elif old.threshold != course.threshold:
+            why = "threshold"
+        else:
+            missed = old.target is not None and before < old.target and r.met_target is False
+            found.append(Change(r.clo.code, before, now, "", now - before, missed))
+            continue
+        found.append(Change(r.clo.code, before, now, why))
+    return found
 
 
 def item_weight(course: Course, item: Item) -> Fraction:

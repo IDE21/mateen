@@ -49,6 +49,7 @@ def test_the_page_can_call_only_these():
         "sheet_make", "sheets_paper", "sheets_key", "sheets_key_from", "sheets_mark", "sheets_approve", "sheets_approve_clear",
         "sheets_from_exam", "sheets_grades", "sheets_grades_save", "sheets_drop", "sheets_stop", "sheets_clear",
         "exam_write", "exam_approve", "exam_reopen", "exam_drop", "exam_drop_file", "exam_save", "exam_to_course", "exam_stop", "exam_clear",
+        "last_take", "last_drop",
         "bank", "bank_put", "bank_take", "bank_drop",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]

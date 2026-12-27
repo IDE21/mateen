@@ -44,6 +44,8 @@ COLUMNS = {
                   ("Look at this", 34), ("Checked", 10), ("Read from", 30)),
     "Last offering": (("Action", 50), ("Achieved", 11), ("Comments", 50)),
 }  # fmt: skip
+LAST_RESULTS = "Last results"  # only there once the report of the last offering was read
+LAST_HEADS = (("Code", 8), ("Outcome", 70), ("Target", 9), ("Actual", 9), ("Threshold", 11))
 NOTES = (
     "Mateen is an assistant and makes mistakes. Compare every sheet with your own files before you type yes.",
     "Red cells are missing. Mateen leaves a cell empty when it is not sure; it does not guess.",
@@ -316,6 +318,16 @@ def read_check(path: Path) -> dict:
         actions.append(entry if said is None else {**entry, "comment": said})
     if actions:
         data["previous_actions"] = actions
+    if LAST_RESULTS in wb.sheetnames:
+        data["last_results"] = []
+        for code, outcome, *shares in wb[LAST_RESULTS].iter_rows(min_row=2, max_col=len(LAST_HEADS)):
+            if any(c.value not in (None, "") for c in (code, outcome, *shares)):
+                entry = {"code": text(code, "the code"), "text": text(outcome, "the outcome")}
+                known = zip(("target", "actual", "threshold"), shares, strict=True)
+                entry |= {f: v for f, c in known if (v := number(c, f"the {f}", share=True, needed=False)) is not None}
+                data["last_results"].append(entry)
+        if not data["last_results"]:
+            del data["last_results"]
     if problems:
         raise InputError(problems)
     return data

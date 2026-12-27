@@ -348,9 +348,20 @@ const VIEW={
     const codes=new Set(D.clos.map(c=>c.code)),lost=D.questions.filter(q=>!q.outcome||!codes.has(q.outcome));
     const sure=D.questions.filter(q=>q.checked).length,all=D.questions.length;
     return[...(all?[el('div',{className:'mute',textContent:`أكدت ${sure} من ${all}`}),el('div',{className:'count','aria-hidden':'true'},el('i',{style:`width:${100*sure/all}%`}))]:[]),...(lost.length?[group('أسئلة تحتاج مخرج',lost,true)]:[]),...D.clos.filter(c=>c.code).map(c=>group(`${c.code}  ${c.text}`,D.questions.filter(q=>q.outcome===c.code))),more('questions','أضف سؤال')]},
-  actions(){return[el('p',{className:'mute',textContent:'اختياري: التحسينات اللي وعدت فيها المرة الماضية، وكم تحقق منها.'}),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل 80%'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
+  actions(){const n=D.last.length;return[el('p',{className:'mute',textContent:'اختياري: التحسينات اللي وعدت فيها المرة الماضية، وكم تحقق منها.'}),
+      el('div',{className:'card row'},el('div',{},el('b',{textContent:'عندك تقرير المقرر من المرة الماضية؟'}),el('span',{className:'mute',textContent:n?`أخذت منه نتايج المخرجات (${n})، وبقارنها بنتايج هالمرة بعد ما أحسب الدرجات.`:'عطني تقرير Word اللي طلع من متين، حتى لو عدّلت عليه. آخذ منه خطة التحسين ونتايج المخرجات، وأقارنها بنتايج هالمرة.'})),...(n?[el('button',{textContent:'شيل المقارنة',onclick:()=>call(async()=>{const why=await api().last_drop();if(why)say(NOTICE[why]||LWHY.file);await again()})})]:[]),el('button',{id:'lasttake',className:n?'':'act',textContent:n?'اختر تقرير ثاني':'اختر التقرير',onclick:()=>lasttake()})),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل 80%'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
 };
 
+const LWHY={file:'ما لقيت في هالملف خطة تحسين ولا نتايج مخرجات. اختر تقرير المقرر اللي طلع من متين، بصيغة Word.',same:'هذا تقرير نفس الفصل. أحتاج تقرير المرة الماضية.'};
+const again=async()=>{D=await api().review()||D;S=await api().status();draw()};
+const lasttake=sure=>call(async()=>{const r=await api().last_take(!!sure);if(r.why==='cancelled')return;
+  if(r.why==='other'){if(confirm(`هذا تقرير مقرر ثاني: \u2068${r.course}\u2069. آخذ منه؟`))lasttake(true);return}
+  if(r.why)say(LWHY[r.why]||NOTICE[r.why]);else say([r.actions?`أضفت من خطة المرة الماضية ${r.actions} من الإجراءات. اكتب كم تنفّذ من كل واحد، واللي ما تنفّذ اكتب له 0%.`:'ما لقيت إجراءات جديدة في خطته.',r.outcomes?`وبقارن نتايج المخرجات (${r.outcomes}) بعد ما أحسب درجات هالمرة.`:'وما لقيت فيه نتايج مخرجات أقارنها.'].join(' '));
+  await again()});
+// How an outcome did against the last offering. Only what is alike is compared.
+const LAST={new:'ما كان في تقرير المرة الماضية',text:'تغيّر نصه عن المرة الماضية، فما أقارنه',unmeasured:'ما انقاس في المرتين، فما أقارنه',threshold:'حد التحقق في المرة الماضية مختلف أو مو معروف، فما أقارنه'};
+const pts=n=>n===1?'نقطة':n===2?'نقطتين':`${n} ${n>=3&&n<=10&&Number.isInteger(n)?'نقاط':'نقطة'}`;
+const against=l=>l.why?LAST[l.why]:`المرة الماضية ${l.before}، ${l.points?(l.points>0?'زاد ':'نقص ')+pts(Math.abs(l.points)):'ما تغيّر'}`+(l.again?'. تحت المستهدف مرتين، فكّر تغيّر الإجراء في خطتك بدل ما تكرره':'');
 // The outcomes Mateen's tries hesitated between. The specification says which of them this assessment measures.
 const between=q=>{const m=/(?:different outcomes: |closest outcome is )([\d., ]+)\./.exec(q.outcome?'':q.note);if(!m)return[];
   const fits=c=>(c.measured||'').split('; ').includes(q.assessment),found=m[1].split(', ').map(x=>D.clos.find(c=>c.code===x)).filter(Boolean);
@@ -568,7 +579,7 @@ function paint(moved){
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
   list('problems',busy||['hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['hand','bubbles','exam'].includes(stage)?[]:S.notes);
   $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${OUT[n]||'مسودة تقرير المقرر'}`,onclick:()=>api().open_file(n)}))));
-  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')})),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))));
+  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();
