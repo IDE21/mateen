@@ -137,6 +137,7 @@ progress{width:100%;accent-color:var(--teal)}
 <div class="card"><div class="edit"><label class="big" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="e-sheet" style="width:auto"> جهّز معه ورقة تظليل، وورقة ثانية مظللة بالإجابات الصحيحة</label>
 <label id="e-digitslabel" hidden>خانات الرقم الجامعي<select id="e-digits"><option>7</option><option>8</option><option selected>9</option><option>10</option></select></label>
 <button class="go" id="e-save"></button><button id="e-new">ابدأ اختبار جديد</button><span class="mute big">بسألك وين أحفظها. اختر مجلد ما يشوفه الطلاب، لأن الإجابات معها.</span><span class="mute big" id="e-said" role="status"></span></div></div>
+<div id="e-cover" hidden><h2>تغطية المخرجات</h2><div class="card"><div class="edit" id="e-covers"></div></div></div>
 <div class="card" id="e-saved" hidden></div>
 <div id="e-course" hidden><h2>ملف المقرر</h2><div class="card"><div class="edit">
 <label id="e-intolabel">أدخل الأسئلة كاختبار<select id="e-into"></select></label><button class="go" id="e-put">أدخلها في ملف المقرر</button>
@@ -716,7 +717,18 @@ function exam(){
   $('e-course').hidden=!Object.keys(e.saved).length;const at=S.outline?.assessments||[],into=$('e-into').value;
   $('e-into').replaceChildren(...at.map(a=>el('option',{value:a.name,textContent:a.name,selected:a.name===into})));$('e-intolabel').hidden=!at.length;$('e-put').disabled=busy||!at.length||e.stale||!!S.linking;
   $('e-putwhy').textContent=!at.length?'افتح ملف المقرر من صفحة «الملفات» أول، وأدخل فيه الأسئلة بدرجاتها ومخارجها.':e.stale?EWHY.stale:'أدخل الأسئلة مثل ما هي في الورقة اللي جهّزتها، وبعدها تأكّد كل سؤال مع مخرجه.'+(S.files.model?' واللي ما اخترت مخرجه أقترحه لك.':'');
-  if(!e.items.some(i=>i.id===open_item))open_item=null;exampaper()}
+  cover();if(!e.items.some(i=>i.id===open_item))open_item=null;exampaper()}
+// What this exam gives each outcome. An exam need not measure them all, but the course has to.
+let put_into='';  // the assessment the instructor chose for this exam: its older questions do not count
+function cover(){
+  const e=S.exam,all=S.outline?.outcomes||[],yes=e.items.some(i=>i.approved);$('e-cover').hidden=!all.length||!yes;if($('e-cover').hidden)return;
+  const known=new Set(all.map(o=>o.code)),none=Object.entries(e.outcomes).reduce((n,[c,[k]])=>n+(known.has(c)?0:k),0);
+  const line=(t,c='')=>el('span',{className:'big '+c,textContent:t}),marks=o=>e.outcomes[o.code],other=o=>o.in.filter(n=>n!==put_into);
+  const gap=all.filter(o=>!marks(o)&&!other(o).length);
+  $('e-covers').replaceChildren(...(none?[line(`أسئلة معتمدة ما اخترت لها مخرج: ${none}. اختره من السؤال نفسه عشان تكتمل الصورة.`,'miss')]:[]),
+    ...all.map(o=>{const m=marks(o),t=other(o);return el('div',{className:'big'},el('b',{textContent:o.code+': '}),el('bdi',{dir:'auto',textContent:o.text}),
+      el('div',{className:m?'met':t.length?'mute':'miss'},...(m?[`الأسئلة: ${m[0]}، والدرجات: ${m[1]}`]:t.length?['مو في هالاختبار، ويقيسه: ',el('bdi',{textContent:t.join('، ')})]:['ما لقيت له سؤال، لا هنا ولا في باقي المقرر'])))}),
+    line(gap.length?`مخرجات بدون أي سؤال: ${gap.map(o=>o.code).join('، ')}. بدون سؤال ما ينحسب تحققها في نهاية الفصل. ضف لها سؤال هنا أو في تقييم ثاني.`:'كل مخرجات المقرر لها أسئلة، هنا أو في تقييم ثاني.',gap.length?'miss':'mute'))}
 function exampaper(move){
   const e=S.exam,i=e.items.find(i=>i.id===open_item),key=i?JSON.stringify([i,S.outline?.outcomes]):'';
   document.querySelectorAll('#e-list .paper').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key==='e'+open_item)));
@@ -751,11 +763,12 @@ $('e-write').onclick=()=>examdo(()=>api().exam_write(Object.fromEntries(['choice
 $('e-stop').onclick=()=>{api().exam_stop()};
 $('e-sheet').onchange=()=>draw();
 $('e-save').onclick=()=>examdo(async()=>{const why=await api().exam_save($('e-sheet').checked?Number($('e-digits').value):0);if(why==='cancelled')return;if(!why){const e=(await api().status()).exam;say(`جهّزت ملفات الاختبار في مجلد جديد اسمه \u2068${e.folder}\u2069. راجعها قبل ما تطبع.`+(e.near?' انتبه: هالمجلد داخل مجلد المحاضرات. إذا الطلاب يشوفونه انقل ملفات الاختبار منه.':'')+($('e-sheet').checked?' وبعد الاختبار، اختر أوراق الطلاب من صفحة «ورقة التظليل»، وآخذ الإجابات والدرجات من هالاختبار.':''));say(REMIND)}return why});
-$('e-put').onclick=()=>examdo(async()=>{const name=$('e-into').value,n=S.outline.assessments.find(a=>a.name===name)?.questions;
+$('e-put').onclick=()=>examdo(async()=>{const name=put_into=$('e-into').value,n=S.outline.assessments.find(a=>a.name===name)?.questions;
   if(n&&!confirm(`في ملف المقرر ${n} سؤال مسجلة لـ«${name}»، وبتحل أسئلة هالاختبار مكانها. أكمل؟`))return;
   const why=await api().exam_to_course(name);if(why)return{locked:'ملف المقرر مفتوح في Excel. سكّره وحاول مرة ثانية.',value:'ما قدرت أدخلها. تأكد من اسم الاختبار في ملف المقرر.'}[why]||why;
   D=null;await load();say(`أدخلت الأسئلة في ملف المقرر لـ«${name}». اقرأ كل سؤال مع مخرجه وأكّده.`)});
-$('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات والأسئلة من هالصفحة. الملفات المحفوظة تبقى مكانها. أكمل؟'))return;S=await api().exam_clear();open_item=null;typedItem={};draw()});
+$('e-into').onchange=()=>{put_into=$('e-into').value;cover()};
+$('e-new').onclick=()=>call(async()=>{if(!confirm('بتنشال الملفات والأسئلة من هالصفحة. الملفات المحفوظة تبقى مكانها. أكمل؟'))return;S=await api().exam_clear();put_into='';open_item=null;typedItem={};draw()});
 // Files dropped on the window: Python takes them, then calls this.
 const dropped=()=>call(async()=>taken(await api().status()));
 for(const t of ['dragover','dragleave','drop'])addEventListener(t,e=>{e.preventDefault();document.body.classList.toggle('over',t==='dragover')});

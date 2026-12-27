@@ -320,3 +320,7 @@ Limits, measured with invented classes (20 questions, 4 options, 500 classes of 
 
 - The key is doubted when more students chose another option and they did better in the rest (correlation over 0.15). Without that limit 92% are found at 40 sheets, but 36% of the questions that all guess are accused.
 - "Those who got it right did worse in the rest" is said from 40 sheets, where it is wrong for about 5% of sound questions. A wider sign for questions that do not tell students apart was built, measured and removed: it accused 14% of sound questions at 40 sheets.
+
+## Outcome coverage (2026-12-27)
+
+On the exam page, from approved questions only: how many questions and marks each outcome of the course file has. An exam need not measure every outcome, so an outcome missing here is told quietly with the assessments that do measure it. Only an outcome that nothing in the course measures is marked, because its attainment cannot be calculated. The older questions of the assessment are left out once the instructor says that this exam takes its place.

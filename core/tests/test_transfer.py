@@ -52,6 +52,27 @@ def questions(app, name=MIDTERM):
     return [x for x in app.review()["questions"] if x["assessment"] == name]
 
 
+# --- Which outcomes the exam measures
+
+
+def test_the_exam_says_what_it_gives_each_outcome(app):
+    fill_exam(app, outcome="1.1")
+    essay = next(i for i in app._exam.items if i.kind == "essay")
+    app._exam.approve(essay.id, essay.question, [], None, "", essay.points, "2.5", "1.2")
+    first = app._exam.items[0]
+    app._exam.approve(first.id, first.question, first.options, first.right, "", [], "1", "")
+    assert app.status()["exam"]["outcomes"] == {"": [1, "1"], "1.1": [len(KEY) - 1, str(len(KEY) - 1)], "1.2": [1, "2.5"]}
+    app.exam_reopen(essay.id)  # not in the exam until it is approved again
+    assert "1.2" not in app.status()["exam"]["outcomes"]
+
+
+def test_the_course_says_which_assessments_measure_an_outcome(app):
+    rows = app.review()["questions"]
+    for o in app.status()["outline"]["outcomes"]:
+        assert o["in"] == list(dict.fromkeys(q["assessment"] for q in rows if q["outcome"] == o["code"]))
+    assert any(o["in"] for o in app.status()["outline"]["outcomes"])
+
+
 # --- Kept when Mateen closes
 
 

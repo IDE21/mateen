@@ -155,8 +155,14 @@ class Exam:
                 "restored": self.restored,
                 "unkept": self.unkept,
                 "stale": self._stale(),
+                "outcomes": self._outcomes(),
                 "bubbles": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items),
             }
+
+    def _outcomes(self) -> dict[str, list]:
+        """How many approved questions each outcome has, and their marks. "" is for those without one."""
+        kept = [i for i in self.items if i.approved]
+        return {code: [len(mine), told(sum((i.mark for i in mine), Fraction(0)))] for code in sorted({i.outcome for i in kept}) for mine in [[i for i in kept if i.outcome == code]]}
 
     @staticmethod
     def _told(i: Item) -> dict:
