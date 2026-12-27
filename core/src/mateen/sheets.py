@@ -18,6 +18,7 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter as letter
 from PIL import Image
 
+from .analysis import analyse
 from .bubbles import Form, NoSheet, Reading, draw, print_sheet, read
 from .files import keep, new_file
 from .hand import KINDS as PICTURES
@@ -32,6 +33,12 @@ KINDS = PICTURES | {".pdf"}
 MOST_PAGES = 400  # of one PDF
 LONG = 2600  # dots on the long side of a page of a PDF
 LETTERS = {"en": "ABCDE", "ar": "أبجده"}
+LOOK = {
+    "key": "The right answer may be wrong: more students chose {instead}, and they did better in the rest.",
+    "hard": "Few students got it right.",
+    "easy": "Nearly all got it right.",
+    "against": "Those who got it right did worse in the rest.",
+}
 TRUE = {"en": ("T", "F"), "ar": ("صح", "خطأ")}
 
 
@@ -115,7 +122,13 @@ class Sheets:
                 "progress": self.progress,
                 "class": {"name": self.listed[0] if self.listed else "", "size": len(self.listed[1]) if self.listed else 0, "trouble": self.list_trouble},
                 "saved": self._saved[0].name if self._saved else "",
+                "analysis": self._analysis(),
             }
+
+    def _analysis(self) -> dict | None:
+        """What the approved sheets say about the questions."""
+        kept = [p.answers for p in self.papers if p.state == "approved"]
+        return analyse(kept, self.key, self.marks, self.form.options) if kept and self._whole() else None
 
     def _count(self) -> Counter:
         return Counter(p.number for p in self.papers if p.state in ("read", "approved"))
@@ -401,7 +414,31 @@ class Sheets:
             ws.column_dimensions[letter(col)].width = 20 if col == 1 else 30 if col > total else 9 if col == total else 5.5
         ws.freeze_panes = "B4"
         fit_page(ws)
+        self._questions(book, says, len(kept))
         self._saved = keep(self._saved, folder, "sheets", book.save)
+
+    def _questions(self, book: Workbook, says: list[str], size: int) -> None:
+        """A page on the questions, with no student in it."""
+        found = self._analysis()
+        if not found or not found["enough"]:
+            return
+        ws = book.create_sheet("Questions")
+        for col, title in enumerate(("Question", "Right answer", "Right (%)", *says, "Empty", "Look at"), 1):
+            put(ws, 1, col, title, head=True)
+        for row, q in enumerate(found["questions"], 2):
+            column = letter(q["n"] + 1)
+            where = f"Sheets!${column}$4:${column}${size + 3}"
+            put(ws, row, 1, q["n"])
+            put(ws, row, 2, says[q["right"]])
+            put(ws, row, 3, f"=ROUND(100*COUNTIF({where},B{row})/{size},0)", formula=True)
+            for col in range(4, 4 + len(says)):
+                put(ws, row, col, f"=COUNTIF({where},{letter(col)}$1)", formula=True)
+            put(ws, row, 4 + len(says), f'=COUNTIF({where},"-")', formula=True)
+            put(ws, row, 5 + len(says), " ".join(LOOK[f].format(instead=says[q["instead"]]) for f in q["flags"]))
+        for col in range(1, 6 + len(says)):
+            ws.column_dimensions[letter(col)].width = 90 if col == 5 + len(says) else 13 if col < 4 else 8
+        ws.freeze_panes = "B2"
+        fit_page(ws)
 
     @property
     def saved(self) -> Path | None:

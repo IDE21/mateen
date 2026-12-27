@@ -40,6 +40,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - **أسئلة اختبار من محاضراتك** مع إجاباتها النموذجية، وتعتمد كل سؤال بنفسك.
 - **ورقة تظليل** تطبعها، ويقرأ صورها ويصححها على إجاباتك.
 - **ربط الاختبار بالمقرر:** تدخل الأسئلة ملف المقرر بمخارجها ودرجاتها، وتنتقل درجات التظليل لكشف الدرجات بعد ما تشوفها.
+- **تحليل الأسئلة بعد التصحيح:** أي سؤال كان صعب أو سهل، وأي سؤال يمكن إجابته الصحيحة غلط. مؤشرات تراجعها، والحكم لك.
 - **قراءة الإجابات المكتوبة بخط اليد** واقتراح درجاتها على نموذج إجابتك. يعلّم الكلمات اللي شاك فيها، وما ينحفظ شي قبل اعتمادك.
 - **محادثة** تسأله فيها عن شغله ونتائج مقررك.
 
@@ -115,6 +116,7 @@ And for exams (new in 0.2.0):
 - **Exam questions from your lectures**, with model answers. You approve each question yourself.
 - **A bubble sheet** to print; Mateen reads its photos and marks them against your answers.
 - **The exam linked to the course:** questions go into the course file with their outcomes and marks, and bubble marks go into the grade sheet after you have seen them.
+- **A look at the questions after marking:** which were hard or easy, and where the right answer itself may be wrong. These are signs to check, and you decide.
 - **Reading of handwritten answers**, with marks proposed against your model answer. Doubtful words are marked, and nothing is saved before you approve it.
 - **A conversation** about its own work and your course's results.
 

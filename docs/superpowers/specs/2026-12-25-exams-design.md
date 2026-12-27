@@ -305,3 +305,18 @@ to the course file, to the bubble sheets, and from there to the grade file.
 Built 2026-12-27. Tried in the window with invented sheets: exam, course file, key, two approved sheets, marks written, Mateen closed and opened again.
 The model on this computer gave three new questions of the golden course their right outcomes in 2 seconds; that is a check that it works, not a measure of quality.
 Also corrected: the button for choosing lectures gave one file where a list was expected, so in 0.2.0 only dropping the files on the window works.
+
+## What the answers say about the questions (2026-12-27)
+
+From approved bubble sheets only, with no student named: the share that was right, what the others chose, and signs to look at a question again. Shown on the page and kept on a second page of the marks file. Nothing under 10 sheets.
+
+Limits, measured with invented classes (20 questions, 4 options, 500 classes of each size; a simple model of students, so a guide and not a promise):
+
+| Sheets | A wrong key found | A sound question accused | A question that all guess accused |
+|---|---|---|---|
+| 10 | 61% | 0.87% | 23% |
+| 20 | 74% | 0.21% | 19% |
+| 40 | 81% | 0.04% | 15% |
+
+- The key is doubted when more students chose another option and they did better in the rest (correlation over 0.15). Without that limit 92% are found at 40 sheets, but 36% of the questions that all guess are accused.
+- "Those who got it right did worse in the rest" is said from 40 sheets, where it is wrong for about 5% of sound questions. A wider sign for questions that do not tell students apart was built, measured and removed: it accused 14% of sound questions at 40 sheets.

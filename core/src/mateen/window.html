@@ -44,6 +44,7 @@ progress{width:100%;accent-color:var(--teal)}
 .pt{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:8px;margin-top:8px}.mark{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:4px 14px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}.mark b{overflow-wrap:anywhere}.mark small{color:var(--mute);overflow-wrap:anywhere}.mark .n{display:flex;gap:8px;align-items:center;grid-row:span 2}.mark .n span{white-space:nowrap}.mark input.need{border-color:var(--warn)}#m-paper .read{padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 .paper{display:flex;gap:12px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.paper:last-child{border:0}.paper bdi{flex:1;min-width:0;overflow-wrap:anywhere}.paper[aria-pressed=true]{background:var(--tint)}
 @media(max-width:700px){nav #made{margin:0}nav .apart{margin:0;border:0;padding-top:6px}}
+#b-each-q{width:100%;border-collapse:collapse;color:var(--ink);font-size:14px}#b-each-q :is(td,th){padding:5px 8px;text-align:center;border-bottom:1px solid var(--line);font-weight:400}#b-each-q td{white-space:nowrap}#b-each-q th{color:var(--mute)}#b-each-q .is{color:var(--teal);font-weight:700}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.keys label{display:flex;gap:6px;align-items:center;flex:none!important}.keys span{min-width:20px;text-align:center}.keys select,.keys input{padding:5px 4px;margin:0;min-width:0}
 #splash{--mark:url("{{dark}}");position:fixed;inset:0;z-index:99;overflow:hidden;display:grid;place-content:center;justify-items:center;background:radial-gradient(90% 80% at 50% 44%,#123a35 0,#0b211e 45%,#060f0e 100%);color:#e9eeec;cursor:default;user-select:none;-webkit-user-select:none;transition:opacity .6s ease}
 #splash.off{opacity:0;pointer-events:none}#splash>*{opacity:0}
@@ -160,6 +161,7 @@ progress{width:100%;accent-color:var(--teal)}
 <h2>الأوراق</h2>
 <div class="end" style="margin:0 0 14px"><button class="go" id="b-clear-ones"></button><button id="b-open" hidden title="فيه الأرقام الجامعية، فخله عندك">افتح ملف الدرجات</button><button id="b-new">ابدأ اختبار جديد</button><span class="mute" id="b-said" role="status"></span></div></div>
 <div class="card" id="b-list" hidden></div><div id="b-paper"></div>
+<div id="b-asked" hidden><h2>كيف طلعت الأسئلة؟</h2><div class="card"><div class="edit" id="b-asks"></div></div></div>
 <div id="b-move" hidden><h2>انقل الدرجات لكشف المقرر</h2><div class="card"><div class="edit">
 <label>الأوراق لأي اختبار؟<select id="b-for"></select></label><button class="act" id="b-look">وريني قبل ما تكتب</button>
 <span class="mute big" id="b-movewhy" role="status"></span></div><div id="b-plan"></div></div></div>
@@ -609,6 +611,22 @@ function planned(r,name){
     ...fold(`أرقام مو في الكشف أو مكررة فيه، وما بتنكتب (${r.missing.length})`,r.missing,true),...fold(`طلاب منسحبين أو محرومين، وما بتنكتب (${r.inactive.length})`,r.inactive,true),
     ...fold('كل سؤال وين بتروح درجته',r.items.map(i=>`${i.n} ← ${i.item} (${i.mark}): ${i.text.split('\n')[0]}`)),
     ...(r.same?[el('span',{className:'met big',textContent:'كل هالدرجات مكتوبة في الكشف من قبل ✓'})]:[write])))}
+// What the answers say about the questions. It never says that a question is wrong, only that it should be looked at.
+function asked(){
+  const b=S.sheets,a=b.analysis;$('b-asked').hidden=!a;if(!a)return;
+  const f=b.form.letters,line=(t,c='')=>el('span',{className:'big '+c,textContent:t}),left=b.papers.filter(p=>p.state==='read').length;
+  if(!a.enough){$('b-asks').replaceChildren(line(`عندي ${a.papers} أوراق معتمدة، وهي قليلة للحكم على الأسئلة. اعتمد 10 على الأقل.`,'mute'));return}
+  const why={key:q=>`يمكن الإجابة الصحيحة غلط: ${q.counts[q.instead]} اختاروا (${f[q.instead]})، و${q.counts[q.right]} اختاروا (${f[q.right]}) اللي حطيتها صحيحة. واللي اختاروا (${f[q.instead]}) درجاتهم أعلى في باقي الاختبار.`,
+    hard:q=>`صعب: جاوبه صح ${q.share}% بس.`,easy:q=>`سهل: جاوبه صح ${q.share}%.`,against:()=>'اللي جاوبوه صح درجاتهم أقل في باقي الاختبار. اقرأ صياغته، يمكن فيها لبس.'};
+  const rank=q=>['key','against','hard','easy'].findIndex(x=>q.flags.includes(x)),look=a.questions.filter(q=>q.flags.length).sort((x,y)=>rank(x)-rank(y)||x.n-y.n);
+  const go=n=>{const e=document.querySelector(`[data-key="bk${n-1}"]`);e.scrollIntoView({block:'center'});e.focus()};
+  const was=$('b-asks').querySelector('details')?.open;
+  $('b-asks').replaceChildren(line(`المتوسط ${a.average} من ${a.total}، من ${a.papers} ورقة معتمدة.${left?` باقي ${left} ما اعتمدتها، وممكن تغيّر النتيجة.`:''}`),
+    ...(look.length?look.map(q=>el('div',{className:'big',style:'display:flex;gap:10px;align-items:start'},el('span',{style:'flex:1'},el('b',{className:q.flags[0]==='key'?'miss':'',textContent:`سؤال ${q.n}: `}),q.flags.map(x=>why[x](q)).join(' ')),...(q.flags[0]==='key'?[el('button',{textContent:'راجع إجابته',onclick:()=>go(q.n)})]:[]))):[line('ما لقيت سؤال يحتاج مراجعة.')]),
+    line('هذي مؤشرات من إجابات الطلاب، والحكم لك. إذا غيّرت إجابة صحيحة أعيد حساب كل الأوراق.'+(a.sure?'':' ومع أقل من 40 ورقة ما أقول لك أي سؤال يجاوبه الضعيف أحسن من القوي، لأن الصدفة تلخبط.'),'mute'),
+    el('details',{className:'big',open:!!was},el('summary',{textContent:'كل الأسئلة'}),el('div',{style:'overflow:auto'},el('table',{id:'b-each-q'},
+      el('tr',{},...['السؤال','صح',...f,'فاضي'].map(t=>el('th',{scope:'col',textContent:t}))),
+      ...a.questions.map(q=>el('tr',{},el('td',{textContent:String(q.n)}),el('td',{textContent:q.share+'%'}),...q.counts.map((c,i)=>el('td',{className:i===q.right?'is':'',textContent:(i===q.right?'✓ ':'')+c})),el('td',{textContent:String(q.empty)})))))))}
 function bubbles(){
   const b=S.sheets;if(!b||stage!=='bubbles')return;const busy=!!b.progress,students=b.papers.filter(p=>p.state==='read'||p.state==='approved');
   $('b-pick').disabled=busy;$('b-bar').hidden=$('b-stop').hidden=!busy;if(busy){$('b-bar').value=b.progress[0];$('b-bar').max=b.progress[1]}
@@ -630,7 +648,7 @@ function bubbles(){
   $('b-list').replaceChildren(...[...b.papers].sort((x,y)=>rank(x)-rank(y)).map(p=>{const w=look_at(p);
     return el('button',{className:'paper','aria-pressed':String(p.id===open_sheet),'data-key':'b'+p.id,onclick:()=>{open_sheet=p.id;sheetpaper(true)}},el('bdi',{textContent:students.includes(p)?`${p.number.replace(/_/g,'؟').replace(/\?/g,'؟')} · ${p.name}`:p.name}),
       el('span',{className:p.state==='approved'?'met':w||BAD(p)?'miss':'mute',textContent:w?[p.trouble&&NUMBER[p.trouble],p.ask&&`إجابات تحتاج نظرك: ${p.ask}`].filter(Boolean).join('، '):BSTATE[p.state]}),...(p.score!==''?[el('b',{textContent:p.score})]:[]))}));
-  move();if(!b.papers.some(p=>p.id===open_sheet))open_sheet=null;sheetpaper()}
+  asked();move();if(!b.papers.some(p=>p.id===open_sheet))open_sheet=null;sheetpaper()}
 const BAD=p=>['broken','kind','corners','strip','other'].includes(p.state);
 async function sheetpaper(move){
   const b=S.sheets,p=b.papers.find(p=>p.id===open_sheet),key=p?JSON.stringify([p,b.key,b.marks]):'';
