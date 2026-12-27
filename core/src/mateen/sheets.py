@@ -8,7 +8,8 @@ import tempfile
 import threading
 from base64 import b64encode
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +29,7 @@ from .marking import told
 from .matrix import fit_page, put
 from .model import InputError
 from .roster import student_numbers
+from .versions import Version
 
 KINDS = PICTURES | {".pdf"}
 MOST_PAGES = 400  # of one PDF
@@ -80,10 +82,16 @@ class Paper:
     id: int
     path: Path
     page: int | None = None  # of a PDF
-    state: str = "new"  # new, read, approved, key; or why not: kind, broken, corners, strip, other (not the form of the first one)
+    state: str = "new"  # new, read, approved, key; or why not: kind, broken, corners, strip, other (not the form or the exam of the first one),
+    # unknown (of two versions, and their keys are not on this computer)
     found: Reading | None = None
     number: str = ""
-    answers: list[int | None] | None = None  # -1: the student left it empty
+    answers: list[int | None] | None = None  # -1: the student left it empty. In the order of the first version
+
+    @property
+    def version(self) -> str:
+        form = self.found and self.found.form
+        return "" if not form or not form.tag else "B" if form.second else "A"
 
     @property
     def name(self) -> str:
@@ -100,11 +108,13 @@ class Sheets:
         self.list_trouble = ""
         self.mark = Fraction(1)  # the last one given for all the questions
         self.progress: list[int] | None = None
+        self.versions: Callable[[int], Version | None] = lambda code: None  # the keys of an exam with two versions, by its code
         self._empty()
 
     def _empty(self) -> None:
         self.papers: list[Paper] = []
-        self.form: Form | None = None
+        self.form: Form | None = None  # of the first version
+        self.version: Version | None = None
         self.key: list[int | None] = []
         self.marks: list[Fraction] = []  # of each question
         self._saved: tuple[Path, tuple[int, int]] | None = None
@@ -122,6 +132,7 @@ class Sheets:
                 "progress": self.progress,
                 "class": {"name": self.listed[0] if self.listed else "", "size": len(self.listed[1]) if self.listed else 0, "trouble": self.list_trouble},
                 "saved": self._saved[0].name if self._saved else "",
+                "versions": bool(self.version),
                 "analysis": self._analysis(),
             }
 
@@ -137,7 +148,7 @@ class Sheets:
         student = paper.state in ("read", "approved")
         asks = sum(a is None for a in paper.answers) if student else 0
         score = told(sum((m for a, k, m in zip(paper.answers, self.key, self.marks, strict=True) if a == k), Fraction(0))) if student and self._whole() else ""
-        return {"id": paper.id, "name": paper.name, "state": paper.state, "number": paper.number, "trouble": self._trouble(paper, count), "ask": asks, "score": score}
+        return {"id": paper.id, "name": paper.name, "state": paper.state, "number": paper.number, "version": paper.version, "trouble": self._trouble(paper, count), "ask": asks, "score": score}
 
     def _trouble(self, paper: Paper, count: Counter) -> str:
         """About the number."""
@@ -173,7 +184,11 @@ class Sheets:
             out = BytesIO()
             picture.save(out, "JPEG", quality=80)
             shown = "data:image/jpeg;base64," + b64encode(out.getvalue()).decode()
-        return {**seen, "picture": shown, "answers": paper.answers or [], "marks": paper.found.marks if paper.found else []}
+        return {**seen, "picture": shown, "answers": self._as_printed(paper, paper.answers or []), "key": self._as_printed(paper, self.key), "marks": paper.found.marks if paper.found else []}
+
+    def _as_printed(self, paper: Paper, answers: list) -> list:
+        """In the order of the paper the student had."""
+        return self.version.to_second(answers) if paper.version == "B" and paper.state in ("read", "approved", "key") else answers
 
     # --- The pictures
 
@@ -221,18 +236,29 @@ class Sheets:
                     state = "broken"
                 with self._lock:
                     if found:
-                        if self.form is None:
-                            self.form, self.key = found.form, [None] * found.form.questions
-                            self.marks = [self.mark] * found.form.questions
-                        if found.form != self.form:
-                            state = "other"
-                        paper.found, paper.number = found, found.number
-                        paper.answers = list(found.answers)
+                        paper.found, paper.number, paper.answers = found, found.number, list(found.answers)
+                        state = self._belongs(paper)
                     paper.state, self.progress = state, [n, len(papers)]
         finally:
             with self._lock:
                 self.papers = [p for p in self.papers if p.state != "new"]  # stopped: they can be chosen again
                 self.progress = None
+
+    def _belongs(self, paper: Paper) -> str:
+        """Its state. The first sheet tells what the others are, and with two versions the key and the marks too."""
+        form = replace(paper.found.form, tag=paper.found.form.code)
+        if self.form not in (None, form):
+            return "other"
+        if self.form is None:
+            version = self.versions(form.code) if form.tag else None
+            if form.tag and (not version or (version.options, len(version.key)) != (form.options, form.questions)):
+                return "unknown"
+            self.form, self.version = form, version
+            self.key = list(version.key) if version else [None] * form.questions
+            self.marks = list(version.marks) if version else [self.mark] * form.questions
+        if paper.version == "B":
+            paper.answers = self.version.to_first(paper.answers)
+        return "read"
 
     def stop(self) -> None:
         self._stopped = True
@@ -299,9 +325,10 @@ class Sheets:
         return self._change(lambda: setattr(self, "key", key), lambda: setattr(self, "key", before))
 
     def fits(self, answers: tuple[int, list[int], list[Fraction]] | None) -> bool:
-        """The exam Mateen wrote has as many questions and options as these sheets, and they do not have its key and marks yet."""
+        """The exam Mateen wrote has as many questions and options as these sheets, and they do not have its key and marks yet.
+        Sheets of two versions brought their own."""
         with self._lock:
-            return bool(answers and self.form and (self.form.options, self.form.questions) == (answers[0], len(answers[1])) and (self.key, self.marks) != answers[1:])
+            return bool(answers and self.form and not self.version and (self.form.options, self.form.questions) == (answers[0], len(answers[1])) and (self.key, self.marks) != answers[1:])
 
     def take_exam(self, answers: tuple[int, list[int], list[Fraction]] | None) -> str:
         """Its key and marks, together."""
@@ -352,6 +379,8 @@ class Sheets:
                 return "value"
             if not isinstance(answers, list) or len(answers) != len(self.key) or not all(a == -1 or _place(a, self.form.options) for a in answers):
                 return "value"
+            if paper.version == "B":
+                answers = self.version.to_first(answers)
             if any(p.number == number for p in self.papers if p is not paper and p.state in ("read", "approved")):
                 return "twice"
             before = paper.number, paper.answers, paper.state
@@ -398,7 +427,7 @@ class Sheets:
         book = Workbook()
         ws = book.active
         ws.title = "Sheets"
-        for col, title in enumerate(("University number", *range(1, count + 1), "Total", "Picture"), 1):
+        for col, title in enumerate(("University number", *range(1, count + 1), "Total", "Picture", *(["Version"] if self.version else [])), 1):
             put(ws, 1, col, title, head=True)
         for row, title, line in ((2, "Right answer", [says[k] for k in self.key]), (3, "Mark", self.marks)):
             for col, value in enumerate((title, *line), 1):
@@ -410,7 +439,9 @@ class Sheets:
                 put(ws, row, col, "-" if a == -1 else says[a])
             put(ws, row, total, f"=SUMPRODUCT((B{row}:{last}{row}=B$2:{last}$2)*B$3:{last}$3)", formula=True)
             put(ws, row, total + 1, paper.name)
-        for col in range(1, total + 2):
+            if self.version:
+                put(ws, row, total + 2, paper.version)
+        for col in range(1, total + 3):
             ws.column_dimensions[letter(col)].width = 20 if col == 1 else 30 if col > total else 9 if col == total else 5.5
         ws.freeze_panes = "B4"
         fit_page(ws)

@@ -122,6 +122,7 @@ class App:
         self._marker = Marker(self._engine, self._hand)
         self._sheets = Sheets()
         self._exam = Exam(self._engine, memory.parent / "exam.json" if memory else None)
+        self._sheets.versions = self._exam.versions.get
         self._outlined: tuple | None = None  # the outline of the course file, and which file it was
         self._shown: tuple | None = None  # the marks that the page showed before they are written
         self._out: Path | None = None
@@ -422,12 +423,12 @@ class App:
         self._exam.drop_file(name)
         return self.status()
 
-    def exam_save(self, digits: int) -> str:
+    def exam_save(self, digits: int, versions: bool = False) -> str:
         """In a new folder, inside the one the instructor chooses."""
-        if why := self._exam.check(digits):
+        if why := self._exam.check(digits, versions is True):
             return why
         folder = self._ask("folder")
-        return self._exam.save(Path(folder), digits) if folder else "cancelled"
+        return self._exam.save(Path(folder), digits, versions is True) if folder else "cancelled"
 
     def _outline(self) -> dict | None:
         """The outcomes and assessments of the open course file. Read again only when the file changed."""

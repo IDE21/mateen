@@ -5,6 +5,7 @@ What the page is given: names, texts and ids, never places. The questions themse
 
 import json
 import random
+import re
 import shutil
 import threading
 import zipfile
@@ -12,6 +13,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, fields, replace
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 
 from docx import Document
@@ -21,7 +23,7 @@ from docx.shared import Pt
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
-from .bubbles import Form, print_sheet
+from .bubbles import CODES, Form, print_sheet
 from .check import PAPER
 from .engine import SLOTS, EngineError, LocalModel
 from .files import TooLarge, check_size, new_file, save_new, save_own
@@ -30,6 +32,7 @@ from .marking import number as as_mark
 from .marking import told
 from .model import InputError
 from .report import _right_to_left
+from .versions import Versions, second
 from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, language, passages, sentences
 
 KINDS = {".docx", ".pdf", ".pptx"}
@@ -50,6 +53,14 @@ WORDS = {
         "choice": "اختر الإجابة الصحيحة", "judge": "صح أو خطأ", "essay": "أسئلة مقالية", "problem": "مسائل",
     },
 }  # fmt: skip
+
+
+# options that name the others by their place, or speak of all of them
+OTHERS = re.compile(r"\b(all|none|any|both|neither|most) of (the|these|them|those)\b|\b(above|below)\b|\b[a-d] (and|or|&) [a-d]\b|\bما (سبق|ذكر)\b|مما (سبق|ذكر)|(?<!\w)[أابجد] ?(و|أو) ?[أابجد](?!\w)", re.IGNORECASE)
+
+
+def _speaks_of_others(options: list[str]) -> bool:
+    return any(OTHERS.search(o) for o in options)
 
 
 def _slides(path: Path) -> list[tuple[str, str]]:
@@ -123,6 +134,7 @@ class Exam:
         self._stopped = False
         self._next = 1
         self.progress: list[int] | None = None
+        self.versions = Versions(kept.with_name("versions.json") if kept else None)
         self._empty()
         self._restore()
 
@@ -157,6 +169,7 @@ class Exam:
                 "stale": self._stale(),
                 "outcomes": self._outcomes(),
                 "bubbles": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items),
+                "two": sum(i.approved and i.kind in ("choice", "true", "false") for i in self.items) > 1,
             }
 
     def _outcomes(self) -> dict[str, list]:
@@ -404,30 +417,39 @@ class Exam:
         """The approved ones, in the order of the paper."""
         return sorted((i for i in self.items if i.approved), key=_order)
 
-    def check(self, digits: int = 0) -> str:
+    def check(self, digits: int = 0, versions: bool = False) -> str:
         """Why the files cannot be made, or nothing. digits: of the university number, for a bubble sheet and its key beside the paper."""
         with self._lock:
             if not self.ready():
                 return "none"
+            if versions and sum(_part(i) in ("choice", "judge") for i in self.ready()) < 2:
+                return "value"
             return "value" if type(digits) is not int or digits and (not 7 <= digits <= 10 or not self.sheet(digits)) else ""
 
-    def save(self, folder: Path, digits: int = 0) -> str:
+    def save(self, folder: Path, digits: int = 0, versions: bool = False) -> str:
         """The paper and the model answers, always in a new folder of their own that only this user can open: the answers are in it."""
         with self._lock:
-            if why := self.check(digits):
+            if why := self.check(digits, versions):
                 return why
             items = self.ready()
             tongue = language(" ".join(i.question for i in items))
-            files = [
-                ("paper", "Exam", ".docx", lambda path: _paper(path, items, tongue)),
-                ("key", "Exam answers", ".docx", lambda path: _key(path, items, tongue)),
-            ]
-            if digits:
-                sheet = self.sheet(digits)
-                files += [
-                    ("sheet", "Exam bubble sheet", ".pdf", lambda path: print_sheet(sheet[0], path)),
-                    ("sheetkey", "Exam bubble sheet - right answers", ".pdf", lambda path: print_sheet(*sheet[:1], path, sheet[1])),
-                ]
+            sheet, others, tags, letters = self.sheet(digits) if digits else None, None, (0, 0), WORDS[tongue]["letters"]
+            if versions:
+                try:
+                    others, tags = self._second(items, keep=bool(digits))
+                except OSError:
+                    return "locked"
+            made_of = [("", "", items, tags[0])] if not others else [("", " A", items, tags[0]), ("b", " B", others, tags[1])]
+            files = []
+            for kind, title, write in (("paper", "Exam{}", _paper), ("key", "Exam{} answers", _key)):
+                for name, letter, mine, _ in made_of:
+                    said = f" ({letters[name == 'b']})" if letter else ""
+                    files.append((kind + name, title.format(letter), ".docx", lambda path, write=write, mine=mine, said=said: write(path, mine, tongue, said)))
+            if sheet:
+                for kind, title in (("sheet", "Exam{} bubble sheet"), ("sheetkey", "Exam{} bubble sheet - right answers")):
+                    for name, letter, mine, tag in made_of:
+                        key = _answers([i for i in mine if _part(i) in ("choice", "judge")])[1] if kind == "sheetkey" else None
+                        files.append((kind + name, title.format(letter), ".pdf", partial(print_sheet, replace(sheet[0], tag=tag), key=key)))
             made, own = {}, new_file(folder, "Mateen exam", "")
             try:
                 own.mkdir(mode=0o700)
@@ -444,6 +466,15 @@ class Exam:
             self._near = any(own.resolve().is_relative_to(f.resolve()) for f in self._folders.values())
             self._keep()
         return ""
+
+    def _second(self, items: list[Item], keep: bool) -> tuple[list[Item], tuple[int, int]]:
+        """The questions of the second version, and the tags of the sheets of both. Only a bubble sheet needs its key kept."""
+        some = [i for i in items if _part(i) in ("choice", "judge")]
+        options, key = _answers(some)
+        order, turned = second(key, [_part(i) for i in some], [_speaks_of_others(i.options) for i in some], options, random.Random())
+        others = [some[n] if some[n].kind != "choice" else replace(some[n], options=[some[n].options[o] for o in t], right=t.index(some[n].right)) for n, t in zip(order, turned, strict=True)]
+        code = self.versions.add(options, key, [i.mark for i in some], order, turned).code if keep else 0
+        return [*others, *items[len(some):]], (code, code + CODES) if keep else (0, 0)
 
     # --- What the course file and the bubble sheets take from the paper as it was made
 
@@ -542,7 +573,7 @@ def _options(item: Item, w: dict) -> list[str]:
     return [f"{letter}. {text}" for letter, text in zip(w["letters"], item.options or (w["true"], w["false"]), strict=False)]
 
 
-def _paper(path: Path, items: list[Item], tongue: str) -> None:
+def _paper(path: Path, items: list[Item], tongue: str, version: str = "") -> None:
     w = WORDS[tongue]
 
     def each(doc, item):
@@ -553,14 +584,14 @@ def _paper(path: Path, items: list[Item], tongue: str) -> None:
             for _ in range(3 + 2 * max(1, len(item.points))):
                 _ruled(doc.add_paragraph())
 
-    doc = _document(w["exam"], items, w, each)
+    doc = _document(w["exam"] + version, items, w, each)
     first = doc.paragraphs[1]
     first.insert_paragraph_before(f"{w['name']}: {'.' * 45}    {w['number']}: {'.' * 25}")
     first.insert_paragraph_before(f"{w['total']}: {told(sum((i.mark for i in items), Fraction(0)))}")
     _write(doc, path)
 
 
-def _key(path: Path, items: list[Item], tongue: str) -> None:
+def _key(path: Path, items: list[Item], tongue: str, version: str = "") -> None:
     w = WORDS[tongue]
 
     def each(doc, item):
@@ -575,4 +606,4 @@ def _key(path: Path, items: list[Item], tongue: str) -> None:
             place = item.place if tongue == "en" else item.place.replace(", slide ", "، شريحة ").replace(", page ", "، صفحة ")
             doc.add_paragraph(f"{w['from']}: {place}").runs[0].font.size = Pt(9)
 
-    _write(_document(w["key"], items, w, each), path)
+    _write(_document(w["key"] + version, items, w, each), path)

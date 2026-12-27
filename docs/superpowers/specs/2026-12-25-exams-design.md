@@ -328,3 +328,11 @@ On the exam page, from approved questions only: how many questions and marks eac
 ## The model comes by itself (2026-12-27)
 
 The download of the main model begins when Mateen opens and there is none, says so in the conversation, and can be stopped. A stop is remembered: only the button goes on after it. Whoever chose a model once gets no other, even when its disk is not connected. It is not in the installer: a file of a GitHub release must be under 2 GiB, the model has 3 GB, and every update would carry it again. The models for handwriting still wait for the button.
+
+## Two versions of one exam (2026-12-27)
+
+- The second version has the same questions. Multiple choice and true or false are each put in another order, and so are the options, except where an option speaks of the others ("all of the above", "both A and B"). Essay questions and problems stay as they are. No reordered multiple-choice question has the right letter of the question in the same place on the first paper.
+- The sheet carries a second strip of squares: 10 bits for the exam, one for the version, four to check. Sheets printed before have none and are read as before. A damaged strip is refused, never guessed. The letter is printed for people too.
+- The keys and the order are kept in `versions.json` beside the settings, for the last 50 exams, readable by this user only. They outlive the exam on the page. On another computer such a sheet is told as unknown.
+- Answers are turned into the order of the first version as they are read, so the marks, the analysis, `sheets.xlsx` and the grade file know one order. Only the view of a single paper is turned back, because the instructor compares it with the picture.
+- Measured on 180 made photos (tilted, shaded, out of focus, a pen line over the tag on a third): 176 read right, 4 refused for their corners, none read as another version. Real printed sheets were not tried.

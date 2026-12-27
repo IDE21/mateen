@@ -4,7 +4,7 @@ No model takes part: the ink in each bubble is measured. With Pillow only: the p
 The sheet tells its own form in a strip of squares at the top, so nothing about it has to be remembered.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import combinations
 from math import atan2, hypot
@@ -37,6 +37,8 @@ CORNER, INNER = 8, 5  # the size of the four outer squares, and of the others
 ROUND = 4.4  # across a bubble
 STRIP, CELL = (81.8, 14), 3.3  # the first square of the strip, and the step
 BITS = 15
+TAG = 141.7, 14  # the first square of the tag: of which exam and version the sheet is. Without them there is none
+CODES = 1024  # of exams, from 1
 LETTERS = {"en": ("A", "B", "C", "D", "E"), "ar": (7, 8, 9, 10, 11)}
 
 
@@ -46,15 +48,24 @@ class Form:
     options: int  # 2 is true or false
     digits: int = 9  # of the university number
     language: str = "ar"
+    tag: int = 0  # the code of the exam, and CODES more on its second version
 
     def __post_init__(self):
-        if not (1 <= self.questions <= MOST and 2 <= self.options <= 5 and 7 <= self.digits <= 10 and self.language in LETTERS):
+        if not (1 <= self.questions <= MOST and 2 <= self.options <= 5 and 7 <= self.digits <= 10 and self.language in LETTERS and (self.tag == 0 or 0 < self.tag < 2 * CODES and self.tag % CODES)):
             raise ValueError("no such sheet")
 
     @property
     def bits(self) -> list[int]:
         value = (self.questions - 1) << 5 | (self.options - 2) << 3 | (self.digits - 7) << 1 | (self.language == "en")
-        return [value << 4 >> n & 1 | _check(value) >> n & 1 for n in range(BITS - 1, -1, -1)]
+        return _bits(value)
+
+    @property
+    def code(self) -> int:
+        return self.tag % CODES
+
+    @property
+    def second(self) -> bool:
+        return self.tag >= CODES
 
     @property
     def number(self) -> list[list[tuple[float, float]]]:
@@ -80,6 +91,18 @@ def _check(value: int) -> int:
         if rest >> n & 1:
             rest ^= 0b10011 << n - 4
     return rest
+
+
+def _bits(value: int) -> list[int]:
+    return [value << 4 >> n & 1 | _check(value) >> n & 1 for n in range(BITS - 1, -1, -1)]
+
+
+def _tag_of(bits: list[int]) -> int | None:
+    """0: none. A tag has three squares or more, so a single dark place is a stray mark."""
+    if sum(bits) < 2:
+        return 0
+    whole = int("".join(map(str, bits)), 2)
+    return whole >> 4 if _check(whole >> 4) == whole & 15 and (whole >> 4) % CODES else None
 
 
 def form_of(bits: list[int]) -> Form | None:
@@ -130,6 +153,12 @@ def draw(form: Form, dots: int = 12) -> Image.Image:
     for n, bit in enumerate(form.bits):
         if bit:
             box(STRIP[0] + CELL * n, STRIP[1], CELL - 0.3, fill=0)
+    if form.tag:
+        for n, bit in enumerate(_bits(form.tag)):
+            if bit:
+                box(TAG[0] + CELL * n, TAG[1], CELL - 0.3, fill=0)
+        box(141, 23, 8, outline=0, width=max(1, dots // 4))
+        text(141, 23, LETTERS[form.language][form.second], 5)
 
     about = ("Name", "Course") if english else (0, 2)
     for n, said in enumerate(about):
@@ -357,6 +386,10 @@ def fills(photo: Image.Image) -> tuple[Form, list[list[float]], list[list[float]
     form = form_of([int(v > 0.5) for v in strip])
     if form is None:
         raise NoSheet("strip")
+    tag = _tag_of([int(flat.at(TAG[0] + CELL * n, TAG[1]) > 0.5) for n in range(BITS)])
+    if tag is None:
+        raise NoSheet("strip")
+    form = replace(form, tag=tag)
     empty = _empty(form)
     number, answers = ([[(flat.at(*p) - empty[p]) / (1 - empty[p]) for p in line] for line in part] for part in (form.number, form.answers))
     return form, number, answers, flat.page
