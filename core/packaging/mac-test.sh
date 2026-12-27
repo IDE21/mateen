@@ -65,6 +65,12 @@ for name in whole pdf; do
   cp "$folder/result.json" "$results/$name.json"
   passed "$results/$name.json"
 done
+folder="$work/course ملفات المقرر"  # a whole Arabic course without a model, compared with the answers
+uv run --no-sync python packaging/course-trial.py make "$folder"
+try "$folder" 180 --course
+screencapture -x "$results/course.png" || true
+closed
+uv run --no-sync python packaging/course-trial.py check "$folder" "$results/course"
 folder=$(new_case force)
 try "$folder" 180 --hold
 pgrep -x llama-server >/dev/null || { echo "the model was not running, so this proves nothing"; exit 1; }

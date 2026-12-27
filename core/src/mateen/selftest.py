@@ -5,17 +5,23 @@ the course is read from those and checked in the window, not taken from course.t
 so that whoever runs the test can end Mateen by force and see whether the model ends too. With --get only the button that brings
 the model is pressed: the real file comes from the internet, is stopped once on the way, and must start. With --update the
 instructor allows updates and presses the button: FOLDER/update-test.json says where the test's release is and which key signed it.
+With --course a whole Arabic course is done without a model, from its files to the official form and the course file: packaging/course-trial.py
+makes FOLDER and compares what came out with the answers.
 """
 
 import json
+import re
 import sys
 import time
 import traceback
 from pathlib import Path
 
+from openpyxl import load_workbook
+
 from . import update
 from .engine import LocalModel
 from .sheets import works
+from .words import AR_AWAY, AR_STATUSES, HEADS
 
 LIMIT = 240
 GET_LIMIT = 900
@@ -32,12 +38,17 @@ CHECK = """(async () => {
     const input = async (key, value) => {
       const e = document.querySelector(`[data-key="${key}"]`); e.value = value; e.onchange(); await chain };
     const tab = name => document.querySelector(`[data-key=tab${name}]`).click();
+    const targets = TARGETS, links = LINKS;
     tab('course'); for (const [f, v] of Object.entries(TYPED)) await input('course,0,' + f, v);
-    tab('clos'); for (const c of D.clos) await input(`clos,${c.row},target`, '75%');
+    tab('clos'); for (const c of D.clos) await input(`clos,${c.row},target`, targets[c.code] || '75%');
     tab('assessments'); document.getElementById('compared').click(); await chain;
     tab('questions');
-    for (const [i, q] of [...D.questions].entries())
-      await edit('change', 'questions', q.row, 'outcome', D.clos[i % D.clos.length].code);
+    for (const [i, q] of [...D.questions].entries()) {
+      const link = links.filter(k => k.assessment === q.assessment && q.text.includes(k.words));
+      if (links.length && link.length !== 1) throw `${link.length} answers for question ${q.row}`;
+      if (links.length && link[0].marks !== String(q.marks)) throw `question ${q.row}: ${q.marks} marks, not ${link[0].marks}`;
+      await edit('change', 'questions', q.row, 'outcome', links.length ? link[0].outcome : D.clos[i % D.clos.length].code) }
+    if (links.length && D.questions.length !== links.length) throw `${D.questions.length} questions, not ${links.length}`;
     for (let i = 0; i < 50; i++) {
       const b = document.querySelector('.head .act'); if (!b) break; b.click(); await chain }
     for (const {row} of D.questions.filter(q => !q.checked)) {  // the specification contradicts it: confirmed alone
@@ -57,6 +68,58 @@ def _until(test, what: str, limit: float = LIMIT):
             return value
         time.sleep(0.02)
     raise TimeoutError(what)
+
+
+def _check_script(targets: dict, links: list) -> str:
+    said = {"TYPED": TYPED, "TARGETS": targets, "LINKS": links}
+    return re.sub("TYPED|TARGETS|LINKS", lambda m: json.dumps(said[m[0]], ensure_ascii=False), CHECK)
+
+
+def _type_marks(path: Path, items: list[str], marks: dict[str, list]) -> None:
+    """In the file that Mateen made, in its own Arabic words, as an instructor would in Excel."""
+    book = load_workbook(path)
+    ws = book.worksheets[0]
+    at = {c.value: c.column for c in ws[1]}
+    for row in range(2, ws.max_row + 1):
+        if number := ws.cell(row, at[HEADS["student_id"]]).value:
+            status, *scores = marks[str(number)]
+            ws.cell(row, at[HEADS["status"]]).value = AR_STATUSES[status or "active"]
+            for item, score in zip(items, scores, strict=True):
+                ws.cell(row, at[item]).value = AR_AWAY.get(score, score)
+    book.save(path)
+
+
+def _course(app, page, folder: Path, result: dict) -> None:
+    trial = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
+    app._ask = lambda kind: [str(folder / n) for n in trial["files"]] if kind == "files" else str(folder / "form.docx")
+    page("document.querySelector('[data-pick=files]').click()")
+    _until(lambda: page("!document.getElementById('read').disabled"), "the files were not taken")
+    page("document.getElementById('read').click()")
+    _until(lambda: page("document.body.dataset.stage") == "check", "the files were not read")
+    page(_check_script(trial["targets"], trial["links"]))
+    checked = _until(lambda: page("document.body.dataset.checked"), "the check did not end")
+    if checked != "work":
+        raise RuntimeError(f"not approved: {checked} {page('window.leftOver')} {app.status()['problems']}")
+    questions = app.review()["questions"]
+    items = [next(q["item"] for q in questions if q["assessment"] == k["assessment"] and k["words"] in q["text"]) for k in trial["links"]]
+    _until(lambda: "students" in app.status()["files"], "the class list was not kept")
+    page("document.getElementById('template').click()")
+    _until(lambda: page("document.getElementById('f-grades').textContent"), "no grade file was made")
+    _until(lambda: page("document.getElementById('seenlist').innerText.includes('فاضية')"), "the empty cells were not told")
+    _type_marks(app._files["grades"], items, trial["marks"])
+    page("dispatchEvent(new Event('focus')); 0")  # back from Excel
+    _until(lambda: page("document.getElementById('seenlist').innerText.includes('متوسط')"), "the marks were not told")
+    result["seen"] = page("document.getElementById('seenlist').innerText")
+    page("document.getElementById('start').click()")
+    _until(lambda: page("document.body.dataset.stage") == "end" or app.status()["phase"] == "failed", "the work did not end")
+    page("document.getElementById('fillnow').click()")
+    _until(lambda: "form" in app.status()["kinds"].values() and page("document.body.dataset.phase") == "done", "the form was not filled")
+    result["text"] = page("document.querySelector('main').innerText")
+    page("document.getElementById('filego').click()")
+    _until(lambda: page("typeof CF !== 'undefined' && !!CF?.mine"), "no course file was made")
+    result["course_file"], result["status"] = app.course_file(), app.status()
+    page("go('end'); draw(); 0")
+    result["ok"] = result["status"]["phase"] == "done"
 
 
 def run(app, window) -> None:
@@ -102,6 +165,14 @@ def run(app, window) -> None:
             save()
             return  # Mateen closes by itself, and the installer goes on
 
+        if "--course" in sys.argv:
+            _course(app, page, folder, result)
+            result["seconds"] = round(time.monotonic() - begun, 1)
+            save()
+            time.sleep(4)  # long enough for a picture of the window
+            window.destroy()
+            return
+
         if "--get" in sys.argv:
             result["model_at_first"] = page("document.getElementById('f-model').textContent")
             if not result["model_at_first"]:
@@ -130,7 +201,7 @@ def run(app, window) -> None:
             page("document.getElementById('read').click()")
             _until(lambda: page("document.body.dataset.stage") == "check", "the files were not read")
             result["read"] = {k: len(v) for k, v in app.review().items() if isinstance(v, list)}
-            page(CHECK.replace("TYPED", json.dumps(TYPED)))
+            page(_check_script({}, []))
             checked = _until(lambda: page("document.body.dataset.checked"), "the check did not end")
             if checked != "work":
                 raise RuntimeError(f"not approved: {checked} {page('window.leftOver')} {app.status()['problems']}")
