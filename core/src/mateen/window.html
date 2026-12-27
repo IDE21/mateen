@@ -61,10 +61,24 @@ progress{width:100%;accent-color:var(--teal)}
 #splash.on b{animation:rise .9s cubic-bezier(.16,1,.3,1) .7s both}#splash.on span{animation:rise .9s cubic-bezier(.16,1,.3,1) 1.15s both}}
 @keyframes draw{to{stroke-dashoffset:0}}@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}@keyframes glow{from{opacity:.35}to{opacity:.95}}@keyframes sweep{to{background-position:-60% 0}}
 @media(prefers-reduced-motion:reduce){#splash path{stroke-dashoffset:0}#splash.on svg{opacity:.4}#splash i::after{display:none}}
+dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;background:none;overflow:hidden}#tour::backdrop{background:none}
+#hole{position:absolute;border-radius:12px;box-shadow:0 0 0 200vmax rgba(4,14,12,.72),0 0 0 3px var(--teal),0 0 34px 6px var(--teal);pointer-events:none}#hole.none{box-shadow:0 0 0 200vmax rgba(4,14,12,.72)}
+.box{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:0 18px 60px rgba(0,0,0,.35)}.box h2{font-size:20px;margin:0 0 8px}.box p{margin:0 0 14px}
+#tour .box{position:absolute;width:min(430px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto}#dots{display:flex;gap:6px;flex:1}#dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}#dots i.on{background:var(--teal)}
+.box .foot{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}.demo{background:var(--tint);border-radius:10px;padding:10px 14px;margin:0 0 6px;font-size:14px}.demo div{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:4px 0}.demo small{color:var(--mute)}.demo meter{width:110px;flex:none}.demo meter+span{width:92px;text-align:end}.demo div>:first-child{flex:1}
+#rating{padding:0;border-radius:16px;background:none;width:min(460px,calc(100vw - 32px));max-width:none;margin:auto}#rating::backdrop{background:rgba(4,14,12,.72)}#stars{display:flex;gap:4px;margin:0 0 14px;justify-content:center}#stars button{border:0;background:none;font-size:38px;line-height:1.2;padding:2px 6px;color:var(--mute)}#stars button.on{color:var(--teal)}
+nav .low{margin-top:auto}nav .low~#made{margin-top:0}
+@media(prefers-reduced-motion:no-preference){#hole,#tour .box{transition:left .3s,top .3s,width .3s,height .3s}}
+@media(max-width:700px){nav .low{margin:0}}
 </style></head><body>
 <div id="splash" aria-hidden="true"><svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice"><path pathLength="1" opacity="0.3" d="M-40 505L520 617Q560 625 600 605L1240 255"/><path pathLength="1" opacity="0.65" d="M-40 550L520 662Q560 670 600 650L1240 300"/><path pathLength="1" opacity="1" d="M-40 585L520 697Q560 705 600 685L1240 335"/><path pathLength="1" opacity="0.5" d="M-40 640L520 752Q560 760 600 740L1240 390"/><path pathLength="1" opacity="0.3" d="M-40 705L520 817Q560 825 600 805L1240 455"/><path pathLength="1" opacity="0.16" d="M-40 780L520 892Q560 900 600 880L1240 530"/></svg><i></i><b>متين</b><span>تم تطويره من قبل عناد الروقي</span></div>
+<dialog id="tour" aria-labelledby="tourname"><div id="hole"></div><div class="box" id="tourbox"></div></dialog>
+<dialog id="rating" aria-labelledby="ratename"><div class="box"><h2 id="ratename">كيف كان متين معك؟</h2><p class="mute">اختر من نجمة إلى خمس</p><div id="stars" role="group" aria-label="عدد النجوم"></div>
+<label>وش أعجبك؟ وش نحسّن؟ (اختياري)<textarea id="ratesaid" dir="auto" rows="4" maxlength="600"></textarea></label>
+<p class="mute" style="margin-top:10px">بفتح لك صفحة متين في GitHub والتقييم مكتوب فيها، وأنت ترسله من هناك بحسابك. الصفحة عامة، فلا تكتب اسم طالب أو رقمه.</p><p class="miss" id="ratewhy" role="alert"></p>
+<div class="foot"><button id="ratesend" class="go">افتح صفحة الإرسال</button><button id="rateclose">إلغاء</button></div></div></dialog>
 <nav aria-label="مراحل العمل"><picture><source srcset="{{dark}}" media="(prefers-color-scheme:dark)"><img src="{{light}}" alt="متين"></picture>
-<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button><button id="made" title="افتح موقعه">تم تطويره من قبل عناد الروقي</button></nav>
+<button data-stage="files">1. الملفات</button><button data-stage="check">2. التأكد</button><button data-stage="work">3. العمل</button><button data-stage="end">4. الاعتماد</button><button data-stage="exam" class="apart">أسئلة الاختبار</button><button data-stage="hand">خط اليد</button><button data-stage="bubbles">ورقة التظليل</button><button id="tourgo" class="low">جولة في متين</button><button id="ratego">قيّم متين</button><button id="made" title="افتح موقعه">تم تطويره من قبل عناد الروقي</button></nav>
 <aside aria-label="متين"><div id="log" aria-live="polite"></div><div id="acts"></div><form id="ask"><input id="free" maxlength="1000" autocomplete="off" dir="auto" placeholder="اسأل متين" aria-label="اسأل متين"><button>إرسال</button></form></aside>
 <main>
 <div class="warn" id="problems" role="alert" hidden><b></b><ul></ul></div>
@@ -99,6 +113,7 @@ progress{width:100%;accent-color:var(--teal)}
 <p class="mute">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
 <div id="formleft"></div>
 <div id="suggest"></div>
+<div class="card row" id="rateask" style="margin-top:18px" hidden><div><b>كيف كان متين معك؟</b><span class="mute">رأيك يساعدنا نحسّنه</span></div><button id="rateno">لا، شكرًا</button><button id="rateyes" class="act">قيّمه</button></div>
 <div class="end"><button id="again">ابدأ مقرر ثاني</button></div>
 </section>
 <section id="s-hand" hidden>
@@ -620,7 +635,7 @@ function paint(moved){
   const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true,bubbles:true,exam:true};
   document.querySelectorAll('[data-stage]').forEach(b=>{b.disabled=busy||!open[b.dataset.stage];b.classList.toggle('done',{files:!!S.check,check:!!S.approved,work:S.outputs.length>0,end:false,hand:false,bubbles:false,exam:false}[b.dataset.stage]);b.dataset.stage===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current')});
   for(const x of ['files','check','work','end','hand','bubbles','exam'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
-  getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();exam();examwatcher();
+  $('rateask').hidden=!S.rate;getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();exam();examwatcher();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
   const kept=Object.entries(S.waiting||{});$('waiting').hidden=!kept.length&&!S.survey;$('waiting').textContent=[kept.length?`عندي بعد ${kept.map(([k,n])=>`${KEPT[k]} «\u2068${n}\u2069»`).join('، و')}. أستعمله بعد ما تعتمد ملف المقرر.`:'',S.survey?`${kept.length?'و':''}عندي استبيان الطلاب «\u2068${S.survey}\u2069». ألخّصه لك وقت التحقق، في تبويب المقرر.`:''].filter(Boolean).join(' ');
   $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;$('formdrop').hidden=!S.files.form;$('formdrop').disabled=busy;
@@ -890,11 +905,54 @@ $('get').onclick=()=>call(async()=>{S=await api().get_model();draw()});
 $('getstop').onclick=()=>call(async()=>{S=await api().stop_getting();draw()});
 $('opengrades').onclick=()=>api().open_file('grades');
 $('cancel').onclick=()=>{halted=true;$('cancel').disabled=true;api().cancel().finally(()=>$('cancel').disabled=false)};
+// The tour. It points at the page itself. The numbers in it are invented, and it says so.
+const demo=(...rows)=>el('div',{className:'demo'},el('small',{textContent:'مثال مخترع'}),...rows.map(r=>el('div',{},...r)));
+const TOUR=[
+  {title:'أهلاً بك في متين',text:'أساعدك في شغل جودة المقرر: من ملفاتك إلى مصفوفة المخرجات وتقرير المقرر. تبي آخذك بجولة سريعة؟ أقل من دقيقتين.'},
+  {at:'nav [data-stage=files]',title:'عطني ملفاتك كلها مرة وحدة',text:'التوصيف وأوراق الأسئلة وكشف الدرجات واستبيان الطلاب، بصيغة Excel أو Word أو PDF. أعرف كل ملف من اللي فيه. وملفاتك تبقى على جهازك.'},
+  {at:'nav [data-stage=check]',title:'أقرأ وأرتّب، وأنت تتأكد',text:'أطلّع المخرجات والأوزان والأسئلة والمواضيع، وأقول لك من وين جبت كل معلومة. واللي ما ألقاه أسألك عنه وما أخمّنه.',demo:()=>demo([el('span',{textContent:'اكتب استعلام يعرض أسماء الموظفين'}),el('b',{textContent:'المخرج 2.2'})])},
+  {at:'nav [data-stage=work]',title:'أحسب لك تحقق المخرجات',text:'من درجات طلابك لكل سؤال، أحسب كم طالب حقق كل مخرج وأقارنه بالمستهدف. المعادلات ظاهرة لك في ملف Excel.',demo:()=>demo(...[['المخرج 1.1',82,75],['المخرج 2.2',58,65]].map(([n,v,t])=>[el('span',{textContent:n}),el('meter',{min:0,max:100,value:v}),el('span',{className:v>=t?'met':'miss',textContent:`${v}% ${v>=t?'تحقق':'ما تحقق'}`})]))},
+  {at:'nav [data-stage=end]',title:'تقرير المقرر جاهز لمراجعتك',text:'مسودة التقرير، ونموذج TP-154 الرسمي معبّى إذا عطيتني نسخة فاضية منه، وملف يبيّن مصدر كل رقم. واللي باقي عليك يكون واضح.'},
+  {at:'nav [data-stage=exam]',title:'أسئلة اختبار من محاضراتك',text:'أكتب أسئلة مع إجاباتها النموذجية، وأجهز نموذجين أ و ب، وأوريك أي مخرج ما عليه سؤال. وما يدخل الورقة إلا اللي تعتمده.'},
+  {at:'nav [data-stage=hand]',title:'أساعدك في التصحيح',text:'أقرأ الإجابات المكتوبة بخط اليد وأقترح درجاتها على إجابتك النموذجية. ومن «ورقة التظليل» أقرأ إجابات الاختيارات وأقارنها بالصحيحة. الصور تنعالج على جهازك.'},
+  {at:'#ask',title:'اسألني في أي وقت',text:'اكتب سؤالك هنا عن المخرجات أو التقرير أو طريقة الاستخدام. أجاوب في شغل المقرر والجودة بس.'},
+  {title:'أهم شي: راجع النتايج دايم',text:'أنا مساعد وممكن أغلط، حتى لو كان الناتج مرتّب. قبل ما تعتمد أي شي:\n• قارن الأوزان والدرجات بملفاتك.\n• تأكد إن كل سؤال مربوط بمخرجه الصحيح.\n• اقرأ كل نص وسؤال كتبته وعدّله.\nالقرار الأخير لك دايم.'},
+];
+let at_step=0;
+const place_tour=()=>{const s=TOUR[at_step],box=$('tourbox'),hole=$('hole'),W=innerWidth,H=innerHeight,r=s.at&&document.querySelector(s.at)?.getBoundingClientRect(),seen=r&&r.width>0&&r.bottom>0&&r.top<H&&r.right>0&&r.left<W;
+  const w=box.offsetWidth,h=box.offsetHeight,fit=(v,most)=>Math.max(16,Math.min(v,most-16));let x=(W-w)/2,y=(H-h)/2;
+  if(seen){const p=5;Object.assign(hole.style,{left:r.left-p+'px',top:r.top-p+'px',width:r.width+2*p+'px',height:r.height+2*p+'px'});
+    if(r.left-w-24>=16){x=r.left-w-24;y=r.top-10}else if(r.top>H/2){x=r.left;y=r.top-h-24}else{x=r.right-w;y=r.bottom+24}}
+  else Object.assign(hole.style,{left:W/2+'px',top:H/2+'px',width:0,height:0});
+  hole.classList.toggle('none',!seen);box.style.left=fit(x,W-w)+'px';box.style.top=fit(y,H-h)+'px'};
+const step_tour=n=>{at_step=n;const s=TOUR[n];if(s.at)document.querySelector(s.at)?.scrollIntoView({block:'nearest',inline:'nearest'});const first=!n,last=n===TOUR.length-1;
+  const next=el('button',{className:'go',id:'tournext',textContent:first?'إيه، ورّني':last?'فهمت، نبدأ':'التالي',onclick:()=>last?end_tour():step_tour(n+1)});
+  $('tourbox').replaceChildren(el('h2',{id:'tourname',textContent:s.title}),el('p',{style:'white-space:pre-line',textContent:s.text}),...(s.demo?[s.demo()]:[]),
+    el('div',{className:'foot'},...(first?[]:[el('div',{id:'dots',role:'img','aria-label':`${n} من ${TOUR.length-1}`},...TOUR.slice(1).map((_,i)=>el('i',{className:i===n-1?'on':''})))]),
+      ...(first?[el('button',{textContent:'لا، شكرًا',onclick:()=>end_tour()})]:last?[]:[el('button',{textContent:'إنهاء',onclick:()=>step_tour(TOUR.length-1)})]),...(n>1?[el('button',{textContent:'السابق',onclick:()=>step_tour(n-1)})]:[]),next));
+  place_tour();next.focus({preventScroll:true})};
+const end_tour=()=>{$('tour').close()};
+const start_tour=n=>{if($('tour').open||$('rating').open)return;$('tour').showModal();step_tour(n)};
+$('tour').onclose=()=>{if(S.tour){S.tour=false;api().tour_seen()}};
+$('tour').onkeydown=e=>{if(e.key==='ArrowLeft'&&at_step&&at_step<TOUR.length-1)step_tour(at_step+1);if(e.key==='ArrowRight'&&at_step>1)step_tour(at_step-1)};
+addEventListener('resize',()=>{if($('tour').open)place_tour()});
+$('tourgo').onclick=()=>start_tour(1);
+// The rating. Mateen sends nothing: it opens a page with the words in it, and the instructor sends it there.
+let stars=0;
+const RWHY={stars:'اختر عدد النجوم أول.',long:'النص طويل. خلّه أقل من 600 حرف.',private:'فيه رقم طويل أو بريد، والصفحة عامة يشوفها الكل. شِله وحاول مرة ثانية.',browser:'ما قدرت أفتح المتصفح. حاول مرة ثانية.'};
+const star=n=>{stars=n;$('stars').replaceChildren(...[1,2,3,4,5].map(i=>el('button',{type:'button',className:i<=stars?'on':'',textContent:i<=stars?'★':'☆','aria-label':`${i} من 5`,'aria-pressed':String(i===stars),onclick:()=>{star(i);$('stars').children[i-1].focus()}})));$('ratewhy').textContent=''};
+const open_rating=()=>{if($('tour').open||$('rating').open)return;star(0);$('rating').showModal()};
+$('ratego').onclick=$('rateyes').onclick=open_rating;
+$('rateclose').onclick=()=>$('rating').close();
+$('rateno').onclick=()=>call(async()=>{await api().rate_later();S.rate=false;draw()});
+$('ratesaid').oninput=()=>{$('ratewhy').textContent=''};
+$('ratesend').onclick=()=>call(async()=>{const why=await api().rate(stars,$('ratesaid').value);if(why){$('ratewhy').textContent=RWHY[why];return}
+  S.rate=false;$('ratesaid').value='';$('rating').close();draw();say('فتحت لك صفحة التقييم في المتصفح. التقييم ما يوصلنا إلا إذا أرسلته من هناك. شكرًا لك.')});
 // The opening: at least SPLASH milliseconds from the moment it is seen, and until the page under it is ready.
 const SPLASH=3400;
 {const e=$('splash');let begun=0;
   const begin=()=>{if(begun)return;begun=performance.now();e.classList.add('on');
-    const look=()=>{const t=performance.now()-begun;if(t<SPLASH||!document.body.dataset.phase&&t<10000){setTimeout(look,Math.max(60,SPLASH-t));return}e.classList.add('off');setTimeout(()=>e.remove(),700)};look()};
+    const look=()=>{const t=performance.now()-begun;if(t<SPLASH||!document.body.dataset.phase&&t<10000){setTimeout(look,Math.max(60,SPLASH-t));return}e.classList.add('off');setTimeout(()=>{e.remove();if(S.tour)start_tour(0)},700)};look()};
   requestAnimationFrame(begin);setTimeout(begin,1500)}
 window.addEventListener('pywebviewready',async()=>{S=await api().status();stage='';go('files');if(S.getting?.alone&&S.getting.state)say(`أنزّل الحين النموذج اللي يساعدني أقترح المخارج وأكتب الأسئلة (${GB(S.getting.all)}). ينزل مرة وحدة، وملفاتك ما يطلع منها شي. كمّل شغلك، وإذا نتك محدود أوقفه من صف «النموذج المحلي».`);if(S.update?.on)newswatch(20)});
 </script></body></html>

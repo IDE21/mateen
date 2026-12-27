@@ -475,3 +475,12 @@ alone with its instructions (it can be talked out of them); the model behind che
 - Answers in words give the share of the good answers. They give an average of five only when the file shows that the scale has five steps. Answers in numbers wait until the instructor says what the best number is.
 - The summary goes into section E after the instructor reads it. A text that stands there is replaced only after a yes.
 - Tried with invented files only.
+
+## The tour and the rating (asked for by the owner, 2026-12-27)
+
+- After the opening screen Mateen offers a tour of nine cards. It is offered until the instructor takes or refuses it, once for each computer, and a button shows it again. It points at the page itself; its numbers are marked as invented.
+- Ending the tour early leads to the last card, which says that Mateen can be wrong and what to check.
+- The rating is one to five stars and a comment. Mateen sends nothing: it opens a new issue of the project in the browser with the text in it, and the instructor sends it there or does not. It holds the stars, the words and the version of Mateen.
+- A comment with a long number or an address is refused, because the page is public.
+- After a report Mateen asks for a rating until the instructor rates or refuses.
+- Limit: sending needs a GitHub account, which many instructors may not have.

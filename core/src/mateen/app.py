@@ -16,6 +16,7 @@ import webbrowser
 from base64 import b64encode
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 from . import chat, review, transfer, update
 from .assessment import Change, compare
@@ -77,6 +78,9 @@ LEFT_OUT = {  # what a file is that has no place among the course files, by its 
 MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
+
+RATINGS = "https://github.com/IDE21/mateen/issues/new"
+COMMENT = 600  # letters: it goes in an address, and those have a limit
 
 
 def _memory() -> Path:
@@ -153,6 +157,8 @@ class App:
         model = self._remembered().get("model")
         if isinstance(model, str) and Path(model).is_file():
             self._files["model"] = Path(model)
+        kept = self._remembered()
+        self._tour, self._rate = bool(memory) and kept.get("tour") is not True, bool(memory) and "rated" not in kept  # what to offer
         form = self._remembered().get("form")  # the same for every course
         if isinstance(form, str) and form and Path(form).is_file():
             self._files["form"] = Path(form)
@@ -209,6 +215,8 @@ class App:
             "formwhy": self._formwhy,
             "waiting": {k: p.name for k, p in self._waiting.items()},
             "gradeswhy": self._gradeswhy,
+            "tour": self._tour,
+            "rate": self._rate,
             "survey": self._survey_file.name if self._survey_file else "",
             "getting": {
                 "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
@@ -829,6 +837,34 @@ class App:
     def site(self) -> None:
         """The programmer's site, in the browser. Only this address: the page cannot ask for another."""
         webbrowser.open(chat.SITE)
+
+    def tour_seen(self) -> None:
+        """Taken or refused: it is not offered again. The page can still show it."""
+        self._tour = False
+        self._remember(tour=True)
+
+    def rate(self, stars: int, text: str) -> str:
+        """Open a page of the project with the rating written in it. The instructor sends it there, or does not. Returns why not.
+
+        It holds the stars, the words and the version, and nothing about the course or this computer.
+        """
+        if type(stars) is not int or not 1 <= stars <= 5:
+            return "stars"
+        text = str(text or "").strip()
+        if len(text) > COMMENT:
+            return "long"
+        if re.search(r"\d{6}", re.sub(r"[\s\-]", "", text)) or "@" in text:  # a student's number or an address. The page is public
+            return "private"
+        said = {"title": f"تقييم متين: {stars}/5", "body": f"التقييم: {'★' * stars}{'☆' * (5 - stars)} ({stars}/5)\n\n{text}\n\nMateen {update.VERSION}"}
+        if not webbrowser.open(f"{RATINGS}?{urlencode(said)}"):
+            return "browser"
+        self.rate_later()
+        return ""
+
+    def rate_later(self) -> None:
+        """Rated or refused: it is not asked again. The page can still show it."""
+        self._rate = False
+        self._remember(rated=True)
 
     def _link(self, run: dict, path: Path, model: Path, spec, questions) -> None:
         linked, left, trouble = list(questions), list(range(len(questions))), ""
