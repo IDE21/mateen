@@ -52,7 +52,7 @@ sys.exit(not r["ok"])
 P
 }
 : > "$work/network"
-open -n "$app"; sleep 8; screencapture -x "$results/opened.png" || true
+open -n "$app"; sleep 13; screencapture -x "$results/opened.png" || true
 pkill -x Mateen; sleep 2
 came=$(cat "$own"/model/* 2>/dev/null | wc -c)  # the model began to come by itself. The next steps start without it
 if [ "$came" -eq 0 ]; then echo "the model did not begin to come by itself"; exit 1; fi

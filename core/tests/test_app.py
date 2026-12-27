@@ -58,11 +58,11 @@ def test_the_page_can_call_only_these():
     assert not [n for n in vars(App()) if n[0] != "_"]
 
 
-def test_mateen_opens_with_its_name_and_its_developer_for_three_seconds():
+def test_mateen_opens_with_its_name_and_its_developer_for_five_seconds():
     text = page()
     splash = re.search(r'<div id="splash".*?</div>', text, re.DOTALL)[0]
-    assert "متين" in splash and "عناد الروقي" in splash
-    assert int(re.search(r"const SPLASH=(\d+)", text)[1]) >= 3000
+    assert "متين" in splash and splash.index("تم تطويره من قبل عناد الروقي") < splash.index("Developed by Enad Alruqi")
+    assert int(re.search(r"const SPLASH=(\d+)", text)[1]) >= 5000
     assert "prefers-reduced-motion:reduce" in text and "{{" not in text
 
 
