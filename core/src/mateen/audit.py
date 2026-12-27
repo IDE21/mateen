@@ -29,8 +29,9 @@ def write_audit(
     inputs: list[Path],
     students: list[Student],
     drafts: tuple[Path, Drafts] | None = None,
+    form: tuple[Path, list[str]] | None = None,
 ) -> None:
-    """inputs is [course file, grade file]; drafts is the reviewed file and what was accepted from it."""
+    """inputs is [course file, grade file]; drafts is the reviewed file and what was accepted from it; form is the empty form and what was left in it."""
     columns = item_columns(inputs[1])
     first, last = students[0].row, students[-1].row
     clos = []
@@ -59,6 +60,7 @@ def write_audit(
             "model": drafts[1].model,
             "accepted": [r.place for r in drafts[1].rows],
         },
+        "form": form and {**_source(form[0]), "left": form[1]},
         "marks_from_photos": photo_papers(inputs[1]),
         "policy": {
             "mastery_threshold": float(course.threshold),

@@ -87,7 +87,8 @@ progress{width:100%;accent-color:var(--teal)}
 <h2>الدرجات</h2><div class="card">
 <div class="row"><div><b>ما عندك كشف بدرجة كل سؤال؟</b><span class="mute">أجهز لك ملف Excel فيه خانة لكل سؤال. إذا اخترت كشف أسماء طلابك أعبّي الصفوف برموز عشوائية</span><br><bdi dir="ltr" class="name" id="f-students"></bdi></div><button data-pick="students">كشف الطلاب</button><button id="template">جهّز الملف</button></div>
 <div class="row"><div><b>كشف الدرجات</b><span class="mute">أحسب منه تحقق كل مخرج</span><br><bdi dir="ltr" class="name" id="f-grades"></bdi></div><button id="opengrades" hidden>فتح</button><button data-pick="grades">اختيار</button></div>
-<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div></div>
+<div class="row"><div><b>الاقتراحات بعد مراجعتك</b><span class="mute">اختياري، ملف drafts.xlsx بعد ما تقبل أو ترفض كل اقتراح</span><br><bdi dir="ltr" class="name" id="f-drafts"></bdi></div><button data-pick="drafts">اختيار</button></div>
+<div class="row"><div><b>نموذج تقرير المقرر الرسمي TP-154</b><span class="mute">اختياري. عطني نسخة فاضية منه بصيغة Word، عربي أو إنجليزي، وأعبّيها لك. نسختك ما تتغير، وأتذكرها للمقررات الجاية</span><br><bdi dir="ltr" class="name" id="f-form"></bdi></div><button id="formdrop" hidden>لا تعبّيه</button><button data-pick="form">اختيار</button></div></div>
 <div class="end" id="begin"><button class="go" id="start" disabled>ابدأ</button><span class="mute" id="why">اختر كشف الدرجات أول.</span></div>
 </section>
 <section id="s-end" hidden>
@@ -95,6 +96,7 @@ progress{width:100%;accent-color:var(--teal)}
 <h2>تحقق المخرجات</h2><div class="card" id="results"></div>
 <h2>الملفات</h2><div class="card" id="outputs"></div>
 <p class="mute">محفوظة في مجلد <bdi id="folder"></bdi> جنب كشف الدرجات.</p>
+<div id="formleft"></div>
 <div id="suggest"></div>
 <div class="end"><button id="again">ابدأ مقرر ثاني</button></div>
 </section>
@@ -185,6 +187,12 @@ const list=(id,lines)=>{$(id).hidden=!lines.length;const all=grouped(lines),few=
 // The same mistake in many cells is one line.
 const grouped=lines=>{const m=new Map();for(const t of lines){const x=/^(.+?\.xlsx .+?!)([A-Z]+\d+)(: .+)$/s.exec(t),k=x?x[1]+x[3]:t;if(!m.has(k))m.set(k,[x,[]]);if(x)m.get(k)[1].push(x[2])}
   return[...m].map(([k,[x,c]])=>x?x[1]+c.slice(0,6).join('، ')+(c.length>6?` و${c.length-6} غيرها`:'')+x[3]:k)};
+const FORMWHY={wrong:'هذا مو نموذج تقرير المقرر TP-154 بصيغة Word، أو جداوله متغيرة. اختر نسخة فاضية من النموذج.',filled:'هذا النموذج فيه بيانات. اختر نسخة فاضية منه.'};
+// The places of the official form that Mateen left to the instructor, in the instructor's words.
+const SPOT={location:'مكان تقديم المقرر',sections:'عدد الشعب',topics:'الموضوعات اللي ما تغطّت، أو اكتب إن كلها تغطّت',last:'خطط التحسين من المرة الماضية',evaluation:'تقييم الطلاب ومقترحاتهم',department:'القسم',program:'البرنامج',college:'الكلية',institution:'المؤسسة',academic_year:'العام الدراسي',semester:'الفصل',instructor:'أستاذ المقرر',coordinator:'منسق المقرر','Comment on Student Grades':'التعليق على نتائج الطلاب',Recommendations:'التوصيات','Improvement plan':'خطة تطوير المقرر'};
+const placed=left=>{const by={CLO:[],PLO:[],target:[]},rest=[];for(const x of left){const [k,c]=x.split(' ');if(by[k]&&c)by[k].push(c);else rest.push(SPOT[x]||x)}
+  const many=(k,t)=>by[k].length?[`${t}: \u2068${by[k].join('، ')}\u2069`]:[];return [...rest,...many('CLO','التعليق على نتائج المخرجات'),...many('PLO','مخرج البرنامج المرتبط بـ'),...many('target','المستوى المستهدف لـ')]};
+const outname=n=>OUT[n]||(n.startsWith('TP-154')?'نموذج تقرير المقرر الرسمي، معبّى':'مسودة تقرير المقرر');
 const OUT={'matrix.xlsx':'مصفوفة المخرجات','audit.json':'سجل التدقيق','drafts.xlsx':'اقتراحات النموذج، تحتاج قبولك'};
 const DOMAIN={knowledge:'المعرفة',skills:'المهارات',values:'القيم'};
 const FIELDS={title:'اسم المقرر',code:'رمز المقرر',program:'البرنامج',department:'القسم',college:'الكلية',institution:'الجامعة',academic_year:'السنة الدراسية، مثل 2026-2027',semester:'الفصل',instructor:'اسمك',coordinator:'منسق المقرر',section:'رقم الشعبة',mastery_threshold:'حد تحقق المخرج للطالب، مثل 80%. تحدده كليتك',source:'وين مكتوب هذا الحد؟'};
@@ -565,7 +573,7 @@ $('h-needstop').onclick=()=>call(async()=>{S=await api().hand_stop_getting();dra
 function draw(moved){drawing=true;try{paint(moved)}finally{drawing=false}}
 function paint(moved){
   const busy=S.phase==='working',old=document.activeElement,acting=$('acts').contains(old),pressed=old.tagName==='BUTTON'&&$('table').contains(old),key=old?.dataset?.key,typed=key&&'value'in old&&old.tagName!=='BUTTON'?[old.value,old.type==='text'||old.tagName==='TEXTAREA'?old.selectionStart:null]:null,top=document.querySelector('main').scrollTop;
-  for(const k of ['specification','papers','course','grades','model','drafts','students'])$('f-'+k).textContent=S.files[k]||'';
+  for(const k of ['specification','papers','course','grades','model','drafts','students','form'])$('f-'+k).textContent=S.files[k]||'';
   document.querySelectorAll('[data-pick]').forEach(b=>{const k=b.dataset.pick,row=b.closest('.row');b.disabled=busy;if(!row)return;$('f-'+k).classList.toggle('got',!!S.files[k]);if(k!=='students')b.textContent=S.files[k]?'تغيير':'اختيار';b.setAttribute('aria-label',`${b.textContent}: ${row.querySelector('b').textContent}`)});
   const writing=busy&&S.step==='model'&&S.outputs.length>0; // the report is ready: it can be read meanwhile
   const open={files:true,check:!!S.check,work:!!S.approved,end:S.outputs.length>0,hand:true,bubbles:true,exam:true};
@@ -573,12 +581,13 @@ function paint(moved){
   for(const x of ['files','check','work','end','hand','bubbles','exam'])$('s-'+x).hidden=(busy&&!(writing&&x==='end'))||stage!==x;
   getting();getwatcher();news();hand();handwatcher();bubbles();sheetwatcher();exam();examwatcher();
   $('read').disabled=busy||!S.files.specification;$('readwhy').textContent=!S.files.specification?'أحتاج توصيف المقرر أول.':!S.files.papers?'بدون أوراق أسئلة تكتب الأسئلة بنفسك.':S.getting?.state?'النموذج ما خلص تنزيله. انتظره، أو اقرأ الحين واختر المخارج بنفسك.':'';
-  $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;
+  $('start').disabled=!S.ready;$('why').hidden=!!S.files.grades;$('template').disabled=busy||!S.approved;$('opengrades').hidden=!S.files.grades;$('formdrop').hidden=!S.files.form;$('formdrop').disabled=busy;
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
   list('problems',busy||['hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['hand','bubbles','exam'].includes(stage)?[]:S.notes);
-  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:OUT[n]||'مسودة تقرير المقرر'}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${OUT[n]||'مسودة تقرير المقرر'}`,onclick:()=>api().open_file(n)}))));
+  $('outputs').replaceChildren(...S.outputs.map(n=>el('div',{className:'row'},el('div',{},el('b',{textContent:outname(n)}),el('bdi',{className:'mute',dir:'ltr',textContent:n})),el('button',{textContent:'فتح','aria-label':`فتح ${outname(n)}`,onclick:()=>api().open_file(n)}))));
+  $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
   $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
@@ -603,7 +612,8 @@ async function show(s){
   draw();if(before==='working')$('problems').scrollIntoView({block:'start'})}
 async function load(){D=await api().review();S=await api().status();if(D){empty=null;tab=Object.entries(left()).find(([,x])=>x.length)?.[0]||'questions';stage='';go('check');watch()}else draw()}
 const taken=async(s,course)=>{if(course||s.files.course&&s.files.course!==S.files.course){S=s;D=null;if(s.check)return load();if(s.approved)return go('work')}await show(s)};
-document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>call(async()=>{const k=b.dataset.pick;await taken(await api().pick(k),k==='course')}));
+document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>call(async()=>{const k=b.dataset.pick;const s=await api().pick(k);await taken(s,k==='course');if(k==='form'&&s.formwhy)say(FORMWHY[s.formwhy])}));
+$('formdrop').onclick=()=>call(async()=>{S=await api().form_drop();draw()});
 // --- Bubble sheets
 let open_sheet=null,sheet_key='',typedSheet={},sheetwatch=false;
 const BSTATE={new:'تنتظر القراءة',read:'واضحة',approved:'معتمدة ✓',key:'ورقة الحل',broken:'ما قدرت أفتحها',kind:'مو صورة ولا PDF',corners:'ما لقيت المربعات اللي بالزوايا. صوّر الورقة كاملة من فوق',strip:'شريط المربعات اللي فوق مو واضح. صوّرها أقرب وبدون ظل',other:'ورقة مختلفة: من اختبار ثاني، أو عدد أسئلتها أو خياراتها غير الباقي',unknown:'من اختبار بنموذجين، وإجاباته مو محفوظة على هالجهاز. صححها على الجهاز اللي جهّزت منه الاختبار'};

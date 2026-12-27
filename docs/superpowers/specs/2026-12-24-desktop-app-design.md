@@ -379,6 +379,11 @@ follows all six, in order. What only the instructor knows (location, number of s
 evaluation) comes from an optional `[report]` table in the course file, and the window must ask for it. The form's terms of use were not checked. `examples/golden-course` holds a full synthetic course
 file with answers made without Mateen, and the first measurement of the local model on reading a specification.
 
+*Built 2026-12-27.* `form.py` fills in the instructor's own empty copy, found by its headings in English or Arabic, and the
+empty copy stays as it was. Tried on the 2025 forms of both languages with invented results. The tests draw a form with the
+same layout: the official file is not in the repository. A form that already holds data is refused. What Mateen does not know is
+marked in yellow, named on the page, and listed in `audit.json`. The form's terms of use were still not found.
+
 ## Order and gates
 
 1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and

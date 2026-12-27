@@ -25,6 +25,7 @@ from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
 from .fetch import Fetch, FetchError
+from .form import Filled, check_form
 from .files import new_file, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
@@ -58,6 +59,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "sheets": (f"Pictures and PDF ({';'.join(f'*{kind}' for kind in sorted(SHEETS))})",),  # filled bubble sheets, one or more
     "lectures": (f"Lectures ({';'.join(f'*{kind}' for kind in sorted(LECTURES))})",),  # to write exam questions from, one or more
     "last": ("Word (*.docx)",),  # the report of the last offering
+    "form": ("Word (*.docx)",),  # an empty copy of the official course report form
     "class": ("Excel (*.xlsx)",),  # the numbers of the students, for the bubble sheets
 }
 MANY = {"papers", "files", "pictures", "sheets", "lectures"}  # several files at once
@@ -139,6 +141,10 @@ class App:
         model = self._remembered().get("model")
         if isinstance(model, str) and Path(model).is_file():
             self._files["model"] = Path(model)
+        form = self._remembered().get("form")  # the same for every course
+        if isinstance(form, str) and form and Path(form).is_file():
+            self._files["form"] = Path(form)
+        self._formwhy = ""
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
         self._alone = False  # the download began by itself
@@ -166,6 +172,7 @@ class App:
         self._notes: list[str] = []
         self._outputs: list[str] = []
         self._results: list[dict] = []
+        self._left: list[str] = []  # places in the official form that stay with the instructor
         self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
 
     def status(self) -> dict:
@@ -182,6 +189,8 @@ class App:
             "notes": [*self._kept, *self._notes],
             "outputs": self._outputs,
             "results": self._results,
+            "left": self._left,
+            "formwhy": self._formwhy,
             "getting": {
                 "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
                 "done": self._fetch.done,
@@ -213,6 +222,8 @@ class App:
                 self._sheets.set_class(Path(chosen))
             elif chosen and kind == "papers":
                 self._papers = [Path(p) for p in chosen]
+            elif chosen and kind == "form":
+                self._take_form(Path(chosen))
             elif chosen and kind == "course":
                 self._open_course(Path(chosen))
             elif chosen:
@@ -220,6 +231,24 @@ class App:
                 if kind == "model":
                     self._halt()  # another one is not needed
                     self._remember(model=str(chosen))
+        return self.status()
+
+    def _take_form(self, path: Path) -> None:
+        self._formwhy = ""
+        try:
+            check_form(path)
+        except InputError as e:
+            self._formwhy = "filled" if isinstance(e, Filled) else "wrong"
+            return
+        self._files["form"] = path
+        self._remember(form=str(path))
+
+    def form_drop(self) -> dict:
+        """No official form from now on. The instructor's own copy stays where it is."""
+        if self._phase != "working":
+            self._files.pop("form", None)
+            self._formwhy = ""
+            self._remember(form="")
         return self.status()
 
     # --- Handwritten answers. Apart from the course: it needs no course file, and nothing in a course changes by it
@@ -1056,7 +1085,9 @@ class App:
             self._phase = phase
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
-        self._outputs = [p.name for p in build(files["course"], files["grades"], self._out, drafts, self._notes.append)]
+        left: list[str] = []
+        made = build(files["course"], files["grades"], self._out, drafts, self._notes.append, files.get("form"), left)
+        self._outputs, self._left = [p.name for p in made], left
 
     # --- The model's suggestions, decided one by one, then the report with the accepted ones
 
@@ -1086,12 +1117,13 @@ class App:
         """The report again, with the accepted suggestions, in a folder of its own."""
         with self._lock:
             if self._drafts and self._phase == "done" and not self._at_hand():
-                before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out")}
+                before = {k: getattr(self, k) for k in ("_outputs", "_results", "_drafts", "_out", "_left")}
                 self._go(lambda files: self._finish(before))
         return self.status()
 
     def _finish(self, before: dict) -> None:
         drafts, files = before["_drafts"]
+        files = {k: p for k, p in files.items() if k != "form"} | {k: p for k, p in self._files.items() if k == "form"}  # it may be chosen after the work
         self._step, made = "report", None
         try:
             load(files["course"], files["grades"], lambda text: None)

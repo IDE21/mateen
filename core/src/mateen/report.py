@@ -76,16 +76,25 @@ def _table(doc, rows: list[list[str]], *, header=True, widths=None, size=9):
     return table
 
 
-def _right_to_left(doc) -> None:
-    """Paragraphs that begin in Arabic: without this, Word mixes up the order of their words and numbers."""
+def is_arabic(text: str) -> bool:
+    """By its first letter."""
+    first = re.search(r"[^\W\d_]", text)
+    return bool(first) and "\u0600" <= first[0] <= "\u06ff"
+
+
+def set_bidi(p) -> None:
     after = ("adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
              "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")  # fmt: skip
+    p.get_or_add_pPr().insert_element_before(OxmlElement("w:bidi"), *(f"w:{n}" for n in after))
+
+
+def _right_to_left(doc) -> None:
+    """Paragraphs that begin in Arabic: without this, Word mixes up the order of their words and numbers."""
     for p in doc.element.body.iter(qn("w:p")):
         paragraph = Paragraph(p, doc)
-        first = re.search(r"[^\W\d_]", paragraph.text)
-        if not first or not "\u0600" <= first[0] <= "\u06ff":
+        if not is_arabic(paragraph.text):
             continue
-        p.get_or_add_pPr().insert_element_before(OxmlElement("w:bidi"), *(f"w:{n}" for n in after))
+        set_bidi(p)
         for run in paragraph.runs:
             run.font.rtl = True
             if run.font.size:  # Arabic letters take their size from szCs

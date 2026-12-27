@@ -14,6 +14,7 @@ from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
 from .inputs import load_course, load_grades, personal
+from .form import check_form, fill_form, form_filename
 from .intake import Question, Specification, read_questions, read_specification, repeated
 from .matrix import write_matrix
 from .model import Course, InputError, Student
@@ -41,13 +42,16 @@ def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list
 
 
 def build(
-    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn
+    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn, form: Path | None = None, left: list[str] | None = None
 ) -> list[Path]:
+    """form: an empty copy of the official form, to fill in as well. left: gets the places in it that stay with the instructor."""
     course, students, results = load(course_path, grades_path, warn)
     drafts = read_drafts(drafts_path, course, results) if drafts_path else None
+    if form:
+        check_form(form)  # before the folder is made
 
     out.mkdir(parents=True, exist_ok=True)
-    # Finish all three files before replacing anything from an earlier run.
+    # Finish all the files before replacing anything from an earlier run.
     with tempfile.TemporaryDirectory(dir=out, prefix=".mateen-") as tmp:
         work = Path(tmp)
         # By code, so the matrix does not follow the order of the class list.
@@ -55,11 +59,17 @@ def build(
         by_code = sorted(shown, key=lambda s: s.key)
         write_matrix(work / "matrix.xlsx", course, by_code, results)
         write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
+        names, filled = ["matrix.xlsx", report_filename(course)], None
+        if form:
+            names.append(form_filename(course))
+            filled = form, fill_form(form, work / names[-1], course, results, drafts.rows if drafts else ())
+            if left is not None:
+                left += filled[1]
         write_audit(
             work / "audit.json", course, results, [course_path, grades_path], students,
-            (drafts_path, drafts) if drafts else None,
+            (drafts_path, drafts) if drafts else None, filled,
         )  # fmt: skip
-        return _install(work, out, ["matrix.xlsx", report_filename(course), "audit.json"])
+        return _install(work, out, [*names, "audit.json"])
 
 
 def _install(work: Path, out: Path, names: list[str]) -> list[Path]:
@@ -204,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("grades", type=Path, help='grades.xlsx with a "Grades" sheet')
     cmd.add_argument("--out", type=Path, required=True, help="output folder")
     cmd.add_argument("--drafts", type=Path, help="reviewed drafts.xlsx; only accepted rows are used")
+    cmd.add_argument("--form", type=Path, help="empty copy of the official course report form TP-154 (.docx), to fill in as well")
     cmd = commands.add_parser("read", help="read a specification and question papers into a file you check")
     cmd.add_argument("specification", type=Path, help="course specification (.docx or .pdf)")
     cmd.add_argument("questions", type=Path, nargs="*", help="question papers (.docx or .pdf), one file per assessment or one for all")
@@ -237,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "build":
         return _new_file(args)
     try:
-        written = build(args.course, args.grades, args.out, args.drafts)
+        written = build(args.course, args.grades, args.out, args.drafts, form=args.form, left=(left := []))
     except InputError as e:
         return _report_problems(e)
     except OSError as e:
@@ -249,6 +260,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     for path in written:
         print(path)
+    if left:
+        print(f"note: marked in yellow in the form, for you to complete: {', '.join(left)}", file=sys.stderr)
     others = sorted(
         p.name for p in args.out.glob("*.docx") if p not in written and not p.name.startswith("~$")
     )
