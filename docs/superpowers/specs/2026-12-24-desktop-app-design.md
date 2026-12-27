@@ -498,10 +498,22 @@ alone with its instructions (it can be talked out of them); the model behind che
 ## Several sections in one report (asked for by the owner, 2026-12-27)
 
 - One course file, and a grade file for each section with the same questions. The first file belongs to the section named in the course file; each other section has a name that Mateen proposes and the instructor can change.
-- An outcome is the share of all the students counted, not the mean of the sections. The report and the official form show the combined result, all the section names, and the number of sections.
+- An outcome is the share of all the students counted, not the mean of the sections. The report and the official form show the combined result and the number of sections. The report names the sections; the official form has no place for the names.
 - The number of sections comes from the course file. If it is empty, the number of files is used. If it is lower than the number of files, nothing is written; if it is higher, the instructor is told that the results are of these sections only.
 - Nobody may be counted twice. The same file twice, a copy of a file (half of its students have the same codes and marks), and a university number that stands in two files are refused, by cell and without the number. A student who moved must be left in one section only. Files without university numbers cannot be checked for this.
 - The matrix gets a sheet "Sections" with the level of each outcome in each section, as live formulas. A code is written with its section, because two sections may use the same code. The audit names each file, its section and its cells.
 - A list of the instructor's own becomes a new grade file for its section. Grade files that are given together become sections of the same course.
 - Marks from bubble sheets go to the section whose file has the most of these students. Numbers that it does not have are told, as before.
 - Command line: `mateen build course.xlsx grades.xlsx --section 02 grades-02.xlsx --out out`.
+
+## The complete course file and its checklist (asked for by the owner, 2026-12-27)
+
+- One folder, "Course file <name>-<number>-<section>", beside the grade file, with a numbered folder in it for each document. The list follows published quality guides of Saudi colleges (Umm Al-Qura University's College of Computing, Dar Al Uloom, KFUPM, Alfaisal, Najran). Twelve documents are asked for by most of them. Six more are marked as asked for by some, and are not counted while they are missing. The instructor can say that a document is not required.
+- The folder is what counts. Mateen looks at it again each time its window is opened, so a file put in by hand is seen and one taken out is missing again.
+- Mateen puts in what it has: the specification and exam papers that this course file was read from, the official form or else the draft, the matrix, the text of the survey, an exam specification table and tables of student results. The last two have live formulas and no student in them. An exam that Mateen made goes in only when all its questions stand in this course file. The survey file itself is not copied, because it may name students.
+- The report is complete only when no place in it is left for the instructor. Mateen's own draft never counts as the official form.
+- Samples are copied and named by course and grade (Name-Number-Section-A-MidExam), as the guide of Umm Al-Qura asks, never by the name of the original file. The checklist names the grades that students got and that have no sample. Names on the papers themselves stay the instructor's to cover.
+- Made again after a new report, a file that nobody touched is replaced. One that the instructor edited stays, and the new version goes beside it.
+- The checklist is a Word file in the language of the outcomes. It carries no warning about Mateen: that is said in the conversation.
+- The place of the folder is kept on this computer, so the work goes on after a restart. The folder of the invented example is not kept.
+- Mateen does not read what the instructor adds, so it cannot tell whether a file is the right one.

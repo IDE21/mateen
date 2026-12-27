@@ -89,6 +89,7 @@ An open-source assistant for course-quality files that runs on your own computer
 - أول ما تفتح متين يعرض عليك جولة قصيرة تشرح لك وش يسوي ووش لازم تراجعه. وتلقاها بعدين من زر «جولة في متين».
 - تقدر تجرّب متين قبل ما تعطيه ملفاتك: زر «جرّب المثال» يفتح مقرر مخترع بطلاب غير حقيقيين، وتمشي فيه لين يطلع التقرير. ملفات المثال تنحذف لما تطلع منه.
 - تدرّس أكثر من شعبة لنفس المقرر؟ أضف كشف كل شعبة، ويجمع متين كل الطلاب في تقرير واحد، ويعرض لك نتيجة كل شعبة لحالها. وإذا لقى طالب في شعبتين ينبّهك.
+- بعد التقرير يجمع لك متين ملف المقرر في مجلد واحد مرتب، ويجهّز جدول مواصفات الاختبارات وجداول النتائج، ومعه قائمة تحقق تقول وش موجود ووش ناقص. المتطلبات تختلف بين الجامعات، فقارنها بقائمة كليتك.
 - رأيك يهمنا: زر «قيّم متين» يفتح لك نموذج قصير في Google والتقييم مكتوب فيه ومعه إصدار متين، وما ينرسل إلا إذا ضغطت «إرسال» هناك. ما يحتاج حساب، ويوصل لمطوّر متين. وتقدر تمسح الباركود بكاميرا جوالك وتقيّم منه. لا تكتب فيه بيانات طلاب.
 - التقرير مسودة مستقلة على ترتيب أقسام TP-154، وليس النموذج الرسمي. وإذا عندك نسخة فاضية من النموذج الرسمي بصيغة Word، عربي أو إنجليزي، يعبّيها متين على جهازك ويعلّم بالأصفر اللي باقي عليك. النموذج نفسه غير موجود في المستودع.
 - الطالب يحقق المخرج إذا وصل الحد اللي تكتبه أنت، فتأكد إنه المعمول به في كليتك.
@@ -175,6 +176,7 @@ The students, marks and question papers used to test Mateen are **all synthetic,
 - When you first open Mateen it offers a short tour of what it does and what you must check. You can take it later from the tour button.
 - You can try Mateen before giving it your files: the example button opens an invented course with invented students, and you take it all the way to the report. Its files are deleted when you leave it.
 - If you teach several sections of a course, add the grade file of each one. Mateen puts all the students in one report, shows the result of each section, and tells you if a student stands in two.
+- After the report, Mateen puts the course file together in one tidy folder. It makes the exam specification table and the tables of results, and a checklist of what is there and what is missing. Colleges ask for different things, so compare it with the list of your own college.
 - Tell us what you think: the rating button opens a short Google form with your rating and the version of Mateen written in it. It is sent only if you press send there. It needs no account and goes to Mateen's developer. You can also scan the code with your phone's camera and answer there. Do not write student data in it.
 - The report is an independent draft that follows the order of the TP-154 sections. It is not the official form. Give Mateen your own empty Word copy of the official form, in Arabic or English, and it fills it in on your computer and marks in yellow what is left to you. The form itself is not in this repository.
 - A student achieves an outcome on reaching the threshold you enter, so confirm it matches your college's rule.

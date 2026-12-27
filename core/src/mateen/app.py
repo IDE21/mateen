@@ -23,6 +23,7 @@ from .assessment import Change, compare, evaluate
 from .bubbles import Form
 from .check import PAPER, write_check
 from .cli import build, load, read_files
+from .coursefile import PLACES, CourseFile, copy_of, results_table, specification_table, survey_text
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
 from .example import Example
@@ -41,7 +42,7 @@ from .office import BOOKS
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
 from .questions import Exam
-from .report import percent
+from .report import is_arabic, percent, report_filename
 from .roster import Listed, load_roster
 from .sections import Section, following, valid
 from .sheets import KINDS as SHEETS
@@ -71,6 +72,7 @@ KINDS = {  # what the page may ask for, and the file types offered
     "form": ("Word (*.docx)",),  # an empty copy of the official course report form
     "survey": (ALL,),  # what the students answered about the course
     "class": (ALL,),  # the numbers of the students, for the bubble sheets
+    "evidence": ("All files (*.*)",),  # for the course file: scans, projects, anything
 }
 LEFT_OUT = {  # what a file is that has no place among the course files, by its kind
     "old": "this is the old format of Word or Excel. Open it, save it as .docx or .xlsx, and choose that.",
@@ -78,7 +80,7 @@ LEFT_OUT = {  # what a file is that has no place among the course files, by its 
     "other": "no outcomes, questions, students or marks were found in it, so it was left out.",
     "unknown": "this is not a Word, Excel or PDF file, so it was left out.",
 }
-MANY = {"papers", "files", "section", "pictures", "sheets", "lectures"}  # several files at once
+MANY = {"papers", "files", "section", "pictures", "sheets", "lectures", "evidence"}  # several files at once
 # What stays the same from one course to the next. It is kept on this computer and offered, never filled in unasked.
 REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_threshold", "source", "location")
 
@@ -176,6 +178,10 @@ class App:
         self._survey_file: Path | None = None
         self._survey: Survey | None = None  # read. It holds no student
         self._example: Example | None = None  # the invented course, while it is open
+        self._sources: tuple[Path | None, list[Path]] = None, []  # the specification and the exam papers that the course file was read from
+        self._told: tuple | None = None  # the course, students and results that the report on the page was made of
+        kept = self._remembered().get("coursefiles")  # the one worked on last comes last
+        self._course_files = [f for x in kept if (f := CourseFile.back(x))] if isinstance(kept, list) else []
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
         self._alone = False  # the download began by itself
@@ -838,6 +844,7 @@ class App:
                 self._survey_file = self._survey = None
             if old.has(self._out):
                 self._out = None
+            self._course_files = [f for f in self._course_files if not old.has(f.folder)]
             old.close()
 
     def _new_course(self, path: Path) -> None:
@@ -850,6 +857,7 @@ class App:
         self._kept = []
         self._last = None
         self._section, self._sections, self._made = "", [], []
+        self._sources, self._told = (None, []), None
 
     # --- Reading the instructor's files, then checking what was read
 
@@ -870,6 +878,7 @@ class App:
             path = new_file(files["specification"].parent, "course")
             write_check(path, spec, questions, None)
             self._new_course(path)
+            self._sources = files["specification"], list(self._papers)
             if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
                 # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
                 local, self._local = self._local, None
@@ -1272,6 +1281,120 @@ class App:
             _open(self._files[name])
         elif (n := name.removeprefix("section_")) != name and n.isdecimal() and int(n) < len(self._sections):
             _open(self._sections[int(n)].path)
+        elif name == "coursefile" and self._course_file:
+            _open(self._course_file.folder)
+        elif (key := name.removeprefix("coursefile_")) in PLACES and key != name and self._course_file:
+            place = self._course_file.folder / PLACES[key].folder
+            place.mkdir(exist_ok=True)  # the instructor can put the file in by hand
+            _open(place)
+
+    # --- The course file: a folder with everything the college asks for
+
+    @property
+    def _course_file(self) -> CourseFile | None:
+        """The one worked on last, while its folder is where it was."""
+        self._course_files = [f for f in self._course_files if f.folder.is_dir()]
+        return self._course_files[-1] if self._course_files else None
+
+    def _keep_course_files(self) -> None:
+        mine = [f.kept_as() for f in self._course_files if not (self._example and self._example.has(f.folder))]
+        if mine or "coursefiles" in self._remembered():
+            self._remember(coursefiles=mine)
+
+    def _which(self) -> str:
+        """The course of the report on the page. Not its section: another one can join later."""
+        course = self._told[0]
+        return " | ".join((course.code, course.title, course.academic_year, course.semester))
+
+    def course_file(self) -> dict:
+        """What stands in the folder now."""
+        with self._lock:
+            return self._course_file_now("")
+
+    def _course_file_now(self, why: str) -> dict:
+        ready, held = bool(self._told and self._outputs), self._course_file
+        try:
+            rows = held.look() if held else []
+        except OSError:  # taken away while it was read
+            held, rows = None, []
+        if held:
+            self._keep_course_files()
+        return {
+            "why": why,
+            "ready": ready,  # there is a report to make it of
+            "mine": bool(ready and held and held.course == self._which()),
+            "title": self._told[0].title if ready else "",
+            "of": held.title if held else "",
+            "folder": held.folder.name if held else "",
+            "beside": held.folder.parent.name if held else "",
+            "kept": held.kept if held else [],
+            "rows": rows,
+        }
+
+    def _question_texts(self) -> set[str]:
+        path = self._checkable()
+        try:
+            return {q["text"] for q in review.view(path)["questions"]} if path else set()
+        except (InputError, OSError):
+            return set()
+
+    def _own_exam(self) -> dict[str, Path]:
+        """The exam that Mateen made, when it is of this course: all its questions stand in the course file."""
+        rows = self._exam.rows() if self._exam.saved else ""
+        if isinstance(rows, str) or not rows or not {r["text"] for r in rows} <= self._question_texts():
+            return {}
+        return {k: p for k, p in self._exam.saved.items() if p.is_file()}
+
+    def course_file_make(self) -> dict:
+        """The folder with all that Mateen has for it, or the same folder with what is new."""
+        with self._lock:
+            if self._phase == "working" or not (self._told and self._outputs and self._out):
+                return self._course_file_now("working" if self._phase == "working" else "report")
+            (course, students, results), which = self._told, self._which()
+            _ = self._course_file  # forgets those that are gone
+            held = next((f for f in self._course_files if f.course == which), None)
+            name = report_filename(course).removesuffix(".docx")
+            tongue = "ar" if sum(is_arabic(c.text) for c in course.clos) * 2 > len(course.clos) else "en"
+            got = tuple(dict.fromkeys(g[0] for g, n in results.distribution.items() if n and g.rstrip("+") in tuple("ABCDF")))
+            why = ""
+            try:
+                if held is None:
+                    held = CourseFile.begin(self._files["grades"].parent, name, course.title, tongue, got, results.started, which)
+                    self._course_files.append(held)
+                self._course_files = [f for f in self._course_files if f is not held] + [held]
+                held.name, held.tongue, held.grades, held.students, held.kept = name, tongue, got, results.started, []
+                specification, papers = self._sources
+                exam = self._own_exam()
+                official = [n for n in self._outputs if n.startswith("TP-154")]
+                places = {
+                    "specification": [specification] if specification else [],
+                    "report": [self._out / n for n in official or [n for n in self._outputs if n.endswith(".docx")]],
+                    "exams": [*papers, *(p for k, p in exam.items() if k in ("paper", "paperb", "sheet", "sheetb"))],
+                    "answers": [p for k, p in exam.items() if k.startswith(("key", "sheetkey"))],
+                    "measurement": [self._out / "matrix.xlsx"],
+                }
+                for key, paths in places.items():
+                    held.place(key, [copy_of(p) for p in paths if p.is_file()])
+                held.place("table", [specification_table(course)])
+                held.place("results", [results_table(course, students)])
+                held.place("survey", survey_text(course))
+            except OSError:
+                why = "locked"
+            return self._course_file_now(why)
+
+    def course_file_add(self, item: str, grade: str = "") -> dict:
+        """Copies of the files that the instructor chooses. grade: of the students whose work it is."""
+        if not (held := self._course_file):
+            return self.course_file()
+        chosen = self._ask("evidence")
+        with self._lock:
+            return self._course_file_now(held.add(item, [Path(p) for p in chosen], grade) if chosen else "")
+
+    def course_file_skip(self, item: str, yes: bool) -> dict:
+        """yes: the college does not ask for it."""
+        with self._lock:
+            held = self._course_file
+            return self._course_file_now(held.skip(item, yes is True) if held else "")
 
     def _close(self) -> None:
         if self._setup:
@@ -1303,6 +1426,7 @@ class App:
             ]  # fmt: skip
             self._out = _new_folder(files["grades"].parent)
             self._build(files, files.get("drafts"))
+            self._told = course, students, results
             phase = "done"
             if "model" in files and "drafts" not in files and not self._stopped:
                 self._step = "model"
@@ -1363,9 +1487,10 @@ class App:
         files = {k: p for k, p in files.items() if k != "form"} | {k: p for k, p in self._files.items() if k == "form"}  # it may be chosen after the work
         self._step, made = "report", None
         try:
-            load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
+            told = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
             self._out = made = _new_folder(files["grades"].parent)
             self._build(files, drafts)
+            self._told = told
         except InputError as e:
             self._problems = e.problems
         except Exception as e:
