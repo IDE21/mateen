@@ -27,7 +27,7 @@ uv run python ../examples/golden-course/ask_model.py MODEL.gguf OUT_FOLDER
 
 <div dir="rtl">
 
-`make.py` و`documents.py` يعيدان بناء الملفات. `tests/test_golden_course.py` يقارن متين بالأجوبة مع كل تشغيل للاختبارات.
+`make.py` و`documents.py` يعيدان بناء الملفات. و`app_example.py` يبني منها المثال اللي داخل البرنامج (`core/src/mateen/invented`). `tests/test_golden_course.py` يقارن متين بالأجوبة مع كل تشغيل للاختبارات.
 
 ## الشروط ومصدرها
 

@@ -25,6 +25,7 @@ from .check import PAPER, write_check
 from .cli import build, load, read_files
 from .drafts import decide, facts, fingerprint, places, suggest, view_drafts, write_drafts
 from .engine import EngineError, LocalModel
+from .example import Example
 from .fetch import Fetch, FetchError
 from .form import Filled, check_form
 from .files import new_file, sheet_names, stamp
@@ -169,6 +170,7 @@ class App:
         self._gradeswhy = ""
         self._survey_file: Path | None = None
         self._survey: Survey | None = None  # read. It holds no student
+        self._example: Example | None = None  # the invented course, while it is open
         self._fetch = self._new_fetch()
         self._getting, self._trouble = False, ""
         self._alone = False  # the download began by itself
@@ -218,7 +220,8 @@ class App:
             "waiting": {k: p.name for k, p in self._waiting.items()},
             "gradeswhy": self._gradeswhy,
             "tour": self._tour,
-            "rate": self._rate,
+            "rate": self._rate and not self._example,
+            "example": self._example is not None,
             "survey": self._survey_file.name if self._survey_file else "",
             "getting": {
                 "state": "" if not self._getting else "checking" if self._fetch.checking else "getting",
@@ -735,8 +738,31 @@ class App:
         self._thread = threading.Thread(target=work, args=(dict(self._files),))
         self._thread.start()
 
+    def example(self) -> dict:
+        """Open the invented course as if its files had just been read. Its marks and survey wait, as an instructor's own do."""
+        with self._lock:
+            if self._phase != "working":
+                made = Example()
+                self._files.pop("specification", None)
+                self._papers, self._out = [], None
+                self._open_course(made.course)
+                self._example, self._waiting, self._survey_file = made, {"grades": made.grades}, made.survey
+        return self.status()
+
+    def _leave_example(self) -> None:
+        """What the instructor gave meanwhile stays. The files of the example go."""
+        old, self._example = self._example, None
+        if old:
+            self._waiting = {k: p for k, p in self._waiting.items() if not old.has(p)}
+            if old.has(self._survey_file):
+                self._survey_file = self._survey = None
+            if old.has(self._out):
+                self._out = None
+            old.close()
+
     def _new_course(self, path: Path) -> None:
         """Marks of another course can have the same item names, so nothing of the last course stays."""
+        self._leave_example()
         self._stop_linking()
         for kind in ("grades", "drafts", "students"):
             self._files.pop(kind, None)
@@ -955,7 +981,7 @@ class App:
             return None
         self._seen = now
         kept = self._remembered().get("course")
-        blank = {f: v for f, v in kept.items() if f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
+        blank = {f: v for f, v in kept.items() if not self._example and f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
         return {**seen, "notice": notice, "usual": blank}
 
     def usual(self) -> dict | None:
@@ -969,7 +995,7 @@ class App:
         return self._edit(work)
 
     def _remember_course(self) -> None:
-        if self._memory and (path := self._checkable()):
+        if self._memory and not self._example and (path := self._checkable()):
             course = review.view(path)["course"]
             self._remember(course={f: course[f]["value"] for f in REPEATS if course.get(f, {}).get("value")})
 
@@ -1174,6 +1200,7 @@ class App:
         for thread in (self._thread, self._linker):
             if thread:
                 thread.join()
+        self._leave_example()
 
     def _work(self, files: dict[str, Path]) -> None:
         phase = "failed"

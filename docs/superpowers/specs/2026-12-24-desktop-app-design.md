@@ -485,3 +485,12 @@ alone with its instructions (it can be talked out of them); the model behind che
 - A comment with a long number or an address is refused, because it may be a student's.
 - After a report Mateen asks for a rating until the instructor rates or refuses.
 - The form needs no account and asks for no email. Its address and the names of its three questions stand in `app.py`: a question that is deleted and made again in the form gets a new name, and must be changed there too.
+
+## The ready example (asked for by the owner, 2026-12-27)
+
+- A button on the files page, and one on the last card of the tour, open a whole invented course: the golden course, marked "(invented example)" in its title and "(synthetic)" in its institution. Both reach the report.
+- It opens at the check, as if its files had just been read. Two questions wait for a yes and a survey waits to be counted, so whoever tries it does what an instructor does. No model is needed.
+- It works on copies in a temporary folder. They are deleted when the example is left, when a real course is opened, and when Mateen closes. On Windows a file that is open in another program may stay behind.
+- Nothing of it is remembered as the instructor's own facts, and the instructor's own facts are not offered to it. The rating is not asked for at its end.
+- A strip above every page says that the course and the students are not real.
+- `examples/golden-course/app_example.py` makes the files in `core/src/mateen/invented`.
