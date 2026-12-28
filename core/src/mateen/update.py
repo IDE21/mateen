@@ -17,6 +17,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 RELEASES = "https://github.com/IDE21/mateen/releases"
+PAGE = f"{RELEASES}/latest"  # for people
 FEED = f"{RELEASES}/latest/download/update.json"
 # Made by "packaging/release.py key". Empty: this Mateen looks for no updates.
 KEY = "PiBmu+JZeCi0P8aTPqfpYNP3e4DgN+IrQ0xY4HvgHHs="
@@ -38,8 +39,13 @@ class Offer:
 
 
 def possible() -> bool:
-    """Only the installed Windows program can replace itself."""
-    return bool(KEY) and os.name == "nt" and bool(getattr(sys, "frozen", False))
+    """Whether this Mateen can tell of a new version: the program for Windows or for the Mac, and not the source code."""
+    return bool(KEY) and sys.platform in ("win32", "darwin") and bool(getattr(sys, "frozen", False))
+
+
+def installs() -> bool:
+    """Only the installed Windows program can replace itself. On a Mac the instructor fetches the new one."""
+    return possible() and sys.platform == "win32"
 
 
 def public(key) -> str:

@@ -883,6 +883,7 @@ class App:
         return {
             "version": update.VERSION,
             "able": able,
+            "installs": update.installs(),
             "ask": able and not isinstance(answer, bool),
             "on": able and answer is True,
             "new": self._offer.version if self._offer else "",
@@ -913,7 +914,13 @@ class App:
         return self.status()
 
     def update(self) -> dict:
-        """Fetch the installer, then close: it needs Mateen out of the way. Everything the instructor did is saved already."""
+        """Fetch the installer, then close: it needs Mateen out of the way. Everything the instructor did is saved already.
+
+        On a Mac, open the page of the new version. The address is ours, never one that came with the offer."""
+        if not update.installs():
+            if self._offer:
+                webbrowser.open(update.PAGE)
+            return self.status()
         with self._lock:
             if self._offer and self._memory and not self._setup and not self._busy():
                 offer, self._update_trouble = self._offer, ""

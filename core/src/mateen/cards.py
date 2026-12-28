@@ -50,7 +50,7 @@ CARDS = {
         "In the last step (النتائج): first the official TP-154 form, filled in, and below it Mateen's report, the calculation for each outcome and the source of each figure, each with a «فتح» button. If you have not given me a blank copy of the form, you can give it on the same page. The files are in a new folder beside the grade file.",
     ),
     "suggestions": (
-        "accepting, rejecting or editing the suggested texts of the report",
+        "how to accept, reject or edit the texts that this program wrote for the course report",
         "نصوص التقرير تطلع في خطوة «النتائج» إذا كان النموذج موجود. افتحها وشف كل نص لحاله: عدّله إذا تبي، ثم اقبله أو ارفضه. وبعدها اضغط «حدّث التقرير بالمقبول»: اللي تقبله أحطه في تقرير جديد، والأول يبقى مثل ما هو.",
         "If the model is there, suggested texts are in the last step (النتائج), one at a time. Edit a text if you like, then accept or reject it, and press «حدّث التقرير بالمقبول». The accepted ones go into a new report; the first one stays as it is.",
     ),
@@ -85,7 +85,7 @@ CARDS = {
         "The target is the share of students who should achieve the outcome; the actual is the share who did. The outcome is met when the actual equals the target or is above it.",
     ),
     "direct_and_indirect": (
-        "what direct or indirect assessment is, their difference",
+        "what direct (مباشر) or indirect (غير مباشر) assessment is, their difference",
         "التقييم المباشر من شغل الطالب نفسه، مثل درجات الاختبارات والمشاريع. وغير المباشر من الآراء، مثل استبانة الطلاب.",
         "Direct assessment comes from students' own work, such as marks in exams and projects. Indirect assessment comes from opinions, such as a student survey.",
     ),

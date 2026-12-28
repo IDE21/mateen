@@ -99,7 +99,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 ### التحديثات
 
-ممكن تجي تحديثات مستقبلًا تحسّن متين وتصلّح أخطاءه. إذا سمحت له يشوف التحديثات، يعلمك بالنسخة الجديدة، وما يثبّتها إلا إذا ضغطت «حدّث». هذا لويندوز، وعلى الماك تنزّل النسخة الجديدة بنفسك. وتقدر دايمًا تنزّلها من [صفحة الإصدارات](../../releases/latest).
+ممكن تجي تحديثات مستقبلًا تحسّن متين وتصلّح أخطاءه. إذا سمحت له يشوف التحديثات، يعلمك بالنسخة الجديدة، وما يثبّتها إلا إذا ضغطت «حدّث». هذا لويندوز. وعلى الماك يفتح لك صفحة التنزيل وتنزّلها بنفسك (الإشعار على الماك يبدأ بعد نسخة 0.3.0). وتقدر دايمًا تنزّلها من [صفحة الإصدارات](../../releases/latest).
 
 لقيت خطأ أو عندك اقتراح؟ [اكتبه لنا](../../issues)، وبدون أي بيانات طلاب.
 
@@ -188,7 +188,7 @@ The students, marks and question papers used to test Mateen are **all synthetic,
 
 ### Updates
 
-Updates may come in the future to improve Mateen and fix mistakes. If you let it check, it tells you about a new version and installs it only when you press «حدّث». This works on Windows; on a Mac you download the new version yourself. You can always download the newest one from the [releases page](../../releases/latest).
+Updates may come in the future to improve Mateen and fix mistakes. If you let it check, it tells you about a new version and installs it only when you press «حدّث». That is on Windows. On a Mac it opens the download page and you download it yourself (the notice on a Mac comes after version 0.3.0). You can always download the newest one from the [releases page](../../releases/latest).
 
 Found a mistake, or have an idea? [Tell us](../../issues), without any student data.
 

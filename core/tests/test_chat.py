@@ -16,10 +16,11 @@ RESULTS = [
 
 
 class Says:
-    """A model that gives one subject and one reply, and remembers what it was asked."""
+    """A model that gives one subject and one idea, and remembers what it was asked."""
 
-    def __init__(self, about="ideas_to_improve", reply="طيب"):
-        self.about, self.reply, self.asked = {"about": about}, {"reply": reply}, []
+    def __init__(self, about="ideas_to_improve", reply="طيب", outcome="2.1"):
+        self.about, self.asked = {"about": about}, []
+        self.reply = {"ideas": [{"outcome": outcome, "idea": i} for i in ([reply] if isinstance(reply, str) else reply)]}
 
     def answer(self, prompt, schema, seed, system):
         self.asked.append((system, prompt))
@@ -72,13 +73,86 @@ def test_fixed_answers_need_no_model():
     assert "متين" in talk("وش اسمك؟", RESULTS, None)
 
 
-def test_a_question_about_its_work():
-    assert talk("وش المستهدف؟", RESULTS, Says(reply="نسبة الطلاب المطلوبة.")) == "نسبة الطلاب المطلوبة.\n" + FROM_MODEL["ar"]
+def test_ideas_stand_under_the_outcome_with_its_computed_figures():
+    said = talk("عطني أفكار لمخرج ضعيف", RESULTS, Says(reply=["تدريب قصير كل أسبوع.", "مراجعة الأسئلة الصعبة."]))
+    assert said.splitlines() == [
+        "2.1: حققه 61.5% من الطلاب، والمستهدف 75.0%. ما تحقق.", "• تدريب قصير كل أسبوع.", "• مراجعة الأسئلة الصعبة.", FROM_MODEL["ar"],
+    ]  # fmt: skip
 
 
-def test_the_subject_is_chosen_without_the_course():
+def test_ideas_before_there_are_results_have_no_figures():
+    assert talk("عطني أفكار لمخرج ضعيف", [], Says(reply="تدريب قصير.")) == "• تدريب قصير.\n" + FROM_MODEL["ar"]
+
+
+def test_ideas_are_asked_only_for_the_outcome_that_was_named():
+    model = Says(outcome="1.1")
+    talk("كيف أرفع 1.1؟", RESULTS, model)
+    assert "1.1" in model.asked[1][1] and "61.5%" not in model.asked[1][1]
+
+
+def test_one_bad_idea_does_not_take_the_good_ones_with_it():
+    said = talk("كيف أرفع 2.1؟", RESULTS, Says(reply=["حققه 91% من الطلاب.", "تدريب قصير.", "Short quizzes.", "تدريب قصير."]))
+    assert "91" not in said and "Short" not in said and said.count("• تدريب قصير.") == 1
+
+
+def test_an_idea_for_an_outcome_that_is_not_there():
+    assert talk("كيف أرفع 2.1؟", RESULTS, Says(outcome="9.9")) == UNSURE["ar"]
+
+
+@pytest.mark.parametrize("about", ["improvement_plan", "course_results", "clo_and_plo", "target_and_actual", "the_matrix"])
+@pytest.mark.parametrize("text", [
+    "المخرج 2.1 ضعيف وش أسوي؟", "كيف أرفع نسبة 2.1؟", "أبي توصيات للمخرجات اللي ما تحققت", "عطني خطة تحسين للمخرج 2.1", "وش أكتب في خطة التحسين للمخرج 2.1؟",
+    "كيف أعالج المخرج الضعيف؟", "نص الطلاب ما حققوا 2.1 عطني حلول", "How can I improve outcome 2.1?", "What should I do about 2.1?",
+    "Suggest an improvement plan for 2.1", "Recommendations for the outcomes that were not met",
+])  # fmt: skip
+def test_who_asks_for_help_gets_ideas_not_a_definition_or_figures_alone(text, about):
+    tongue = chat.asked_in(text)
+    idea = "تدريب قصير." if tongue == "ar" else "Short practice."
+    assert f"• {idea}" in talk(text, RESULTS, Says(about, idea))
+
+
+@pytest.mark.parametrize("text, about", [
+    ("وش هي خطة التحسين؟", "improvement_plan"), ("كيف أكتب خطة تحسين؟", "improvement_plan"), ("What is an improvement plan?", "improvement_plan"),
+    ("وش أحسن مخرج؟", "course_results"), ("Which outcomes were not met?", "course_results"),
+])  # fmt: skip
+def test_who_asks_what_something_is_gets_no_ideas(text, about):
+    model = Says(about)
+    talk(text, RESULTS, model)
+    assert len(model.asked) == 1
+
+
+def test_asking_for_help_with_another_subject_is_still_refused():
+    assert talk("كيف أحسّن لياقتي؟ عطني أفكار", RESULTS, Says("something_else")) == OTHER["ar"]
+
+
+@pytest.mark.parametrize("text", [
+    "اكتب لي سؤال عن المكدس", "سو لي كويز عن الأشجار", "أبي ٥ أسئلة عن الرسوم", "صحح إجابة الطالب", "صحّح لي ورقة",
+    "Write a question about stacks", "make me a quiz", "Write 5 questions on trees", "grade this answer",
+])  # fmt: skip
+def test_exam_work_is_sent_to_its_page_without_the_model(text):
+    assert talk(text, RESULTS, None) == CANNOT[chat.asked_in(text)]
+
+
+@pytest.mark.parametrize("text", ["السؤال انقرا غلط كيف أصلحه؟", "كيف أصحح القراءة؟", "وش الأسئلة اللي تقيس 2.1؟", "Which questions measure 2.1?"])
+def test_a_question_about_questions_is_not_exam_work(text):
+    model = Says("correct_reading")
+    talk(text, RESULTS, model)
+    assert model.asked
+
+
+def test_ideas_for_what_was_met_are_left_out_beside_ideas_for_what_was_not():
+    model = Says()
+    model.reply = {"ideas": [{"outcome": "1.1", "idea": "تمرين عام."}, {"outcome": "2.1", "idea": "تدريب قصير."}]}
+    said = talk("محتاج مقترحات", RESULTS, model)
+    assert "تدريب قصير." in said and "تمرين عام." not in said
+    model.reply = {"ideas": [{"outcome": "1.1", "idea": "تمرين عام."}]}
+    assert "تمرين عام." in talk("محتاج مقترحات", RESULTS, model)
+
+
+def test_the_subject_is_chosen_with_what_the_course_teaches_and_without_its_figures():
     model = Says()
     talk("وش المستهدف؟", RESULTS, model)
+    assert "Choose a structure" in model.asked[0][0]
     assert "61.5%" not in "".join(model.asked[0]) and "61.5%" in model.asked[1][1]
 
 
@@ -98,10 +172,20 @@ def test_only_the_outcomes_that_were_named():
     assert "61.5%" in talk("Why was 2.1 not met?", RESULTS, Says("course_results"))
 
 
-@pytest.mark.parametrize("about", ["clo_and_plo", "target_and_actual"])
+@pytest.mark.parametrize("about", ["clo_and_plo", "target_and_actual", "the_matrix"])
 def test_a_named_outcome_gets_its_figures_not_a_definition(about):
     assert "61.5%" in talk("كم المستهدف للمخرج 2.1؟", RESULTS, Says(about))
     assert talk("وش المستهدف؟", RESULTS, Says(about)) == CARDS[about][1]
+
+
+@pytest.mark.parametrize("text", ["كم نسبة 2.1؟", "ليش ما تحقق ٢٫١؟", "why was 2.1 not met?", "What percentage achieved 2.1?"])
+def test_the_figures_of_a_named_outcome_need_no_model(text):
+    assert "61.5%" in talk(text, RESULTS, None)
+
+
+@pytest.mark.parametrize("text", ["وش التقييم غير المباشر؟", "الفرق بين القياس المباشر وغير المباشر", "What is indirect assessment?"])
+def test_direct_and_indirect_need_no_model(text):
+    assert talk(text, RESULTS, None) == CARDS["direct_and_indirect"][1 if chat.asked_in(text) == "ar" else 2]
 
 
 def test_results_before_there_are_any():
@@ -124,7 +208,7 @@ def test_a_number_from_nowhere_is_not_shown(reply):
 
 
 def test_the_same_number_in_arabic_digits_is_fine():
-    assert talk("كيف أرفع 2.1؟", RESULTS, Says("ideas_to_improve", "حققه ٦١٫٥٪ فقط.")).startswith("حققه ٦١٫٥٪ فقط.")
+    assert "• حققه ٦١٫٥٪ فقط." in talk("كيف أرفع 2.1؟", RESULTS, Says("ideas_to_improve", "حققه ٦١٫٥٪ فقط."))
 
 
 def test_an_arabic_question_with_english_terms():
@@ -137,8 +221,9 @@ def test_a_reply_in_the_wrong_language_is_not_shown():
 
 
 @pytest.mark.parametrize("about, reply", [
-    (None, {"reply": "طيب"}), ({}, {"reply": "طيب"}), ({"about": "x"}, {"reply": "طيب"}),
-    ({"about": "ideas_to_improve"}, None), ({"about": "ideas_to_improve"}, {}), ({"about": "ideas_to_improve"}, {"reply": "  "}),
+    (None, {"ideas": []}), ({}, {"ideas": []}), ({"about": "x"}, {"ideas": []}),
+    ({"about": "ideas_to_improve"}, None), ({"about": "ideas_to_improve"}, {}), ({"about": "ideas_to_improve"}, {"ideas": None}),
+    ({"about": "ideas_to_improve"}, {"ideas": ["طيب", {}, {"outcome": "2.1", "idea": "  "}, {"outcome": "2.1", "idea": 3}]}),
 ])  # fmt: skip
 def test_an_answer_that_cannot_be_read(about, reply):
     model = Says()

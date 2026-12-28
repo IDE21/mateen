@@ -92,6 +92,7 @@ def test_no_key_or_no_network_is_no_offer(site, monkeypatch):
 @pytest.fixture
 def window(site, tmp_path, monkeypatch):
     monkeypatch.setattr(update, "possible", lambda: True)
+    monkeypatch.setattr(update, "installs", lambda: True)
     monkeypatch.setattr(update, "VERSION", "0.1.0")
     made = []
 
@@ -115,7 +116,7 @@ def until(app, test):
 
 def test_nothing_is_asked_of_the_network_without_permission(window, site):
     app = window()
-    assert app.status()["update"] == {"version": "0.1.0", "able": True, "ask": True, "on": False, "new": "", "notes": "", "done": 0, "all": 0, "state": "", "trouble": ""}
+    assert app.status()["update"] == {"version": "0.1.0", "able": True, "installs": True, "ask": True, "on": False, "new": "", "notes": "", "done": 0, "all": 0, "state": "", "trouble": ""}
     app.look_for_updates(False)
     time.sleep(0.1)
     assert not site.asked and not app.status()["update"]["ask"]
@@ -188,6 +189,33 @@ def test_the_old_setup_is_cleared_after_the_update(window, tmp_path, monkeypatch
     old.write_bytes(SETUP)
     window()
     assert not old.exists()
+
+
+# --- On a Mac: told of it, and it is fetched by hand
+
+
+@pytest.mark.parametrize("system, frozen, told, alone", [
+    ("win32", True, True, True), ("darwin", True, True, False), ("linux", True, False, False), ("darwin", False, False, False), ("win32", False, False, False),
+])  # fmt: skip
+def test_who_is_told_and_who_can_replace_itself(monkeypatch, system, frozen, told, alone):
+    monkeypatch.setattr(update.sys, "platform", system)
+    monkeypatch.setattr(update.sys, "frozen", frozen, raising=False)
+    assert (update.possible(), update.installs()) == (told, alone)
+
+
+def test_on_a_mac_the_button_opens_the_page_and_fetches_nothing(window, site, monkeypatch):
+    opened = []
+    monkeypatch.setattr(update, "installs", lambda: False)
+    monkeypatch.setattr("mateen.app.webbrowser.open", opened.append)
+    app = window()
+    app.update()
+    assert not opened  # nothing new is known yet
+    app.look_for_updates(True)
+    until(app, lambda u: u["new"])
+    app._phase = "working"  # a page in the browser does not disturb the work
+    said = app.update()["update"]
+    assert opened == ["https://github.com/IDE21/mateen/releases/latest"]  # ours, not an address from the file
+    assert said["state"] == "" and not said["installs"] and not window.made and [p for p, _ in site.asked] == ["/update.json"]
 
 
 # --- Making a release

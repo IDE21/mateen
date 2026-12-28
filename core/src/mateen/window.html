@@ -750,7 +750,7 @@ function news(){ // may I look for updates; there is one; it is coming
   const u=S.update||{},coming=!!u.state,offer=!!u.new&&!later;
   $('news').hidden=!(u.ask||offer||coming);$('newsbar').hidden=!coming;$('newsyes').hidden=$('newsno').hidden=coming;
   if(coming){$('newsaid').textContent=u.state==='ready'?'أسكّر الحين وأثبّت التحديث، وأفتح لك من جديد.':'أنزّل التحديث.';$('newswhy').textContent='';$('newsbar').max=u.all;$('newsbar').value=u.done}
-  else if(offer){$('newsaid').textContent=`فيه نسخة جديدة من متين: ${u.new}`;$('newswhy').textContent=u.trouble?told(u.trouble):u.notes||'';$('newsyes').textContent='حدّث';$('newsno').textContent='بعدين';$('newsyes').disabled=S.phase==='working'||!!S.linking||!!S.getting?.state}
+  else if(offer){$('newsaid').textContent=`فيه نسخة جديدة من متين: ${u.new}`;$('newswhy').textContent=u.trouble?told(u.trouble):u.notes||'';$('newsyes').textContent=u.installs?'حدّث':'افتح صفحة التنزيل';$('newsno').textContent='بعدين';$('newsyes').disabled=!!u.installs&&(S.phase==='working'||!!S.linking||!!S.getting?.state)}
   else if(u.ask){$('newsaid').textContent='تبيني أشوف إذا فيه تحديث كل ما فتحتني؟';$('newswhy').textContent='أقرأ رقم آخر نسخة من الإنترنت، وما أرسل شي من ملفاتك. وما أثبّت شي إلا إذا وافقت.';$('newsyes').textContent='إيه';$('newsno').textContent='لا';$('newsyes').disabled=false}
   $('about').textContent=`نسختك ${u.version||''}.${u.able&&!u.ask?u.on?' أشوف رقم آخر نسخة إذا فتحتني.':' ما أشوف التحديثات.':''}`;$('aboutgo').hidden=!u.able||!!u.ask;$('aboutgo').textContent=u.on?'وقّفها':'شغّلها';$('aboutgo').disabled=coming;$('aboutgo').onclick=()=>permit(!u.on)}
 const permit=on=>call(async()=>{later=false;S=await api().look_for_updates(on);draw();if(on)newswatch(20)});
@@ -1350,7 +1350,7 @@ $('read').onclick=()=>call(async()=>{D=null;await show(await api().read())});
 $('start').onclick=()=>call(async()=>{await show(await api().start());if(S.phase!=='working'&&S.phase!=='done')recheckkeep()});
 const recheckkeep=()=>{seenof='';MK=null;draw()};
 $('template').onclick=()=>call(async()=>{const old=S.files.grades;S=await api().template();if(S.files.grades!==old)say(`جهّزت ${S.files.grades} جنب ملف المقرر. افتحه وعبّ الدرجات واحفظه، ثم ارجع هنا.`);way='make';recheck()});
-$('newsyes').onclick=()=>S.update.new?call(async()=>{S=await api().update();draw();newswatching=false;newswatch(20)}):permit(true);
+$('newsyes').onclick=()=>S.update.new?call(async()=>{S=await api().update();draw();if(!S.update.installs){say('فتحت لك صفحة التنزيل في المتصفح. نزّل ملف الماك، وسكّرني، ثم اسحب متين الجديد إلى Applications واختر «استبدال». مقرراتك والنموذج يبقون.');return}newswatching=false;newswatch(20)}):permit(true);
 $('newsno').onclick=()=>{if(S.update.new){later=true;news()}else permit(false)};
 $('get').onclick=()=>call(async()=>{S=await api().get_model();draw()});
 $('getstop').onclick=()=>call(async()=>{S=await api().stop_getting();draw()});

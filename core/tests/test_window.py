@@ -204,6 +204,13 @@ def test_every_colour_of_text_can_be_read_on_its_ground():
                 assert (b + 0.05) / (a + 0.05) >= 4.5, (text, ground)
 
 
+@pytest.mark.parametrize("installs, button, off", [("true", "حدّث", True), ("false", "افتح صفحة التنزيل", False)])
+def test_the_button_for_a_new_version_says_what_it_does_here(seen, installs, button, off):
+    new = f"S.update={{version:'0.1.0',able:true,installs:{installs},on:true,new:'9.0.0',notes:'أسرع',state:''}}"
+    got = seen(f"{new};S.phase='working';news();return [$('newsaid').textContent,$('newsyes').textContent,!!$('newsyes').disabled,$('news').hidden]")
+    assert got == ["فيه نسخة جديدة من متين: 9.0.0", button, off, False]
+
+
 def test_a_narrow_window_has_no_empty_button():
     css = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
     narrow = css[css.index("@media(max-width:960px)") :].split("\n")[0]
