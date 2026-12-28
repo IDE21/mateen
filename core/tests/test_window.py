@@ -261,3 +261,10 @@ def test_the_reason_of_a_mark_stands_on_its_own_line(seen):
     paper = "{id:1,state:'proposed',answer:'x',points:[{text:'Header',most:'1',proposed:'1',mark:'1',why:'The student wrote it.'}]}"
     got = seen(f"S.files.model='m';S.hand.papers=[{{id:1,name:'a.png',state:'approved',weak:0}}];S.marking={{...S.marking,key:{{question:'q',answer:'a',slides:'',points:[['Header','1']]}},papers:{{1:'proposed'}}}};answers.mark_paper={paper};stage='hand';sub.hand='marks';open_mark=1;draw();for(let n=0;n<50;n++)await 0;return $('m-paper').querySelectorAll('.why').map(e=>[e.textContent,e.dir])")
     assert got == [["The student wrote it.", "auto"]]  # an English one inside the Arabic line breaks both
+
+
+def test_two_sections_open_the_place_of_their_number(seen):
+    wrong = "The course file says 1 section, but marks of 2 were given. Correct the number of sections."
+    got = seen(f"D=checked({{course:{{...checked().course,sections:{{value:'1',source:''}}}}}});S.check=S.approved=true;S.problems=['{wrong}'];stage='work';draw();const b=$('sectionsgo'),a=b.hidden;b.onclick();for(let i=0;i<60;i++)await null;return [a,stage,tab,document.activeElement.dataset.key,document.activeElement.value]")
+    assert got == [False, "check", "sum", "course,0,sections", "1"]
+    assert seen("S.approved=true;S.problems=['x'];stage='work';draw();return $('sectionsgo').hidden") is True
