@@ -232,3 +232,32 @@ def test_a_narrow_window_has_no_empty_button():
     css = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
     narrow = css[css.index("@media(max-width:960px)") :].split("\n")[0]
     assert "nav button span" in narrow and "#made" in narrow  # it has a name and no picture
+
+
+def test_the_columns_of_a_page_give_way_in_a_narrow_window():
+    page = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
+    fixed = re.findall(r'class="(?:half|two|trio|three)[^"]*" style="grid-template-columns[^"]*"', page)
+    assert not fixed  # written on the element they win over every width below, and leave a column empty
+    assert ".half>*,.two>*,.three>*,.trio>*{--cols:initial}" in page  # or the columns inside take the widths of those around them
+
+
+def test_a_long_option_is_seen_whole(seen):
+    item = "{id:1,kind:'choice',question:'س',options:['أ'.repeat(90),'ب','ج','د'],right:0,answer:'',points:[],mark:'1',source:'',place:'',deep:false,approved:false,outcome:''}"
+    got = seen(f"S.exam.items=[{item}];const c=editor(S.exam.items[0],1),o=c.querySelectorAll('.pick').map(e=>e.querySelectorAll('textarea')[0]);o[1].value='سطر\\nوسطر';o[1].oninput();return [o.length,o[1].value,typedItem[1].options[1]]")
+    assert got == [4, "سطر وسطر", "سطر وسطر"]  # a box that grows, and still one line in the paper
+
+
+def test_a_long_point_of_the_answer_is_seen_whole_and_kept(seen):
+    got = seen("$('m-points').replaceChildren();const r=point('بند '.repeat(60).trim(),'2');return [r.querySelectorAll('textarea').length,points()[0][0].length,points()[0][1]]")
+    assert got == [1, 239, "2"]
+
+
+def test_a_step_that_opens_by_itself_starts_at_its_top(seen):
+    got = seen("const main=document.querySelector('main');stage='exam';sub.exam='make';draw();main.scrollTop=300;draw();const kept=main.scrollTop;sub.exam='own';draw();return [kept,main.scrollTop]")
+    assert got == [300, 0]
+
+
+def test_the_reason_of_a_mark_stands_on_its_own_line(seen):
+    paper = "{id:1,state:'proposed',answer:'x',points:[{text:'Header',most:'1',proposed:'1',mark:'1',why:'The student wrote it.'}]}"
+    got = seen(f"S.files.model='m';S.hand.papers=[{{id:1,name:'a.png',state:'approved',weak:0}}];S.marking={{...S.marking,key:{{question:'q',answer:'a',slides:'',points:[['Header','1']]}},papers:{{1:'proposed'}}}};answers.mark_paper={paper};stage='hand';sub.hand='marks';open_mark=1;draw();for(let n=0;n<50;n++)await 0;return $('m-paper').querySelectorAll('.why').map(e=>[e.textContent,e.dir])")
+    assert got == [["The student wrote it.", "auto"]]  # an English one inside the Arabic line breaks both
