@@ -37,7 +37,7 @@ class Judge:
     def fits(self, text):
         return not Judge.small
 
-    def answer(self, prompt, schema, seed, system):
+    def answer(self, prompt, schema, seed, system, most=400):
         while Judge.gate and not Judge.gate.is_set():
             if self.stopped:
                 raise EngineError("The model stopped answering (x).")
@@ -47,9 +47,16 @@ class Judge:
         Judge.asked.append((prompt, system))
         if "points" in schema["properties"]:
             return Judge.says.get("points")
-        point = next(p for p in Judge.says if f"Point to check: {p}\n" in prompt)
+        if "earned" in schema["properties"]:
+            point = next(p for p in Judge.says if f"Point to check: {p}\n" in prompt)
+            return Judge.said("alone", point, seed)
+        lines = prompt.split("Points to check:\n")[1].split("\n")[: len(schema["properties"])]
+        found = {f"point_{n}": Judge.said("together", line.split(". ", 1)[1], seed) for n, line in enumerate(lines, 1)}
+        return found if list(found) == schema["required"] else None
+
+    @staticmethod
+    def said(kind, point, seed):
         said = Judge.says[point]
-        kind = "told" if "one short sentence" in prompt else "judged"
         said = said(kind, seed) if callable(said) else said
         return said and {"evidence": f"{kind} {point}", "earned": said}
 
@@ -91,7 +98,7 @@ def test_marks_are_proposed_then_decided_then_saved(app, tmp_path):
     assert not s["trouble"] and s["papers"] == {"1": "proposed", "2": "proposed"}  # the third text is not approved yet
     sheet = app.mark_paper(1)
     assert [(p["text"], p["most"], p["mark"]) for p in sheet["points"]] == [("آخر داخل أول خارج", "2", "2"), ("مثال صحيح", "1.5", "0")]
-    assert sheet["answer"] == "المكدس LIFO" and sheet["points"][0]["why"] == "told آخر داخل أول خارج"  # in the language of the question
+    assert sheet["answer"] == "المكدس LIFO" and sheet["points"][0]["why"] == "together آخر داخل أول خارج"  # in the language of the question
     assert any("in Arabic" in p for p, _ in Judge.asked)
     assert not (tmp_path / "طلاب" / "marks.xlsx").exists()  # nothing is kept before the instructor's yes
     assert app.mark_approve(1, ["2", "0.75"]) == ""  # part of a mark is the instructor's to give
@@ -105,12 +112,45 @@ def test_marks_are_proposed_then_decided_then_saved(app, tmp_path):
 
 
 def test_what_the_model_is_not_sure_of_is_left_empty(app):
-    Judge.says = {"آخر داخل أول خارج": lambda kind, seed: "yes" if seed == 1 else "no", "مثال صحيح": lambda kind, seed: "yes" if kind == "judged" else "no"}
+    Judge.says = {"آخر داخل أول خارج": lambda kind, seed: "yes" if seed == 1 else "no", "مثال صحيح": lambda kind, seed: "yes" if kind == "alone" else "no"}
     app.mark_key(*GOOD, "", False)
     app.mark_start()
     done(app)
     assert [p["mark"] for p in app.mark_paper(1)["points"]] == ["", ""]
     assert app.mark_approve(1, ["1", ""]) == "value"  # an empty point is not zero
+
+
+def test_a_mistake_is_charged_to_its_own_point(app):
+    """In a trial of 426 points, 12 that the student had earned were refused for a mistake that belonged to another point."""
+    app.mark_key(*GOOD, "", False)
+    app.mark_start()
+    done(app)
+    alone = [p for p, _ in Judge.asked if "Point to check: مثال صحيح\n" in p]
+    assert alone and all("judged apart and not now:\n- آخر داخل أول خارج\n" in p for p in alone)
+    assert all("never costs this point" in system for _, system in Judge.asked)
+    assert any("1. آخر داخل أول خارج\n2. مثال صحيح\n" in p for p, _ in Judge.asked)
+
+
+def test_many_points_are_judged_a_few_together(app):
+    """So that the reply fits in the room that is kept for it."""
+    names = [f"بند {n}" for n in range(1, 11)]
+    Judge.says = {name: "yes" if n % 2 else "no" for n, name in enumerate(names)}
+    assert app.mark_key("اشرح", "الجواب", [[name, "1"] for name in names], "", False) == ""
+    app.mark_start()
+    assert not done(app)["trouble"]
+    assert [p["mark"] for p in app.mark_paper(1)["points"]] == ["0", "1"] * 5
+    together = [p.split("Points to check:\n")[1] for p, _ in Judge.asked if "Points to check:" in p]
+    assert max(sum(f"{n}. بند" in p for n in range(1, 11)) for p in together) == 4
+    assert any("not now:\n- بند 1\n" in p and "Points to check:\n1. بند 5\n" in p for p, _ in Judge.asked)
+
+
+@pytest.mark.parametrize("odd", [("together", 1), ("together", 2), ("alone", 1), ("alone", 2)])
+def test_one_look_that_differs_leaves_the_point_to_the_instructor(app, odd):
+    Judge.says["مثال صحيح"] = lambda kind, seed: "no" if (kind, seed) == odd else "yes"
+    app.mark_key(*GOOD, "", False)
+    app.mark_start()
+    done(app)
+    assert [p["mark"] for p in app.mark_paper(1)["points"]] == ["2", ""]
 
 
 def test_an_answer_of_the_model_that_cannot_be_read_is_not_a_mark(app):
