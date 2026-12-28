@@ -16,6 +16,7 @@ from docx import Document
 from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
+from mateen import chat
 from mateen.app import App, page, read_files
 from mateen.chat import BUSY, NO_MODEL, SITE, TROUBLE
 from mateen.engine import EngineError
@@ -846,9 +847,19 @@ def test_what_the_conversation_knows(app, fake, monkeypatch):
     exe, model, _ = fake()
     app._engine, app._files["model"] = str(exe), model
     given = []
-    monkeypatch.setattr("mateen.chat.talk", lambda text, results, model: given.append(results) or "")
+    monkeypatch.setattr("mateen.chat.talk", lambda text, results, model, turn: given.append(results) or "")
     app.talk("وش النتائج؟")
     assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count", "close", "items"}] * 2  # nothing about a student
+
+
+def test_others_are_for_the_last_ideas_also_after_another_question(app, fake, monkeypatch):
+    exe, model, _ = fake()
+    app._engine, app._files["model"] = str(exe), model
+    given = []
+    monkeypatch.setattr("mateen.chat.talk", lambda text, results, model, turn: given.append((text, turn)) or (chat.CHOICE_IS_YOURS["ar"] if "أفكار" in text else "x"))
+    for text in ("عطني غيرها", "أفكار للمخرج 2.1", "وش النتائج؟", "عطني غيرها"):
+        app.talk(text)
+    assert given == [("عطني غيرها", 0), ("أفكار للمخرج 2.1", 0), ("وش النتائج؟", 1), ("أفكار للمخرج 2.1", 1)]
 
 
 def test_the_only_site_it_opens(app, monkeypatch):

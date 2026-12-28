@@ -35,6 +35,23 @@ def test_the_sentence_that_was_computed_cannot_be_typed_over(seen):
     assert got == [["Add a lab."], True]
 
 
+def test_a_quoted_text_keeps_its_marks_around_it(seen):
+    got = seen("answers.talk='مثال على «Write SQL» يُحل';$('free').value='وش؟';await $('ask').onsubmit({preventDefault(){}});return $('log').textContent")
+    assert "«\u2068Write SQL\u2069»" in got  # or an English text moves the marks in an Arabic line
+
+
+def test_a_text_the_model_did_not_write_is_not_called_its_suggestion(seen):
+    row = "{row:2,place:'Comment on Student Grades',lead:'38 of 48 students',results:'',text:'',actions:'',support:'',question:'',decision:''}"
+    got = seen(f"P=[{row}];texts=true;S.phase='done';S.outputs=['a.xlsx'];S.kinds={{'a.xlsx':'matrix'}};stage='end';draw();return text($('suggest'))")
+    assert "اقتراح النموذج" not in got and "اختياري" in got
+
+
+@pytest.mark.parametrize("kind, told", [("form", "افتح ملفه وسلّمه"), ("report", "TP-154")])
+def test_an_approved_report_is_not_called_the_official_form(seen, kind, told):
+    got = seen(f"S.phase='done';S.outputs=['a.docx'];S.kinds={{'a.docx':'{kind}'}};stage='end';signing=true;draw();answers.sign={{...S,signed:true}};await $('sign').onclick();await chain;return $('log').textContent")
+    assert told in got and (kind == "form" or "سلّمه" not in got)
+
+
 def test_how_many_students_were_listed_is_not_a_warning(seen):
     got = seen("S.notes=['30 students were listed.','B2 was not copied: it is not a number.'];S.approved=true;stage='work';draw();return [$('notes').textContent,$('info').textContent]")
     assert "30" not in got[0] and "B2" in got[0] and "30" in got[1]

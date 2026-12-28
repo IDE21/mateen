@@ -105,6 +105,8 @@ def test_a_topic_that_is_not_in_the_outcome_is_replaced_by_the_outcome_itself(to
     ("2.1", "Analyse the running time of an algorithm", "running time of an algorithm", "analysing running time of an algorithm"),
     ("2.1", "Analyse the running time of an algorithm", "the running time of an algorithm", "analysing the running time of an algorithm"),
     ("2.1", "Write a lab report", "writing a lab report", "writing a lab report"),
+    ("3.3", "يتحمل مسؤولية قراراته المهنية", "تحمل عن القرارات المهنية", "«يتحمل مسؤولية قراراته المهنية»"),
+    ("2.6", "يخطط لرعاية مريض السكري وينفذها", "تخطيط لرعاية مريض السكري وينفذها", "«يخطط لرعاية مريض السكري وينفذها»"),
 ])  # fmt: skip
 def test_the_noun_of_the_verb_is_never_guessed(code, text, said, topic):
     outcome = {"code": code, "text": text}
@@ -117,8 +119,10 @@ def test_a_model_that_answers_nothing_still_leaves_useful_ideas():
     assert "«Choose a structure»" in talk("How can I improve 2.1?", RESULTS, model)
 
 
-def test_the_topic_of_an_outcome_in_another_language_is_a_translation():
-    assert "اختيار هيكل البيانات" in talk("كيف أرفع 2.1؟", RESULTS, Says())
+def test_the_topic_of_an_outcome_in_another_language_is_not_translated():
+    assert "«choosing a structure»" in talk("كيف أرفع 2.1؟", RESULTS, Says(_2_1="choosing a structure"))
+    assert "«Choose a structure»" in talk("كيف أرفع 2.1؟", RESULTS, Says(_2_1="اختيار هيكل البيانات"))
+    assert "«كتابة تقرير مخبري»" in talk("How can I improve 2.5?", OWN, Says(_2_5="كتابة تقرير مخبري"))
 
 
 def test_without_a_name_or_topic_the_weakest_come_first_and_what_was_met_is_left_out():
@@ -129,6 +133,58 @@ def test_without_a_name_or_topic_the_weakest_come_first_and_what_was_met_is_left
 def test_a_topic_without_a_number_gets_ideas_for_its_outcome_only():
     said = talk("كيف أخليهم يفهمون النظام البيئي؟", OWN, Says(outcome="1.3"))
     assert "1.3:" in said and "2.5:" not in said and said.count("•") == 3
+
+
+@pytest.mark.parametrize("text", ["عطني أفكار للمخرج الضعيف", "اقترح حلول للمخرجات الضعيفة", "Ideas for the weakest outcome"])
+def test_a_weak_outcome_is_the_weakest_whatever_the_model_chose(text):
+    said = talk(text, OWN, Says(outcome="1.3"))
+    assert said.startswith("2.5:")
+
+
+@pytest.mark.parametrize("text", ["عطني غيرها", "غيرها", "أفكار ثانية", "عطني أفكار ثانية", "أبي غير هذي الأفكار", "كمان", "More ideas please", "give me others", "Anything else?"])
+def test_who_asks_for_others(text):
+    assert chat.others(text)
+
+
+@pytest.mark.parametrize("text", ["عطني أفكار للمخرج 2.1", "كيف أضيف شعبة ثانية؟", "وش غيرها من الملفات تحتاج؟", "Which other files do you read?"])
+def test_who_asks_for_something_else_entirely(text):
+    assert not chat.others(text)
+
+
+@pytest.mark.parametrize("text", ["وش المخرجات اللي ما تحققت؟", "Which outcomes were not met?", "وش المخرجات اللي تحت المستهدف؟"])
+def test_who_asks_what_was_not_met_gets_only_that(text):
+    said = talk(text, OWN, Says("course_results"))
+    assert said.startswith("2.5:") and "1.3:" in said and "3.2:" not in said
+
+
+@pytest.mark.parametrize("text", ["Which outcome did worst?", "أي مخرج أقل نسبة؟", "Give me a summary of my results", "عطني ملخص النتائج"])
+def test_who_asks_for_the_figures_in_other_words(text):
+    model = Says("something_else")
+    assert "49.0%" in talk(text, OWN, model) and not model.asked
+
+
+@pytest.mark.parametrize("text", ["صحح لي هذي الإجابة", "صحح هالإجابات", "قيّم لي هذه الورقة"])
+def test_this_answer_is_marking_too(text):
+    model = Says()
+    assert talk(text, OWN, model) == CANNOT["ar"] and not model.asked
+
+
+def test_how_to_explain_a_topic_of_the_course():
+    text = "كيف أشرح النظام البيئي بطريقة أسهل؟"
+    assert talk(text, OWN, Says("something_else", outcome="1.3")).startswith("1.3:")
+    assert talk(text, OWN, Says("something_else")) == OTHER["ar"]
+    assert talk("وش عاصمة اليابان؟", OWN, Says("something_else", outcome="1.3")) == OTHER["ar"]
+
+
+def test_nothing_missed_its_target():
+    said = talk("وش المخرجات اللي ما تحققت؟", OWN[2:], Says("course_results"))
+    assert said.startswith("كل المخرجات اللي لها مستهدف وصلته.") and "3.2:" in said
+
+
+@pytest.mark.parametrize("text", ["كيف أعبي النموذج الرسمي؟", "وين نموذج TP-154؟", "How do I fill in the official form?"])
+def test_who_asks_about_the_official_form(text):
+    model = Says("something_else")
+    assert talk(text, OWN, model) == CARDS["open_results"][1 if chat.asked_in(text) == "ar" else 2] and not model.asked
 
 
 def test_when_every_outcome_was_met_the_lowest_is_taken():

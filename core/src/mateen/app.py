@@ -143,7 +143,8 @@ class App:
         self._files: dict[str, Path] = {}
         self._ask = lambda kind: None  # opens the file window; set by main
         self._quit = lambda: None  # closes the window; set by main
-        self._asked = 0  # messages the model answered: ideas asked for again are other ideas
+        self._asked = 0  # how many times ideas were given: asked for again, they are other ideas
+        self._last: tuple[str, list[dict]] | None = None  # what the last ideas were asked for, and the results they were for
         self._offer: update.Offer | None = None  # a newer Mateen
         self._setup: Fetch | None = None  # its installer, on the way
         self._update_file: Path | None = None  # here and checked: main runs it when the window has closed
@@ -1250,8 +1251,12 @@ class App:
                     if self._phase == "working":  # it began just now, and saw no model to end
                         raise EngineError("Mateen is working.")
                     local.__enter__()
+                if chat.others(text) and self._last and self._last[1] is self._results:
+                    text = self._last[0]
                 reply = chat.talk(text, self._results, self._talker, self._asked)
-                self._asked += 1
+                if reply.endswith(tuple(chat.CHOICE_IS_YOURS.values())):
+                    self._asked += 1
+                    self._last = text, self._results
             except (EngineError, OSError):
                 local, self._talker = self._talker, None
                 if local:
