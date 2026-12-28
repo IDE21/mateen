@@ -12,19 +12,20 @@ from pathlib import Path
 
 from openpyxl.styles import Alignment
 
-from .check import CHECKED, IDENTITY, LAST, POLICY, PROPOSED, REPORT, UNCLEAR, formulas, open_check
+from .check import CHECKED, COLUMNS, IDENTITY, LAST, LAST_HEADS, LAST_RESULTS, PAPER, POLICY, PROPOSED, REPORT, TOPICS, UNCLEAR, WHOLE, formulas, open_check, short_name, topics_sheet
 from .files import save_over
-from .intake import LATIN
+from .intake import CHOICE, LATIN
 from .matrix import put
 from .model import DOMAINS
 
 PARTS = {  # sheet, then the field in each column; None holds a formula
     "clos": ("Outcomes", ("code", "domain", "text", "plo", "target", "source", "measured")),
-    "assessments": ("Assessments", ("name", "weight", None, None, "source")),
+    "assessments": ("Assessments", ("name", "weight", None, None, "source", "counts")),
     "questions": ("Questions", ("item", "assessment", "marks", "text", "outcome", None, "note", "checked", "source")),
+    "topics": (TOPICS, ("topic", "covered", "reason", "impact", "instead", "source")),
     "actions": ("Last offering", ("action", "achieved", "comment")),
 }
-SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections"}
+SHARES, NUMBERS = {"target", "achieved", "mastery_threshold"}, {"weight", "marks", "sections", "counts"}
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 FIXED = {"source", "note", "checked", "measured"}  # not typed by the instructor
 LONGEST = 30_000  # an Excel cell holds 32,767 characters
@@ -92,8 +93,10 @@ def view(path: Path) -> dict:
     for part, (sheet, fields) in PARTS.items():
         out[part] = [
             {"row": r[0].row, **{f: _shown(f, c) for f, c in zip(fields, r, strict=True) if f}}
-            for r in _rows(wb[sheet], part)
+            for r in (_rows(wb[sheet], part) if sheet in wb.sheetnames else ())
         ]
+    old = wb[LAST_RESULTS].iter_rows(min_row=2, max_col=2) if LAST_RESULTS in wb.sheetnames else ()
+    out["last"] = [{"code": _shown("code", c), "text": _shown("text", t)} for c, t in old if c.value]
     for c in out["clos"]:  # unclear: how the specification says it is measured, when that names no assessment for sure
         c["unclear"] = c["measured"].removeprefix(UNCLEAR) if c["measured"].startswith(UNCLEAR) else ""
         c["measured"] = "" if c["unclear"] else c["measured"]
@@ -109,6 +112,11 @@ def view(path: Path) -> dict:
 def _edit(path: Path, work: Callable) -> None:
     path = Path(path)
     wb = open_check(path)
+    if TOPICS not in wb.sheetnames:  # made by an earlier Mateen
+        topics_sheet(wb)
+    if (head := wb["Assessments"].cell(1, 6)).value is None:
+        put(wb["Assessments"], 1, 6, COLUMNS["Assessments"][5][0], head=True)
+        wb["Assessments"].column_dimensions[head.column_letter].width = COLUMNS["Assessments"][5][1]
     work(wb)
     save_over(path, wb.save)
 
@@ -200,6 +208,7 @@ def change(path: Path, part: str, row: int, field: str, text: str) -> None:
         value, old = _typed(field, text), _plain(field, cells[field])
         allowed = {
             ("clos", "domain"): lambda: set(DOMAINS),
+            ("topics", "covered"): lambda: {"yes", "no"},
             ("questions", "outcome"): lambda: _names(wb, "clos", "code"),
             ("questions", "assessment"): lambda: _names(wb, "assessments", "name"),
         }.get((part, field))
@@ -216,7 +225,11 @@ def change(path: Path, part: str, row: int, field: str, text: str) -> None:
             _set(cells["checked"], None)
             if field in SETTLED and value is not None:
                 _set(cells["note"], re.sub(SETTLED[field], "", _shown("note", cells["note"])).strip() or None)
-        if part in ("clos", "assessments") and field != "target":
+        if part == "assessments" and field == "counts" and value is not None:
+            for r in _rows(wb["Questions"], "questions"):
+                if _shown("", r[1]) == _shown("name", cells["name"]):
+                    _set(r[6], re.sub(rf"{re.escape(CHOICE)}(?: The paper's total is [\d.]+ marks\.)?", "", _shown("note", r[6])).strip() or None)
+        if part in ("clos", "assessments") and field not in ("target", "counts"):
             _compare_again(wb)
         if part == "clos" and field == "code":
             _follow(wb, "outcome", old, value)
@@ -298,6 +311,8 @@ def add(path: Path, part: str, row: int | None = None) -> None:
             rows.append(new(name=_free("New assessment", _names(wb, part, "name"))))
         elif part == "questions":
             rows.append(new(item=_free("new_question", _names(wb, part, "item"))))
+        elif part == "topics":  # one that is covered needs no line
+            rows.append(new(topic=_free("New topic", _names(wb, part, "topic")), covered="no"))
         else:
             rows.append(new(action=_free("New action", _names(wb, part, "action"))))
         if part in ("clos", "assessments"):
@@ -318,6 +333,108 @@ def remove(path: Path, part: str, row: int) -> None:
             _compare_again(wb)
         ws = wb[PARTS[part][0]]
         _rewrite(ws, part, [_plain_row(part, r) for r in _rows(ws, part) if r[0].row != row])
+
+    _edit(path, work)
+
+
+def targets(path: Path, text: str) -> None:
+    """The same target for every outcome."""
+
+    def work(wb):
+        value = _typed("target", text)
+        if value is None:
+            raise Refused
+        for cells in _rows(wb["Outcomes"], "clos"):
+            _store("target", dict(zip(PARTS["clos"][1], cells, strict=True))["target"], value)
+
+    _edit(path, work)
+
+
+def cover_rest(path: Path) -> None:
+    """Every topic that nothing was said about was covered. Without a list, one line says it of the whole course."""
+
+    def work(wb):
+        ws = wb[TOPICS]
+        rows = [_plain_row("topics", r) for r in _rows(ws, "topics")] or [["All topics of the course", *[None] * 5]]
+        _rewrite(ws, "topics", [[r[0], r[1] or "yes", *r[2:]] for r in rows])
+
+    _edit(path, work)
+
+
+def put_last(path: Path, last) -> int:
+    """The plan and the results of the last offering, from its report. Returns how many actions are new.
+
+    How much of each action was done is not in that report: it stays empty for the instructor. None: no comparison.
+    """
+    added = 0
+
+    def work(wb):
+        nonlocal added
+        if LAST_RESULTS in wb.sheetnames:
+            del wb[LAST_RESULTS]
+        if last is None:
+            return
+        if (first := _course_cell(wb, "first_offering")) is not None:
+            _set(first, None)
+        if last.results:
+            ws = wb.create_sheet(LAST_RESULTS, wb.sheetnames.index("Last offering") + 1)
+            for col, (head, width) in enumerate(LAST_HEADS, 1):
+                ws.column_dimensions[put(ws, 1, col, head, head=True).column_letter].width = width
+            for n, r in enumerate(last.results, 2):
+                for col, value in enumerate((r.code, r.text, r.target, r.actual, r.threshold), 1):
+                    cell = ws.cell(n, col)
+                    _set(cell, value if value is None or isinstance(value, str) else float(value))
+                    cell.number_format = "@" if col < 3 else "0.0%"
+                    cell.alignment = Alignment(wrap_text=True, vertical="top")
+        ws = wb["Last offering"]
+        rows = [_plain_row("actions", r) for r in _rows(ws, "actions")]
+        there = {" ".join(str(r[0] or "").split()) for r in rows}
+        new = [[text, None, None] for text in last.plan if text not in there]
+        added = len(new)
+        if new:
+            _rewrite(ws, "actions", rows + new)
+
+    _edit(path, work)
+    return added
+
+
+def outline(path: Path) -> dict:
+    """Which course it is, the outcomes with the assessments that measure each, and the assessments with how many real questions each has."""
+    seen = view(path)
+    mateen = {q["assessment"] for q in seen["questions"] if q["source"].startswith(PAPER)}
+    real = [q["assessment"] for q in seen["questions"] if not q["note"].startswith(WHOLE)]
+    course = " ".join(" ".join(seen["course"][f]["value"] for f in ("code", "title") if f in seen["course"]).split())
+    names = [a["name"] for a in seen["assessments"] if a["name"]]
+    word = lambda f: seen["course"].get(f, {"value": ""})["value"]  # noqa: E731
+    return {"course": course, "code": word("code"), "title": word("title"), "section": word("section"), "threshold": word("mastery_threshold"), "year": word("academic_year"),
+            "outcomes": [{"code": c["code"], "text": c["text"], "by": [n for n in c["measured"].split("; ") if n in names], "in": list(dict.fromkeys(q["assessment"] for q in seen["questions"] if q["outcome"] == c["code"]))} for c in seen["clos"] if c["code"]],
+            "assessments": [{"name": a["name"], "questions": real.count(a["name"]), "mateen": a["name"] in mateen} for a in seen["assessments"] if a["name"]]}  # fmt: skip
+
+
+def put_exam(path: Path, assessment: str, exam: list[dict]) -> None:
+    """The questions of an exam Mateen wrote, in place of the rows of its assessment. None is confirmed."""
+
+    def work(wb):
+        if not isinstance(assessment, str) or not assessment or assessment not in _names(wb, "assessments", "name"):
+            raise Refused
+        sheet, fields = PARTS["questions"]
+        ws, codes = wb[sheet], _names(wb, "clos", "code") - {""}
+        rows = [_plain_row("questions", r) for r in _rows(ws, "questions")]
+        old = [n for n, r in enumerate(rows) if str(r[1] or "").strip() == assessment]
+        rest = [r for n, r in enumerate(rows) if n not in old]
+        taken, new = {str(r[0]) for r in rest if r[0]}, []
+        for n, q in enumerate(exam, 1):
+            item = _free(f"{short_name(assessment) or 'exam'}_q{n}", taken)
+            taken.add(item)
+            known, mark = q["outcome"] in codes, q["marks"]
+            values = {"item": item, "assessment": assessment, "marks": int(mark) if mark.denominator == 1 else float(mark), "text": q["text"],
+                      "outcome": q["outcome"] if known else None, "note": None if known else "Choose the outcome.", "source": q["source"]}  # fmt: skip
+            new.append([values.get(f) if f else None for f in fields])
+        for r in _rows(wb["Assessments"], "assessments"):
+            if _shown("name", r[0]) == assessment:
+                _set(r[5], None)  # it was said of the paper that stood here before
+        at = old[0] if old else len(rest)
+        _rewrite(ws, "questions", [*rest[:at], *new, *rest[at:]])
 
     _edit(path, work)
 

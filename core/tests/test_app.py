@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from conftest import gone
@@ -40,17 +41,36 @@ def finish(app):
 
 def test_the_page_can_call_only_these():
     assert {n for n in dir(App) if n[0] != "_"} == {
-        "status", "pick", "start", "cancel", "open_file",
+        "status", "pick", "marks", "fill", "start", "cancel", "open_file",
         "read", "review", "change", "add", "remove", "confirm", "approve", "template",
         "suggestions", "decide", "finish", "usual", "restart", "get_model", "stop_getting", "look_for_updates", "update",
         "talk", "site",
         "hand_paper", "hand_read", "hand_stop", "hand_approve", "hand_clear", "hand_get", "hand_stop_getting",
         "mark_key", "mark_suggest", "mark_start", "mark_paper", "mark_approve", "mark_stop",
         "sheet_make", "sheets_paper", "sheets_key", "sheets_key_from", "sheets_mark", "sheets_approve", "sheets_approve_clear",
-        "sheets_drop", "sheets_stop", "sheets_clear",
-        "exam_write", "exam_approve", "exam_reopen", "exam_drop", "exam_drop_file", "exam_save", "exam_stop", "exam_clear",
+        "sheets_from_exam", "sheets_grades", "sheets_grades_save", "sheets_drop", "sheets_stop", "sheets_clear",
+        "exam_write", "exam_approve", "exam_reopen", "exam_drop", "exam_drop_file", "exam_save", "exam_to_course", "exam_stop", "exam_clear",
+        "last_take", "last_drop", "cover_rest", "survey_take", "survey_text", "form_drop",
+        "bank", "bank_put", "bank_take", "bank_drop", "tour_seen", "rate", "rate_later", "example", "section_name", "section_drop",
+        "course_file", "course_file_make", "course_file_add", "course_file_skip",
+        "courses", "open_course", "forget_course", "file_drop", "file_kind", "file_assessment", "settle", "targets", "undo", "mend", "sign", "sheet_look", "sheets_crop",
+        "own_assess", "own_outcome", "own_link", "own_stop", "own_clear", "own_earlier_clear",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
+
+
+def test_mateen_opens_with_its_name_and_its_developer_for_five_seconds():
+    text = page()
+    splash = re.search(r'<div id="splash".*?</div>', text, re.DOTALL)[0]
+    assert "متين" in splash and splash.index("تم تطويره من قبل عناد الروقي") < splash.index("Developed by Enad Alruqi")
+    assert int(re.search(r"const SPLASH=(\d+)", text)[1]) >= 5000
+    assert "prefers-reduced-motion:reduce" in text and "{{" not in text
+
+
+def test_no_name_of_the_page_is_one_the_browser_keeps_for_itself():
+    """Node knows none of them, and in the window the whole script would stop at the first."""
+    script = re.search(r"<script>(.*)</script>", page(), re.DOTALL)[1]
+    assert not re.findall(r"^(?:const|let|function|class) (?:[^=;(\n]*,)?\s*(top|window|document|location)\b", script, re.MULTILINE)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
@@ -93,8 +113,8 @@ def test_report_without_a_model(app, files):
     assert done["phase"] == "done", done
     folder = files.grades.parent / "Mateen output"
     assert {p.name for p in folder.iterdir()} == set(done["outputs"])
-    assert [n for n in done["outputs"] if n.endswith(".docx")] and "matrix.xlsx" in done["outputs"]
-    assert "audit.json" in done["outputs"]
+    assert [n for n in done["outputs"] if n.endswith(".docx")] and "matrix" in done["kinds"].values()
+    assert "audit" in done["kinds"].values()
 
 
 def test_second_run_leaves_the_first_alone(app, files):
@@ -124,7 +144,7 @@ def test_suggestions_go_to_their_own_file(app, fake):
     app._engine, app._files["model"] = str(exe), model
     app.start()
     done = finish(app)
-    assert done["phase"] == "done" and "drafts.xlsx" in done["outputs"]
+    assert done["phase"] == "done" and "drafts" in done["kinds"].values()
     assert gone(log()[0])
 
 
@@ -133,7 +153,7 @@ def test_report_survives_a_model_that_fails(app, fake):
     app._engine, app._files["model"] = str(exe), model
     app.start()
     done = finish(app)
-    assert done["phase"] == "done" and "matrix.xlsx" in done["outputs"]
+    assert done["phase"] == "done" and "matrix" in done["kinds"].values()
     assert any("bad model file" in n for n in done["notes"])
 
 
@@ -161,7 +181,7 @@ def test_stopping_stops_the_model(app, fake, how):
     getattr(app, how)()
     done = finish(app)
     assert gone(log()[0])
-    assert done["phase"] == "done" and "matrix.xlsx" in done["outputs"]  # the report was already finished
+    assert done["phase"] == "done" and "matrix" in done["kinds"].values()  # the report was already finished
 
 
 def test_opens_only_its_own_outputs(app, monkeypatch):
@@ -169,10 +189,10 @@ def test_opens_only_its_own_outputs(app, monkeypatch):
     monkeypatch.setattr("mateen.app._open", opened.append)
     app.start()
     finish(app)
-    app.open_file("matrix.xlsx")
+    app.open_file("2 - How each outcome was calculated.xlsx")
     app.open_file("../grades.xlsx")
     app.open_file(os.path.abspath("/etc/passwd"))
-    assert [p.name for p in opened] == ["matrix.xlsx"]
+    assert [p.name for p in opened] == ["2 - How each outcome was calculated.xlsx"]
 
 
 @pytest.fixture
@@ -238,7 +258,7 @@ def test_from_word_files_to_the_report(reading):
     assert status["approved"] and not status["problems"], status
     app.template()
     assert app.status()["files"]["grades"] == "grades.xlsx"
-    assert load_workbook(folder / "grades.xlsx")["Grades"]["C1"].value == "quiz_1"
+    assert load_workbook(folder / "grades.xlsx")["درجات متين"]["C1"].value == "quiz_1"
     (folder / "marks.xlsx").write_bytes((GOLDEN / "grades.xlsx").read_bytes())
     app._files["grades"] = folder / "marks.xlsx"
     app.start()
@@ -272,6 +292,7 @@ def test_the_reading_survives_the_model(reading, fake, mode):
         app.cancel()
     status = finish(app)
     assert status["phase"] == "review" and len(app.review()["questions"]) == 14
+    app._linker.join(15)  # the page goes on at once, and the model ends a moment later
     assert gone(log()[0])
 
 
@@ -350,7 +371,7 @@ def test_a_change_takes_the_old_report_off_the_page(reading):
     app, _ = reading
     app.read()
     finish(app)
-    app._phase, app._outputs = "done", ["matrix.xlsx"]
+    app._phase, app._outputs, app._used = "done", {"matrix.xlsx": "matrix"}, app._inputs()
     app.review()
     app.change("questions", 2, "marks", "ten")  # refused: nothing changed
     assert app.status()["outputs"] == ["matrix.xlsx"]
@@ -391,7 +412,7 @@ def suggested(app, fake, monkeypatch):
     exe, model, log = fake()
     app._engine, app._files["model"] = str(exe), model
     app.start()
-    assert "drafts.xlsx" in finish(app)["outputs"]
+    assert "drafts" in finish(app)["kinds"].values()
     return app, log
 
 
@@ -406,7 +427,7 @@ def test_results_are_on_the_page(app):
     app.start()
     results = finish(app)["results"]
     assert [r["code"] for r in results][:2] == ["1.1", "2.1"]
-    assert set(results[0]) == {"code", "text", "target", "actual", "met"} and results[0]["actual"].endswith("%")
+    assert set(results[0]) == {"code", "text", "target", "actual", "met", "count", "close", "items"} and results[0]["actual"].endswith("%")
 
 
 def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
@@ -431,11 +452,12 @@ def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
 def test_decisions_that_cannot_be_kept(suggested, files):
     app, _ = suggested
     row = next(r for r in app.suggestions() if r["place"] == "CLO 1.1")["row"]
-    assert app.decide(row, "accept", " ", "", "") == "value"
+    plan = next(r for r in app.suggestions() if r["place"] == "Improvement plan")["row"]
+    assert app.decide(plan, "accept", " ", "Do it", "None") == "value"  # the name of the outcome alone plans nothing
     assert app.decide(row, "maybe", "Text", "", "") == "value"
     assert app.decide(999, "accept", "Text", "", "") == "value"
-    drafts = files.grades.parent / "Mateen output" / "drafts.xlsx"
-    (drafts.parent / "~$drafts.xlsx").touch()
+    drafts = files.grades.parent / "Mateen output" / "4 - Suggestions to review.xlsx"
+    (drafts.parent / f"~${drafts.name}").touch()
     assert app.decide(row, "accept", "Text", "", "") == "locked"
     assert not any(r["decision"] for r in app.suggestions())
 
@@ -462,10 +484,10 @@ def test_no_suggestions_without_a_model(app):
 
 def test_reviewed_suggestions_are_not_asked_for_again(suggested, files):
     app, log = suggested
-    app._files["drafts"] = files.grades.parent / "Mateen output" / "drafts.xlsx"
+    app._files["drafts"] = files.grades.parent / "Mateen output" / "4 - Suggestions to review.xlsx"
     asked = log()[0]
     app.start()
-    assert "drafts.xlsx" not in finish(app)["outputs"] and log()[0] == asked
+    assert "drafts" not in finish(app)["kinds"].values() and log()[0] == asked
 
 
 @pytest.fixture
@@ -552,7 +574,7 @@ def test_linking_waits_until_excel_is_closed(linking, monkeypatch):
 def test_linking_ends_when_it_is_no_longer_wanted(linking, monkeypatch, how):
     app, folder, _ = linking
     first = (folder / "course.xlsx").read_bytes()
-    monkeypatch.setattr("mateen.app.load_course", lambda path: None)
+    monkeypatch.setattr("mateen.app.load_course", lambda path: SimpleNamespace(section="01"))
     monkeypatch.setattr("mateen.app.propose", lambda questions, *a: questions)  # for the second reading
     getattr(app, how)()
     if how != "read":
@@ -671,7 +693,7 @@ def test_all_the_files_at_once_find_their_places(reading, tmp_path):
     app._ask = lambda kind: [str(folder / "questions.docx"), str(folder / "specification.docx"), str(tmp_path / "tiny.gguf"), str(tmp_path / "notes.txt")]
     status = app.pick("files")
     assert status["files"] == {"specification": "specification.docx", "model": "tiny.gguf", "papers": "questions.docx"}
-    assert status["notes"] == ["notes.txt: this is not a Word or PDF file, so it was left out."]
+    assert status["notes"] == ["notes.txt: this is not a Word, Excel or PDF file, so it was left out."]
 
 
 def test_more_files_are_added_to_the_ones_before():
@@ -826,7 +848,7 @@ def test_what_the_conversation_knows(app, fake, monkeypatch):
     given = []
     monkeypatch.setattr("mateen.chat.talk", lambda text, results, model: given.append(results) or "")
     app.talk("وش النتائج؟")
-    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met"}] * 2  # nothing about a student
+    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count", "close", "items"}] * 2  # nothing about a student
 
 
 def test_the_only_site_it_opens(app, monkeypatch):
@@ -834,3 +856,11 @@ def test_the_only_site_it_opens(app, monkeypatch):
     monkeypatch.setattr("webbrowser.open", opened.append)
     app.site()
     assert opened == [SITE]
+
+
+def test_the_window_names_its_developer(monkeypatch):
+    opened = []
+    monkeypatch.setattr("mateen.app.webbrowser.open", opened.append)
+    assert "تم تطويره من قبل عناد الروقي" in page()
+    App().site()
+    assert opened == ["https://enadalruqi.sa"]

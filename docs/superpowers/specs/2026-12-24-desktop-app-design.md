@@ -169,10 +169,11 @@ collected with permission.
   changed, Mateen asks to read it again.
 - Photos of papers may show names, numbers and answers: they are treated like the original grade sheet.
 - Only exams already held, in version one.
-- Project folders are readable by the owner only. Deleting a project deletes everything made from it.
-- No encryption of its own in version one, a departure from section 11 of the founding plan: the computer's disk
-  encryption is relied on, and Mateen warns when it is off or cannot be checked. If originals are ever stored,
-  own encryption comes back.
+- **Not built:** one project that is deleted with everything made from it, and a warning when the computer's disk is not
+  encrypted. The files Mateen makes are ordinary files in the instructor's folders, and the instructor deletes them.
+- Built in 0.3.0: the exam and its answers go into a new folder that only the user's own account can open.
+- No encryption of its own, a departure from section 11 of the founding plan: the computer's disk encryption is relied
+  on. If originals are ever stored, own encryption comes back.
 - Text from files is shown as text, never as HTML. The window may call a short fixed list of functions.
 - Files used to build and measure Mateen are de-identified by their owner before anyone else sees them, with
   written permission. Whether de-identifying alone is enough under PDPL and university rules needs checking.
@@ -378,6 +379,11 @@ follows all six, in order. What only the instructor knows (location, number of s
 evaluation) comes from an optional `[report]` table in the course file, and the window must ask for it. The form's terms of use were not checked. `examples/golden-course` holds a full synthetic course
 file with answers made without Mateen, and the first measurement of the local model on reading a specification.
 
+*Built 2026-12-27.* `form.py` fills in the instructor's own empty copy, found by its headings in English or Arabic, and the
+empty copy stays as it was. Tried on the 2025 forms of both languages with invented results. The tests draw a form with the
+same layout: the official file is not in the repository. A form that already holds data is refused. What Mateen does not know is
+marked in yellow, named on the page, and listed in `audit.json`. The form's terms of use were still not found.
+
 ## Order and gates
 
 1. **Now, no real data:** the trial of reading marks from photos. Then a small frozen Windows program that opens the window, starts and stops the model and
@@ -441,3 +447,83 @@ one; none of 28 others got an answer from outside its work.
 
 Approaches considered: a list of allowed questions (safe, but not the free conversation that was asked for); the model
 alone with its instructions (it can be talked out of them); the model behind checks in our code (chosen).
+
+## Following up the last improvement plan (2026-12-27)
+
+- The instructor chooses the Word report of the last offering, on the "last offering" tab. Mateen reads its improvement plan and the level of each outcome. Tables are found by their headings, so a report that was finished in Word still works. It was tried with reports made by Mateen; the official form was not tried.
+- Each promised improvement becomes a line of section D. How much of it was done is empty until the instructor writes it: Mateen cannot know it, and it never takes it from the results.
+- The levels are kept in the course file, on a sheet of their own, and section D compares them with the new ones. Only like is compared with like: the same code, the same words, the same threshold, measured both times. Otherwise the report says why there is no comparison. The change is the difference of the printed figures.
+- The report says that the students were not the same, so a change does not show by itself that an action worked.
+- An outcome below its target both times is pointed out, with the advice to change the action and not repeat it.
+- A report of the same semester is refused. One of another course is taken only after the instructor says yes.
+
+## Excel, Word and PDF for everything, 2026-12-27
+
+- `office.py` keeps one way to read: a workbook becomes a Word document in memory (visible sheets, values as Excel shows them, merged cells filled, places told as sheet and row), and the tables of a Word or PDF file become a workbook for `roster.py`.
+- `sorting.kind_of` tells a file by what is in it, never by its name. Marks and class lists that come before the course file is approved wait, and are used after it.
+- An instructor's own marks sheet needs no `student_key`. A column is matched to a question by its name in the course file, or by its exam and number ("Midterm Q2", "النصفي س2"). Nothing else is guessed: the other columns stay empty, and the app says how many questions were found.
+- A list over several pages whose columns stand in another order is refused. A mark under another question would go unseen.
+- Not read: old formats (.doc, .xls), which the app asks to save again, and pictures of lists.
+- Tried with invented files only: a list of 48 students and 14 questions in Word and in PDF gave the same results as the grade file.
+
+## Topics not covered, and the student survey, 2026-12-27
+
+- The topics come from the table of topics in the specification. The instructor marks each one as covered or not. Mateen never decides it: a topic without a mark leaves its place in section C to the instructor. Marking is optional and does not stop the approval.
+- `survey.py` reads the answers of a survey (a row for each student) or a ready summary (an average for each statement), from Excel, Word or PDF. Names, numbers, addresses and times are left out while reading, and are kept nowhere.
+- Fewer than five students: no result at all. Fewer than five answers to one question: no result for that question.
+- What students wrote freely is shown to the instructor alone, in the order of the letters, and never goes into the summary: it may name people.
+- Answers in words give the share of the good answers. They give an average of five only when the file shows that the scale has five steps. Answers in numbers wait until the instructor says what the best number is.
+- The summary goes into section E after the instructor reads it. A text that stands there is replaced only after a yes.
+- Tried with invented files only.
+
+## The tour and the rating (asked for by the owner, 2026-12-27)
+
+- After the opening screen Mateen offers a tour of nine cards. It is offered until the instructor takes or refuses it, once for each computer, and a button shows it again. It points at the page itself; its numbers are marked as invented.
+- Ending the tour early leads to the last card, which says that Mateen can be wrong and what to check.
+- The rating is one to five stars and a comment. Mateen sends nothing: it opens the owner's Google form in the browser with the text in it, and the instructor sends it there or does not. It holds the stars, the words and the version of Mateen.
+- The rating window also has a code for a phone's camera. It is a drawing in the page, made on the developer's computer from the address of the form, and opens the form empty. A new form needs a new drawing.
+- A comment with a long number or an address is refused, because it may be a student's.
+- After a report Mateen asks for a rating until the instructor rates or refuses.
+- The form needs no account and asks for no email. Its address and the names of its three questions stand in `app.py`: a question that is deleted and made again in the form gets a new name, and must be changed there too.
+
+## The ready example (asked for by the owner, 2026-12-27)
+
+- A button on the files page, and one on the last card of the tour, open a whole invented course: the golden course, marked "(invented example)" in its title and "(synthetic)" in its institution. Both reach the report.
+- It opens at the check, as if its files had just been read. Two questions wait for a yes and a survey waits to be counted, so whoever tries it does what an instructor does. No model is needed.
+- It works on copies in a temporary folder. They are deleted when the example is left, when a real course is opened, and when Mateen closes. On Windows a file that is open in another program may stay behind.
+- Nothing of it is remembered as the instructor's own facts, and the instructor's own facts are not offered to it. The rating is not asked for at its end.
+- A strip above every page says that the course and the students are not real.
+- `examples/golden-course/app_example.py` makes the files in `core/src/mateen/invented`.
+
+## Several sections in one report (asked for by the owner, 2026-12-27)
+
+- One course file, and a grade file for each section with the same questions. The first file belongs to the section named in the course file; each other section has a name that Mateen proposes and the instructor can change.
+- An outcome is the share of all the students counted, not the mean of the sections. The report and the official form show the combined result and the number of sections. The report names the sections; the official form has no place for the names.
+- The number of sections comes from the course file. If it is empty, the number of files is used. If it is lower than the number of files, nothing is written; if it is higher, the instructor is told that the results are of these sections only.
+- Nobody may be counted twice. The same file twice, a copy of a file (half of its students have the same codes and marks), and a university number that stands in two files are refused, by cell and without the number. A student who moved must be left in one section only. Files without university numbers cannot be checked for this.
+- The matrix gets a sheet "Sections" with the level of each outcome in each section, as live formulas. A code is written with its section, because two sections may use the same code. The audit names each file, its section and its cells.
+- A list of the instructor's own becomes a new grade file for its section. Grade files that are given together become sections of the same course.
+- Marks from bubble sheets go to the section whose file has the most of these students. Numbers that it does not have are told, as before.
+- Command line: `mateen build course.xlsx grades.xlsx --section 02 grades-02.xlsx --out out`.
+
+## The complete course file and its checklist (asked for by the owner, 2026-12-27)
+
+- One folder, "Course file <name>-<number>-<section>", beside the grade file, with a numbered folder in it for each document. The list follows published quality guides of Saudi colleges (Umm Al-Qura University's College of Computing, Dar Al Uloom, KFUPM, Alfaisal, Najran). Twelve documents are asked for by most of them. Six more are marked as asked for by some, and are not counted while they are missing. The instructor can say that a document is not required.
+- The folder is what counts. Mateen looks at it again each time its window is opened, so a file put in by hand is seen and one taken out is missing again.
+- Mateen puts in what it has: the specification and exam papers that this course file was read from, the official form or else the draft, the matrix, the text of the survey, an exam specification table and tables of student results. The last two have live formulas and no student in them. An exam that Mateen made goes in only when all its questions stand in this course file. The survey file itself is not copied, because it may name students.
+- The report is complete only when no place in it is left for the instructor. Mateen's own draft never counts as the official form.
+- Samples are copied and named by course and grade (Name-Number-Section-A-MidExam), as the guide of Umm Al-Qura asks, never by the name of the original file. The checklist names the grades that students got and that have no sample. Names on the papers themselves stay the instructor's to cover.
+- Made again after a new report, a file that nobody touched is replaced. One that the instructor edited stays, and the new version goes beside it.
+- The checklist is a Word file in the language of the outcomes. It carries no warning about Mateen: that is said in the conversation.
+- The place of the folder is kept on this computer, so the work goes on after a restart. The folder of the invented example is not kept.
+- Mateen does not read what the instructor adds, so it cannot tell whether a file is the right one.
+
+## Check of an exam the instructor wrote (asked for by the owner, 2026-12-27)
+
+At the top of the exam page the instructor gives a paper of their own (Word, PDF or Excel). `examcheck.py` reads it with the same reader as the course files (`read_questions`) and says what it finds. The file is never written to.
+
+- **By rule only.** Every note is something that can be seen in the paper. To put right: the sum of the marks against the total or the cover, a question without marks or with several, a number left out or used twice, an answer left in the paper, one option that looks different from the others, two equal options, a letter left out, a paper headed as a model answer, an outcome that the course file does not have. To look at: repeated or nearly equal questions, "all of the above", a negative that does not stand out, fewer options than the rest, a doubled word, no place for the student's name, another year or course code at the top.
+- **Asked before:** against the question bank, and against up to ten earlier exams that the instructor chooses. Other numbers or signs make another question.
+- **Outcomes:** with a course file open, the instructor says which assessment the paper is and which outcome each question measures. The model may propose outcomes; a proposal counts as open until the instructor confirms it, and notes about outcomes use confirmed ones only. The share of each outcome is shown.
+- **After an edit** in Word the paper is read again when the window comes back to the front. The chosen outcomes stay, because they are kept by the words of the question.
+- **Limits:** the look of the options is read from Word only. Pictures and drawn equations are not read, and this is said. No question is called right or wrong. A false alarm costs trust, so a rule that cannot be sure says nothing.

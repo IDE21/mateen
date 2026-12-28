@@ -98,6 +98,7 @@ class Table:
     page: int
     pages: list[int]  # of each row
     kinds: list[set[str]]  # of each row
+    turned: bool = False  # its columns are read from the right
 
 
 @dataclass
@@ -440,9 +441,10 @@ def _table(found, chars: list[dict], page: int, from_right: bool, mirrored: bool
         if first < len(kinds):
             kinds[first] |= {k for x in lines for k in x.kinds}
     words = [_kind(t) for r in rows for t in r]
-    if len(xs) > 2 and words.count("R") >= words.count("L") and "R" in words and _from_right(rows, from_right):
+    turned = len(xs) > 2 and words.count("R") >= words.count("L") and "R" in words and _from_right(rows, from_right)
+    if turned:
         rows = [r[::-1] for r in rows]
-    return Table(rows, xs, found.bbox[1], found.bbox[3], page, [page] * len(rows), kinds)
+    return Table(rows, xs, found.bbox[1], found.bbox[3], page, [page] * len(rows), kinds, turned)
 
 
 def _furniture(pages: list[list], heights: list[float]) -> set[int]:
@@ -476,6 +478,8 @@ def _put_together(a: Table, b: Table) -> bool:
     """The table goes on over the page: its rows join, without a repeated heading and with a split row made whole."""
     if len(a.edges) != len(b.edges) or any(abs(x - y) > 4 for x, y in zip(a.edges, b.edges, strict=True)):
         return False
+    if a.turned != b.turned:  # each page was judged by its own words, but one table has one direction: that of its headings
+        b.rows, b.turned = [r[::-1] for r in b.rows], a.turned
     again = bool(b.rows) and b.rows[0] == a.rows[0] and any(b.rows[0])
     rows, pages, kinds = b.rows[again:], b.pages[again:], b.kinds[again:]
     if rows and len(rows[0]) > 1 and not rows[0][0] and any(rows[0]) and a.rows[-1][0]:

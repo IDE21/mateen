@@ -5,21 +5,25 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from .assessment import Results, evaluate
+from .assessment import Results, close_calls, evaluate
 from .audit import write_audit
 from .check import write_check
 from .drafts import fingerprint, places, read_drafts, suggest, write_drafts
 from .engine import EngineError, LocalModel
-from .inputs import load_course, load_grades, personal
+from .inputs import load_course, personal
+from .form import check_form, fill_form
 from .intake import Question, Specification, read_questions, read_specification, repeated
 from .matrix import write_matrix
 from .model import Course, InputError, Student
+from .names import output_names, plain_names
 from .propose import Interrupted, propose
-from .report import report_filename, write_report
+from .report import write_report
 from .roster import load_roster
+from .sections import Section, combine
 from .template import write_template
 
 FEW = 5  # students: below it a share says something about each of them
@@ -29,9 +33,9 @@ def _warn(text: str) -> None:
     print(f"warning: {text}", file=sys.stderr)
 
 
-def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list[Student], Results]:
-    course = load_course(course_path)
-    students, warnings = load_grades(grades_path, course)
+def load(course_path: Path, grades_path: Path, warn=_warn, more: Sequence[Section] = ()) -> tuple[Course, list[Student], Results]:
+    """more: the other sections of the course, to stand in the same report."""
+    course, students, warnings = combine(load_course(course_path), grades_path, more)
     for warning in warnings:
         warn(warning)
     results = evaluate(course, students)
@@ -41,25 +45,37 @@ def load(course_path: Path, grades_path: Path, warn=_warn) -> tuple[Course, list
 
 
 def build(
-    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn
+    course_path: Path, grades_path: Path, out: Path, drafts_path: Path | None, warn=_warn, form: Path | None = None, left: list[str] | None = None,
+    more: Sequence[Section] = (), clear: bool = False,
 ) -> list[Path]:
-    course, students, results = load(course_path, grades_path, warn)
+    """The files, the main one first. clear: names that say what each file is, for people. form: an empty copy of the official form, to fill in as well. left: gets the places in it that stay with the instructor."""
+    course, students, results = load(course_path, grades_path, warn, more)
     drafts = read_drafts(drafts_path, course, results) if drafts_path else None
+    if form:
+        check_form(form)  # before the folder is made
 
     out.mkdir(parents=True, exist_ok=True)
-    # Finish all three files before replacing anything from an earlier run.
+    # Finish all the files before replacing anything from an earlier run.
     with tempfile.TemporaryDirectory(dir=out, prefix=".mateen-") as tmp:
         work = Path(tmp)
         # By code, so the matrix does not follow the order of the class list.
         shown = [replace(s, key=f"row {s.row}") if personal(s.key) else s for s in students]
-        by_code = sorted(shown, key=lambda s: s.key)
-        write_matrix(work / "matrix.xlsx", course, by_code, results)
-        write_report(work / report_filename(course), course, results, drafts.rows if drafts else ())
+        order = list(dict.fromkeys(s.section for s in students))
+        by_code = sorted(shown, key=lambda s: (order.index(s.section), s.key))
+        if more:  # two sections may use the same code
+            by_code = [replace(s, key=f"{s.section} / {s.key}") for s in by_code]
+        names, filled = (output_names if clear else plain_names)(course, bool(form)), None
+        write_matrix(work / names["matrix"], course, by_code, results)
+        write_report(work / names["report"], course, results, drafts.rows if drafts else ())
+        if form:
+            filled = form, fill_form(form, work / names["form"], course, results, drafts.rows if drafts else ())
+            if left is not None:
+                left += filled[1]
         write_audit(
-            work / "audit.json", course, results, [course_path, grades_path], students,
-            (drafts_path, drafts) if drafts else None,
+            work / names["audit"], course, results, [course_path, grades_path, *(s.path for s in more)], students,
+            (drafts_path, drafts) if drafts else None, filled,
         )  # fmt: skip
-        return _install(work, out, ["matrix.xlsx", report_filename(course), "audit.json"])
+        return _install(work, out, list(names.values()))
 
 
 def _install(work: Path, out: Path, names: list[str]) -> list[Path]:
@@ -91,8 +107,12 @@ def _report_problems(error: InputError) -> int:
     return 2
 
 
+def _sections(args) -> list[Section]:
+    return [Section(name, Path(path)) for name, path in args.section]
+
+
 def _draft(args) -> None:
-    course, _, results = load(args.course, args.grades)
+    course, _, results = load(args.course, args.grades, more=_sections(args))
     if args.out.exists():
         raise FileExistsError  # before the slow part
     print("Writing suggestions on this computer. This can take a few minutes.", file=sys.stderr)
@@ -103,13 +123,16 @@ def _draft(args) -> None:
         print(f"note: no usable suggestion for: {', '.join(dropped)}", file=sys.stderr)
 
 
-def read_files(specification: Path, papers: list[Path]) -> tuple[Specification, list[Question]]:
-    spec = read_specification(specification)
+def read_files(specification: Path, papers: list[Path], given: dict[Path, str] | None = None) -> tuple[Specification, list[Question]]:
+    """given: the assessment of a paper, when the instructor said which it is."""
+    spec, given = read_specification(specification), given or {}
     names, codes = [a.name for a in spec.assessments], [c.code for c in spec.clos if c.code]
     questions, problems = [], []
     for path in papers:
         try:
-            questions += read_questions(path, names, codes)
+            said = given.get(path)
+            found = read_questions(path, [said] if said else names, codes)
+            questions += [replace(q, assessment=said) for q in found] if said else found
         except InputError as e:
             problems += e.problems
     if problems:
@@ -148,7 +171,7 @@ def _template(args) -> None:
     if args.out.exists():
         raise FileExistsError
     students, notes = load_roster(args.students, course) if args.students else ([], [])
-    write_template(args.out, course, students)
+    write_template(args.out, course, students, args.arabic)
     for note in notes:
         print(f"note: {note}", file=sys.stderr)
 
@@ -204,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("grades", type=Path, help='grades.xlsx with a "Grades" sheet')
     cmd.add_argument("--out", type=Path, required=True, help="output folder")
     cmd.add_argument("--drafts", type=Path, help="reviewed drafts.xlsx; only accepted rows are used")
+    cmd.add_argument("--form", type=Path, help="empty copy of the official course report form TP-154 (.docx), to fill in as well")
     cmd = commands.add_parser("read", help="read a specification and question papers into a file you check")
     cmd.add_argument("specification", type=Path, help="course specification (.docx or .pdf)")
     cmd.add_argument("questions", type=Path, nargs="*", help="question papers (.docx or .pdf), one file per assessment or one for all")
@@ -211,6 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--engine", default="llama-server", help="path of llama-server, if not on PATH")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to check")
     cmd = commands.add_parser("template", help="write an empty grades.xlsx for a course file")
+    cmd.add_argument("--arabic", action="store_true", help="write its headings, words and guide in Arabic")
     cmd.add_argument("course", type=Path, help="course.toml, or the .xlsx made by mateen read")
     cmd.add_argument("--students", type=Path, help="your own student list (.xlsx), to fill in the rows")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to create")
@@ -233,11 +258,17 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--model", type=Path, required=True, help="model file (.gguf)")
     cmd.add_argument("--engine", default="llama-server", help="path of llama-server, if not on PATH")
     cmd.add_argument("--out", type=Path, required=True, help="new .xlsx file to review")
+    for name in ("build", "draft"):
+        commands.choices[name].add_argument(
+            "--section", nargs=2, action="append", default=[], metavar=("NAME", "GRADES"), help="another section of the course and its grade file. Repeat it for each one"
+        )
     args = parser.parse_args(argv)
     if args.command != "build":
         return _new_file(args)
     try:
-        written = build(args.course, args.grades, args.out, args.drafts)
+        written = build(args.course, args.grades, args.out, args.drafts, form=args.form, left=(left := []), more=_sections(args))
+        course, students, _ = load(args.course, args.grades, lambda text: None, _sections(args))
+        close = close_calls(course, students)
     except InputError as e:
         return _report_problems(e)
     except OSError as e:
@@ -247,8 +278,15 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    for code, call in close.items():
+        if call.student:
+            print(f"note: Outcome {code}: one student more or fewer would change whether its target is met.", file=sys.stderr)
+        if call.items:
+            print(f"note: Outcome {code}: check the link of {', '.join(call.items)}. Without it the verdict would be another.", file=sys.stderr)
     for path in written:
         print(path)
+    if left:
+        print(f"note: marked in yellow in the form, for you to complete: {', '.join(left)}", file=sys.stderr)
     others = sorted(
         p.name for p in args.out.glob("*.docx") if p not in written and not p.name.startswith("~$")
     )

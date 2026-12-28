@@ -70,7 +70,7 @@ Get-ChildItem $case -Directory | Copy-Item -Destination $Results -Recurse
 $whole = Get-Content "$Results\whole.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 Show-Times "whole, first opening" $began $run $whole
 if (-not $whole.ok) { throw "self-test failed: $($whole.error) $($whole.status.problems) $($whole.status.notes)" }
-if ($whole.status.outputs -notcontains "drafts.xlsx" -and -not $whole.status.notes) { throw "the model gave nothing and said nothing" }
+if ($whole.status.kinds.PSObject.Properties.Value -notcontains "drafts" -and -not $whole.status.notes) { throw "the model gave nothing and said nothing" }
 Start-Sleep 1
 if (Get-Engines) { throw "the model outlived a closed window" }
 
@@ -99,6 +99,16 @@ $pdf = Get-Content "$Results\pdf.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 Show-Times "pdf, opened before" $began $run $pdf
 if (-not $pdf.ok) { throw "PDF files: $($pdf.error) $($pdf.status.problems)" }
 if (Compare-Object @($pdf.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) @($whole.read.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" })) { throw "PDF and Word files were not read the same" }
+
+# 4. A whole Arabic course without a model: class list, marks typed in Mateen's own file, official form, course file. Compared with the answers.
+$case = Join-Path $env:RUNNER_TEMP "course $arabic"
+uv run --no-sync python packaging/course-trial.py make $case
+if ($LASTEXITCODE) { throw "the course was not made" }
+$run = Start-Process $App -ArgumentList "--self-test", "`"$case`"", "--course" -PassThru
+try { Wait-Result $case } finally { Save-Screen "$Results\course.png" }
+if (-not $run.WaitForExit(60000)) { throw "Mateen did not close" }
+uv run --no-sync python -X utf8 packaging/course-trial.py check $case "$Results\course"
+if ($LASTEXITCODE) { throw "the Arabic course did not come out as expected" }
 Write-Host "passed in $($whole.seconds) seconds"
 $lines.Keys | Where-Object { $_ -notmatch "--type=" -or $_ -match "NetworkService" } | Out-File "$Results\page-program.txt"
 $seen.Keys | Sort-Object | Tee-Object "$Results\network.txt" | Write-Host

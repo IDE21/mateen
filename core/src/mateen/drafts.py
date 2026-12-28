@@ -241,22 +241,32 @@ def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:
 
 
 def view_drafts(path: Path) -> list[dict]:
-    """The suggestions for the page. All values are texts."""
+    """The suggestions for the page. All values are texts. lead: the sentence that Mateen computed, which is not the instructor's to type."""
     names = ("place", "results", "text", "actions", "support", "question", "decision")
     ws = open_book(path)[SHEET]
-    return [
+    rows = [
         {"row": r[0].row, **{n: str(c.value or "") for n, c in zip(names, r, strict=True)}}
         for r in ws.iter_rows(min_row=2, max_col=len(names)) if r[0].value
     ]  # fmt: skip
+    return [r | dict(zip(("lead", "text"), _apart(r["results"], r["text"]), strict=True)) for r in rows]
+
+
+def _apart(lead: str, text: str) -> tuple[str, str]:
+    """The computed sentence and what follows it. When the text was written again in Excel it is all the instructor's."""
+    return (lead, text[len(lead):].strip()) if lead and text.startswith(lead) else ("", text)
 
 
 def decide(path: Path, row: int, decision: str, text: str, actions: str, support: str) -> None:
-    """Write the instructor's wording and decision for one suggestion."""
+    """Write the instructor's wording and decision for one suggestion. The computed sentence before it stays."""
     wb = open_book(path)
     ws = wb[SHEET]
     if type(row) is not int or not 2 <= row <= ws.max_row or decision not in ("", "accept", "reject"):
         raise Refused
     words = [str(t or "").strip() for t in (text, actions, support)]
+    if ws.cell(row, 1).value == PLAN and decision == "accept" and not words[0]:
+        raise Refused  # the name of the outcome alone plans nothing
+    if lead := _apart(*(str(ws.cell(row, c).value or "") for c in (2, 3)))[0]:
+        words[0] = f"{lead} {words[0]}".strip()
     used = words if ws.cell(row, 1).value == PLAN else words[:1]
     if any(CONTROL.search(w) for w in words) or (decision == "accept" and not all(used)):
         raise Refused

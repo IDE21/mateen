@@ -1,6 +1,7 @@
 # Installs Mateen as an instructor would, brings the real model with the button, updates, and removes it. Uses the internet.
 param([string]$Setup, [string]$Next, [string]$Results)
 $ErrorActionPreference = "Stop"
+if (Test-Path "$env:LOCALAPPDATA\Mateen") { throw "Mateen was used on this computer: this test would delete its settings" }
 New-Item -ItemType Directory -Force $Results | Out-Null
 $app = "$env:LOCALAPPDATA\Programs\Mateen"
 $model = "$env:LOCALAPPDATA\Mateen\model\Qwen3.5-4B-Q4_K_M.gguf"
@@ -68,6 +69,11 @@ Start-Sleep 3
 Save-Screen "window"
 Get-Process Mateen | Stop-Process -Force
 Start-Sleep 3
+# The model began to come by itself. The next step starts without it.
+$came = Get-ChildItem "$model*" -ErrorAction SilentlyContinue | Measure-Object Length -Sum
+if (-not $came.Sum) { throw "the model did not begin to come by itself" }
+Write-Host "came by itself: $($came.Sum) bytes"
+Remove-Item "$env:LOCALAPPDATA\Mateen" -Recurse -Force
 
 # 3. The button brings the real model, with a stop on the way, and the model starts.
 $got = Invoke-Get "get"

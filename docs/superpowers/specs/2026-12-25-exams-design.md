@@ -272,3 +272,75 @@ What the lecture does not say of both is dropped, and so is "definition" as a di
 Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, refused now). A pair is compared once.
 
 Judged by the author. Not covered: real lectures, and judging by an instructor.
+
+## Changed in 0.3.0
+
+- **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`
+  follow at once, also for sheets approved before.
+- **All clear sheets at once only with the class list.** A number read wrong is still a number: without the list it could give
+  the marks to another student and nobody would look. One by one, with the picture in view, needs no list.
+- **The exam in a folder of its own.** The instructor chooses where; Mateen makes a new folder there that only the user's
+  account can open. When it lies among the lectures Mateen says so and does not refuse: that folder may be private.
+
+## The exam and the course file (designed 2026-12-27)
+
+What the instructor decides about a question once is used to the end: its outcome, mark and right answer go from the exam page
+to the course file, to the bubble sheets, and from there to the grade file.
+
+- **One truth: the paper as it was saved.** Saving the files also keeps a copy of the questions in their printed order. The course
+  file, the key and the marks come from that copy. When a question changes afterwards, the course file is refused until the files are made again.
+- **Outcome.** With a course file open, each question has a list of its outcomes. It may stay empty: after the questions are in the
+  course file the model proposes the missing ones, as it does for a paper it read.
+- **Into the course file.** The instructor chooses the assessment. Its rows are replaced, after a question on the page when there
+  are real ones. The rows say `Mateen exam, question N` in "Read from". None is confirmed: the yes beside the outcome stays the instructor's.
+- **Key and marks of the bubble sheets.** Offered by a button when the sheet has as many questions and options as the saved exam. Not taken
+  by itself: another exam can have the same form.
+- **Marks into the grade file.** Only approved sheets, only by university number, only for active students. The column of a question is found by
+  `Mateen exam, question N`; for another paper, by order, when the assessment has exactly as many questions. Each mark must be the same
+  in both places. The page shows first what will be written, which numbers are not in the file, how many students have no sheet, and every mark
+  that would change. Nothing is written when anything differs from what was shown. A student without a sheet stays empty: absent or excused is the instructor's word.
+- **Closing Mateen.** The questions, approvals and the saved copy are kept in `exam.json` beside the settings, readable by this user only, and
+  removed by "new exam". The lectures are not kept: they are chosen again for more questions. Bubble sheets that are not approved are not kept.
+
+Built 2026-12-27. Tried in the window with invented sheets: exam, course file, key, two approved sheets, marks written, Mateen closed and opened again.
+The model on this computer gave three new questions of the golden course their right outcomes in 2 seconds; that is a check that it works, not a measure of quality.
+Also corrected: the button for choosing lectures gave one file where a list was expected, so in 0.2.0 only dropping the files on the window works.
+
+## What the answers say about the questions (2026-12-27)
+
+From approved bubble sheets only, with no student named: the share that was right, what the others chose, and signs to look at a question again. Shown on the page and kept on a second page of the marks file. Nothing under 10 sheets.
+
+Limits, measured with invented classes (20 questions, 4 options, 500 classes of each size; a simple model of students, so a guide and not a promise):
+
+| Sheets | A wrong key found | A sound question accused | A question that all guess accused |
+|---|---|---|---|
+| 10 | 61% | 0.87% | 23% |
+| 20 | 74% | 0.21% | 19% |
+| 40 | 81% | 0.04% | 15% |
+
+- The key is doubted when more students chose another option and they did better in the rest (correlation over 0.15). Without that limit 92% are found at 40 sheets, but 36% of the questions that all guess are accused.
+- "Those who got it right did worse in the rest" is said from 40 sheets, where it is wrong for about 5% of sound questions. A wider sign for questions that do not tell students apart was built, measured and removed: it accused 14% of sound questions at 40 sheets.
+
+## Outcome coverage (2026-12-27)
+
+On the exam page, from approved questions only: how many questions and marks each outcome of the course file has. An exam need not measure every outcome, so an outcome missing here is told quietly with the assessments that do measure it. Only an outcome that nothing in the course measures is marked, because its attainment cannot be calculated. The older questions of the assessment are left out once the instructor says that this exam takes its place.
+
+## The model comes by itself (2026-12-27)
+
+The download of the main model begins when Mateen opens and there is none, says so in the conversation, and can be stopped. A stop is remembered: only the button goes on after it. Whoever chose a model once gets no other, even when its disk is not connected. It is not in the installer: a file of a GitHub release must be under 2 GiB, the model has 3 GB, and every update would carry it again. The models for handwriting still wait for the button.
+
+## Two versions of one exam (2026-12-27)
+
+- The second version has the same questions. Multiple choice and true or false are each put in another order, and so are the options, except where an option speaks of the others ("all of the above", "both A and B"). Essay questions and problems stay as they are. No reordered multiple-choice question has the right letter of the question in the same place on the first paper.
+- The sheet carries a second strip of squares: 10 bits for the exam, one for the version, four to check. Sheets printed before have none and are read as before. A damaged strip is refused, never guessed. The letter is printed for people too.
+- The keys and the order are kept in `versions.json` beside the settings, for the last 50 exams, readable by this user only. They outlive the exam on the page. On another computer such a sheet is told as unknown.
+- Answers are turned into the order of the first version as they are read, so the marks, the analysis, `sheets.xlsx` and the grade file know one order. Only the view of a single paper is turned back, because the instructor compares it with the picture.
+- Measured on 180 made photos (tilted, shaded, out of focus, a pen line over the tag on a third): 176 read right, 4 refused for their corners, none read as another version. Real printed sheets were not tried.
+
+## The question bank (2026-12-27)
+
+- Only approved questions go in, and only when the instructor asks. The name of the course goes with them; the open course file proposes it. They stay in `bank.json` beside the settings, readable by this user only, for at most 5000 questions.
+- Two questions are the same when their kind, words and options are: every sign counts, because 2+3 is not 2-3 and "which is right?" is asked with many options. The same one again takes the new answer, mark and outcome, and keeps its days of use. A question whose words were changed is another question.
+- Making the files of an exam writes the day on its questions that are in the bank. When the bank cannot be written, the exam is made all the same.
+- Questions picked from the bank come approved, since the instructor approved them once and picks each now. An outcome comes along only into the course it was written for: "1.1" of another course means something else.
+- The bank holds the work of years. A damaged file is set aside under another name, good questions in it are kept, and a file that cannot be read is never written over.

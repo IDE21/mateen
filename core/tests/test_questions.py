@@ -1,6 +1,7 @@
 """Exam questions from lectures. The model here is a script: what it is asked and what is done with its answers is tested."""
 
 import json
+import os
 import zipfile
 from fractions import Fraction
 
@@ -166,6 +167,12 @@ COMPARE = {"first": "Work", "second": "Power", "both_are": "quantities", "differ
 
 def compare(true=("Work (Unit): joules", "Power (Unit): watts", "Work (Origin): force × distance", "Power (Origin): rate of work"), **new):
     return Writer(Model({**COMPARE, **new}, true=true)).write(f"{LECTURE} {FACT}", "compare", FACT, 1)
+
+
+def test_an_article_is_small_inside_the_question():
+    pair = {"first": "A Work", "second": "The Power"}
+    made = compare(true=("A Work (Unit): joules", "The Power (Unit): watts", "A Work (Origin): force × distance", "The Power (Origin): rate of work"), **pair)
+    assert made.question == "Compare a Work and the Power in terms of: Unit, Origin."
 
 
 def test_a_comparison_is_put_together_from_proved_differences():
@@ -352,7 +359,7 @@ def test_what_was_not_found_is_told(exam, tmp_path):
 
 def test_only_what_is_approved_goes_into_the_paper(exam, tmp_path):
     run(exam, choice=2, judge=2, essay=1, problem=1)
-    assert exam.save() == "none"
+    assert exam.save(tmp_path / "mine") == exam.check() == "none"
     items = exam.status()["items"]
     assert accept(exam, items[0], question="  Edited   question? ", right=3, mark="2") == ""
     assert accept(exam, items[1], options=["a", "a", "b", "c"]) == "options" and accept(exam, items[1], mark="0") == "value"
@@ -360,25 +367,49 @@ def test_only_what_is_approved_goes_into_the_paper(exam, tmp_path):
     for item in items[2:]:
         assert accept(exam, item) == ""
     exam.drop(items[1]["id"])
-    assert exam.save() == "" and exam.status()["saved"] == {"paper": "Exam.docx", "key": "Exam answers.docx"}
-    paper = "\n".join(p.text for p in Document(tmp_path / "Exam.docx").paragraphs)
-    key = "\n".join(p.text for p in Document(tmp_path / "Exam answers.docx").paragraphs)
+    (tmp_path / "mine").mkdir()
+    assert exam.save(tmp_path / "mine") == "" and exam.status()["saved"] == {"paper": "Exam.docx", "key": "Exam answers.docx"}
+    paper = "\n".join(p.text for p in Document(tmp_path / "mine" / "Mateen exam" / "Exam.docx").paragraphs)
+    key = "\n".join(p.text for p in Document(tmp_path / "mine" / "Mateen exam" / "Exam answers.docx").paragraphs)
     assert "Question 1: Edited question? (2 marks)" in paper and "D. d" in paper and items[1]["question"] not in paper and "Total: 8" in paper
     assert "The truth" not in paper and "2 * 3" not in paper and "slide" not in paper
     assert "Answer: D. d" in key and "Correct: The truth" in key and "2 * 3 = 6" in key and "w1.pptx, slide" in key
-    assert exam.save() == "" and exam.status()["saved"]["paper"] == "Exam 2.docx"
+    assert exam.save(tmp_path / "mine") == "" and exam.status()["folder"] == "Mateen exam 2"  # an earlier one is never touched
 
 
 def test_mateen_reads_the_paper_it_made(exam, tmp_path):
     run(exam, choice=2, judge=2, essay=1, problem=1)
     for item in exam.status()["items"]:
         accept(exam, item)
-    exam.save()
-    found = read_questions(tmp_path / "Exam.docx", ["Midterm"], [])
+    exam.save(tmp_path)
+    found = read_questions(tmp_path / "Mateen exam" / "Exam.docx", ["Midterm"], [])
     assert len(found) == 6 and [x.marks for x in found] == [1, 1, 1, 1, 2, 2]
 
 
-def test_the_bubble_sheet_of_the_exam_knows_its_key(exam):
+def test_the_answers_are_kept_apart_from_the_lectures(exam, tmp_path, monkeypatch):
+    run(exam, choice=1)
+    accept(exam, exam.status()["items"][0])
+    (tmp_path / "mine").mkdir()
+    lectures = tmp_path / "lectures"
+    lectures.mkdir()
+    slides(lectures / "w9.pptx", "One more fact of this short lecture here.")
+    for name in ("w1.pptx", "w2.pptx"):
+        exam.drop_file(name)
+    exam.take([lectures / "w9.pptx"])
+    assert exam.save(tmp_path / "mine") == "" and not exam.status()["near"]
+    assert [p.name for p in lectures.iterdir()] == ["w9.pptx"]
+    if os.name != "nt":
+        assert (tmp_path / "mine" / "Mateen exam").stat().st_mode & 0o777 == 0o700
+        assert all(p.stat().st_mode & 0o077 == 0 for p in exam.saved.values())
+    assert exam.save(lectures) == "" and exam.status()["near"]  # said, not refused: the folder may be the instructor's own
+    saved = dict(exam.saved)
+    monkeypatch.setattr(q, "_key", lambda *a: (_ for _ in ()).throw(OSError("full")))
+    assert exam.save(tmp_path / "mine") == "locked" and exam.saved == saved
+    assert [p.name for p in (tmp_path / "mine").iterdir()] == ["Mateen exam"]  # no half exam is left
+    assert exam.save(tmp_path / "absent") == "locked"
+
+
+def test_the_bubble_sheet_of_the_exam_knows_its_key(exam, tmp_path):
     run(exam, choice=2, judge=2, essay=1)
     assert exam.sheet() is None
     for item in exam.status()["items"]:
@@ -388,7 +419,7 @@ def test_the_bubble_sheet_of_the_exam_knows_its_key(exam):
     assert (form.questions, form.options, form.language) == (4, 4, "en") and key == [1, 1, *judged] and sorted(judged) == [0, 1]
     for item in [i for i in exam.status()["items"] if i["kind"] == "choice"]:
         exam.reopen(item["id"])
-    assert exam.save(6) == "value" and exam.save(9) == "" and list(exam.saved) == ["paper", "key", "sheet", "sheetkey"]
+    assert exam.check(6) == exam.save(tmp_path, 6) == "value" and exam.save(tmp_path, 9) == "" and list(exam.saved) == ["paper", "key", "sheet", "sheetkey"]
     assert _page(exam.saved["sheet"], 0) and read(_page(exam.saved["sheet"], 0)).answers == [None, None]
     assert read(_page(exam.saved["sheetkey"], 0)).answers == judged
     assert exam.sheet()[0].options == 2 and exam.sheet()[1] == judged
@@ -416,6 +447,12 @@ def test_the_program_writes_an_exam_with_the_model_it_has(exam, tmp_path):
     exam._thread.join()
     assert app.status()["exam"]["items"][0]["kind"] == "choice"
     item = app.status()["exam"]["items"][0]
-    assert app.exam_approve(item["id"], item["question"], item["options"], item["right"], "", [], "1") == "" and app.exam_save(0) == ""
+    assert app.exam_approve(item["id"], item["question"], item["options"], item["right"], "", [], "1") == ""
+    asked = []
+    app._ask = lambda kind: asked.append(kind)
+    assert app.exam_save(3) == "value" and not asked  # nothing is asked for an exam that cannot be made
+    assert app.exam_save(0) == "cancelled" and asked == ["folder"] and not exam.saved
+    app._ask = lambda kind: str(tmp_path)
+    assert app.exam_save(0) == "" and str(tmp_path) not in json.dumps(app.status()["exam"])
     exam.progress = [0, 1]
     assert app.exam_write({"choice": 1}) == "busy" and app._busy()

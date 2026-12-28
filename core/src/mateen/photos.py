@@ -21,9 +21,10 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from PIL import Image
 
 from .files import open_book
-from .inputs import CHECKED_COLUMN, PHOTOS, SHEET, blank, header, number, plain, total_heading
+from .inputs import CHECKED_COLUMN, PHOTOS, blank, header, number, plain, total_heading
 from .matrix import fit_page, put
 from .model import ABSENT, EXCUSED, Assessment, Course, InputError, Item
+from .words import SHEETS, away, marks_sheet, state
 
 CELL, HEAD, MARK = 230, 60, 150  # the reader was trained on cells of this shape
 HEIGHT = HEAD + MARK
@@ -86,8 +87,8 @@ def _open(path: Path):
         wb = open_book(path)
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
-    if SHEET not in wb.sheetnames:
-        raise InputError([f'{path.name}: sheet "{SHEET}" is missing.'])
+    if not marks_sheet(wb.sheetnames):
+        raise InputError([f'{path.name}: sheet "{SHEETS[0]}" is missing.'])
     return wb
 
 
@@ -96,16 +97,16 @@ def _students(ws, columns: dict[str, int], file: str) -> dict[str, int]:
     rows, problems = {}, []
     for cells in ws.iter_rows(min_row=2):
         key, status = cells[columns["student_key"]].value, cells[columns["status"]].value
-        if blank(key) or not (blank(status) or str(status).strip().lower() == "active"):
+        if blank(key) or not state(status) == "active":
             continue
         key = str(key).strip()
         if key in rows:
-            problems.append(f"{file} {SHEET}!A{cells[0].row}: same student_key as row {rows[key]}.")
+            problems.append(f"{file} {ws.title}!A{cells[0].row}: same student_key as row {rows[key]}.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", key):
-            problems.append(f"{file} {SHEET}!A{cells[0].row}: use a code of English letters and digits.")
+            problems.append(f"{file} {ws.title}!A{cells[0].row}: use a code of English letters and digits.")
         rows[key] = cells[0].row
     if not rows:
-        problems.append(f"{file}: sheet {SHEET} has no active students.")
+        problems.append(f"{file}: sheet {ws.title} has no active students.")
     if problems:
         raise InputError(problems)
     return rows
@@ -114,7 +115,8 @@ def _students(ws, columns: dict[str, int], file: str) -> dict[str, int]:
 def write_boxes(path: Path, entry: Path, course: Course, name: str) -> int:
     """A Word file with one box per student. It shows names, so it stays with the instructor."""
     assessment, _ = _parts(course, name)
-    ws = _open(entry)[SHEET]
+    wb = _open(entry)
+    ws = wb[marks_sheet(wb.sheetnames)]
     columns = header(next(ws.iter_rows(max_row=1)), course, entry.name)
     rows = _students(ws, columns, entry.name)
     doc = Document()
@@ -324,7 +326,7 @@ def read_photos(entry: Path, course: Course, name: str, folder: Path, reader, di
         raise FileExistsError
     assessment, items = _parts(course, name)
     wb = _open(entry)
-    ws = wb[SHEET]
+    ws = wb[marks_sheet(wb.sheetnames)]
     columns = header(next(ws.iter_rows(max_row=1)), course, entry.name)
     rows = _students(ws, columns, entry.name)
     papers, notes = _scan(folder, course, name, reader, digits)
@@ -352,7 +354,7 @@ def read_photos(entry: Path, course: Course, name: str, folder: Path, reader, di
             cell = ws.cell(rows[key], columns[item.id] + 1)
             if not blank(cell.value):
                 typed = number(cell.value)
-                typed = str(cell.value).strip().lower() if typed is None else typed
+                typed = (away(cell.value) or str(cell.value).strip().lower()) if typed is None else typed
                 if typed != value:
                     issues.append(f"Q{n}: kept the typed {_shown(typed)}, the photo says {_shown(value)}")
                 final.append(typed)

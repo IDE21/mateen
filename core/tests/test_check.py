@@ -61,6 +61,8 @@ def fill(path, course=FILL, checked="yes", edit=lambda wb: None):
         row[4].value = int(ANSWERS["shown"]["clos"][row[0].value][0].split(".")[0]) / 100
     for row in lines(wb["Questions"]):
         row[7].value = checked
+    for row in lines(wb["Topics"]):
+        row[1].value = "yes"
     edit(wb)
     wb.save(path)
 

@@ -10,29 +10,33 @@ NAME = {
     "en": "I am Mateen (متين), an assistant for instructors' course-quality files. I run on your computer. I can be wrong, so check everything before you approve it.",
 }
 MAKER = {"ar": f"برمجني عناد الروقي. موقعه: {SITE}", "en": f"I was programmed by Enad Alruqi (عناد الروقي). Site: {SITE}"}
+DOES = {
+    "ar": "أجهّز معك ملف جودة المقرر: أقرأ التوصيف وأوراق الأسئلة، وأحسب تحقق كل مخرج من درجات الطلاب، وأعبّي نموذج TP-154 باللي أعرفه. وأساعدك في الاختبارات من «أسئلة الاختبار» و«تصحيح التظليل» و«تصحيح خط اليد». وفي كلها المراجعة والاعتماد لك.",
+    "en": "I prepare the course-quality file with you: I read the specification and the question papers, compute from the students' marks how far each outcome was met, and fill in form TP-154 with what I know. I also help with exams: writing questions («أسئلة الاختبار»), marking bubble sheets («تصحيح التظليل») and handwritten answers («تصحيح خط اليد»). In all of them you check and approve.",
+}
 OTHER = {
     "ar": "ما أقدر أجاوب على هذا. أساعدك في جودة المقرر: المخرجات والدرجات والتقرير والتوصيات، وطريقة استخدام البرنامج.",
     "en": "I cannot answer that. I help with course quality: outcomes, marks, the report and recommendations, and how to use this program.",
 }
 CANNOT = {
-    "ar": "هذي لها صفحاتها، مو من المحادثة. «أسئلة الاختبار» أكتب فيها أسئلة ونموذج إجابة من ملفات محاضراتك. «ورقة التظليل» أصحّح منها الأوراق المظللة. «خط اليد» أقرأ منها صور الإجابات وأقترح درجاتها على إجابتك النموذجية. وفي كلها الاعتماد لك.",
-    "en": "That is done on its own page, not in this conversation. The questions page (أسئلة الاختبار) writes questions and model answers from your lecture files. The bubble sheet page (ورقة التظليل) marks filled sheets. The handwriting page (خط اليد) reads photos of answers and proposes marks against your model answer. In all of them the decision is yours.",
+    "ar": "هذي لها صفحاتها، مو من المحادثة. «أسئلة الاختبار» أكتب فيها أسئلة ونموذج إجابة من ملفات محاضراتك. «تصحيح التظليل» أصحّح منها الأوراق المظللة. «تصحيح خط اليد» أقرأ منها صور الإجابات وأقترح درجاتها على إجابتك النموذجية. وفي كلها الاعتماد لك.",
+    "en": "That is done on its own page, not in this conversation. The questions page (أسئلة الاختبار) writes questions and model answers from your lecture files. The bubble sheet page (تصحيح التظليل) marks filled sheets. The handwriting page (تصحيح خط اليد) reads photos of answers and proposes marks against your model answer. In all of them the decision is yours.",
 }
 BUSY = {
     "ar": "أشتغل على ملفاتك الحين. اسألني إذا خلصت.",
     "en": "I am working on your files now. Ask me when I finish.",
 }
 NO_MODEL = {
-    "ar": "أحتاج النموذج عشان أجاوبك. نزّله أو اختره من صفحة الملفات.",
-    "en": "I need the model to answer that. Download it or choose it on the files page.",
+    "ar": "أحتاج النموذج عشان أجاوبك. نزّله أو اختره من «التجهيز».",
+    "en": "I need the model to answer that. Download it or choose it on the setup page (التجهيز).",
 }
 TROUBLE = {
     "ar": "ما قدرت أشغّل النموذج. جرّب مرة ثانية، أو اختر ملفه من جديد.",
     "en": "I could not run the model. Try again, or choose its file again.",
 }
 NO_RESULTS = {
-    "ar": "ما انحسبت النتائج للحين. عبّ ملف الدرجات واختره من صفحة العمل، وأحسبها لك.",
-    "en": "The results are not computed yet. Fill in the grade file and choose it on the work page (العمل).",
+    "ar": "ما انحسبت النتائج للحين. عبّ ملف الدرجات واختره من خطوة «الدرجات»، وأحسبها لك.",
+    "en": "The results are not computed yet. Fill in the grade file and choose it in the marks step (الدرجات).",
 }
 WHY = {
     "ar": "هذي الأرقام من حساب البرنامج. السبب ما يظهر منها، وأنت أعلم بما صار في المقرر.",
@@ -51,12 +55,15 @@ _YOU = r"(?:you|mateen|(?:this|the) (?:program|app|assistant))"
 _ENGLISH = {
     "name": r"(?:what(?:'s| is) your name|who are you|what are you|who is mateen|introduce yourself)",
     "maker": rf"(?:who (?:made|created|built|developed|programmed|coded|wrote) {_YOU}|who(?:'s| is) (?:your|the) (?:programmer|developer|creator|maker|author))",
+    "does": r"(?:what (?:can|do) you do|(?:how|what) can you (?:help|do for) (?:me|us)(?: with)?|what can you help (?:me )?with)",
 }
 _WHO = r"(?:من|مين|منو)(?: هو| هي)?(?: اللي| الذي)?"
 _ARABIC = {
     "name": r"(?:(?:وش|ما|ما هو|ايش|شنو) اسمك|(?:من|مين|منو) (?:انت|تكون)|عرفني (?:ب|على )نفسك|عرف (?:ب|عن )نفسك)",
     "maker": rf"{_WHO} (?:برمجك|سواك|صنعك|طورك|بناك|صممك|مبرمجك|مطورك|صانعك|(?:مبرمج|مطور|صاحب|برمج|سوى|طور|صمم) (?:متين|البرنامج|هالبرنامج|هذا البرنامج|التطبيق|هالتطبيق|هذا التطبيق))",
+    "does": r"(?:(?:وش|ايش|شنو|ماذا) (?:تقدر |تستطيع )?(?:تسوي|تعمل|تفعل)(?: لي)?|(?:كيف|بوش|بايش|وش) (?:تقدر |ممكن )?(?:تساعدني|تفيدني)(?: فيه)?)",
 }
+_SAYS = {"name": NAME, "maker": MAKER, "does": DOES}
 
 _HAND = r"\b(?:ب?خط (?:ال)?يد|(?:صور|صوره|اصور) .*(?:اجابات|اجابه|اوراق)|(?:read|scan) .*handwrit|handwritten (?:answer|text|page)|photos? of .*answers?)"
 _MARKING = r"\b(?:صحح|تصحح|اصحح|تصحيح|درجه|درجات|قيم|تقيم|mark|grade|score|poem|story)"
@@ -107,12 +114,16 @@ def _plain(text: str) -> str:
 
 
 def fixed(text: str) -> str | None:
-    """Who Mateen is, who made it, and how it reads handwriting. From here and never from the model, so it is never wrong."""
+    """Who Mateen is, who made it, what it does, and how it reads handwriting. From here and never from the model, so it is never wrong."""
     said = _plain(text)
     for kinds, tongue in ((_ARABIC, "ar"), (_ENGLISH, "en")):
-        for kind, asked in kinds.items():
-            if re.fullmatch(rf"(?:(?:طيب|السلام عليكم|هلا|مرحبا|hi|hello|ok|so|and|و) )*{asked}(?: (?:يا متين|انت|اصلا|mateen|please))*", said):
-                return {"name": NAME, "maker": MAKER}[kind][tongue]
+        # One of them, or two in one message: "وش اسمك ومين برمجك؟"
+        first, second = ("|".join(f"(?P<{kind}{n}>{asked})" for kind, asked in kinds.items()) for n in (1, 2))
+        found = re.fullmatch(
+            rf"(?:(?:طيب|السلام عليكم|هلا|مرحبا|hi|hello|ok|so|and|و) )*(?:{first})(?: (?:يا متين|انت|اصلا|mateen|please))*"
+            rf"(?: (?:and |و ?)(?:{second}))?(?: (?:يا متين|انت|اصلا|mateen|please))*", said)  # fmt: skip
+        if found:
+            return "\n".join(dict.fromkeys(_SAYS[k[:-1]][tongue] for k, asked in sorted(found.groupdict().items(), key=lambda x: x[0][-1]) if asked))
     if re.search(_HAND, said) and not re.search(_MARKING, said):
         return HANDWRITING[asked_in(text)]
     return None

@@ -11,7 +11,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .files import TooLarge, open_book, save_new
-from .intake import LATIN, Question, Specification, _clean, key_words, measured_by
+from .intake import CHOICE, LATIN, Question, Specification, _clean, key_words, measured_by
 from .matrix import fit_page, put
 from .model import DOMAINS, InputError
 
@@ -39,24 +39,33 @@ COLUMNS = {
     "Course": (("Field", 20), ("What it is", 60), ("Value", 45), ("Read from", 34)),
     "Outcomes": (("Code", 8), ("Domain", 13), ("Outcome", 70), ("PLO", 9), ("Target", 9), ("Read from", 34),
                  ("Measured by", 34)),
-    "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34)),
+    "Assessments": (("Assessment", 28), ("Weight", 9), ("Questions", 11), ("Total marks", 12), ("Read from", 34),
+                    ("Marks that count", 17)),
     "Questions": (("Item", 18), ("Assessment", 18), ("Marks", 8), ("Question", 60), ("Outcome", 10), ("Outcome text", 40),
                   ("Look at this", 34), ("Checked", 10), ("Read from", 30)),
+    "Topics": (("Topic", 50), ("Covered", 10), ("Reason", 40), ("Impact on outcomes", 40), ("Compensating action", 40), ("Read from", 34)),
     "Last offering": (("Action", 50), ("Achieved", 11), ("Comments", 50)),
 }  # fmt: skip
+TOPICS = "Topics"  # not in a course file that Mateen made before 0.4
+LAST_RESULTS = "Last results"  # only there once the report of the last offering was read
+LAST_HEADS = (("Code", 8), ("Outcome", 70), ("Target", 9), ("Actual", 9), ("Threshold", 11))
 NOTES = (
     "Mateen is an assistant and makes mistakes. Compare every sheet with your own files before you type yes.",
     "Red cells are missing. Mateen leaves a cell empty when it is not sure; it does not guess.",
     "Orange outcome: the specification measures that outcome by other assessments, not by this one. Check the choice, or the paper.",
     "Outcomes: type the target of each outcome, such as 75%. Your course coordinator sets it. The specification does not have it.",
     "Assessments: compare the number of questions and the total marks with your papers. The weights must add up to 100.",
+    "Marks that count: only for a paper that lets the student choose, such as 40 when four questions of five are answered. Otherwise leave it empty.",
     "Questions: read each question beside its outcome, correct the outcome if needed, then type yes.",
     "If a question measures two outcomes, add a row for each part, each with its own item name, marks and outcome.",
     "An assessment with no question file has one row. Split it if it measures more than one outcome.",
+    "Topics: optional. Type yes or no beside each topic, and why it was not covered. The report names only those that were not.",
     "Last offering: the improvements promised last time and how much of each was done. Leave it empty if there were none.",
     "Next: mateen template THIS-FILE --out grades.xlsx, fill in the marks, then mateen build THIS-FILE grades.xlsx --out out.",
 )
 
+PAPER = "Mateen exam, question"  # with its number: where a row of the course file came from
+WHOLE = "No question file: "  # an assessment that is one line
 PROPOSED = "Outcomes proposed by:"
 UNCLEAR = "Unclear: "  # before the words of the specification that name no assessment for sure
 
@@ -71,7 +80,7 @@ def _items(spec: Specification, questions: list[Question]) -> list[Question]:
     out = [q for q in questions if q.assessment not in names]
     for a in spec.assessments:
         mine = [q for q in questions if q.assessment == a.name]
-        whole = "No question file: the whole assessment is one line. Split it if it measures more than one outcome."
+        whole = f"{WHOLE}the whole assessment is one line. Split it if it measures more than one outcome."
         out += mine or [Question(short_name(a.name), a.name, a.weight, a.name, a.source, note=whole)]
     return out
 
@@ -127,6 +136,12 @@ def _red(ws, area: str, formula: str) -> None:
     ws.conditional_formatting.add(area, FormulaRule(formula=[formula], fill=RED))
 
 
+def topics_sheet(wb: Workbook, topics: list = ()):
+    ws = _sheet(wb, TOPICS, [(t.text, None, None, None, None, t.source) for t in topics])
+    _choices(ws, "B", '"yes,no"', "Type yes, or no.")
+    return ws
+
+
 def write_check(path: Path, spec: Specification, questions: list[Question], model: str | None) -> list[Question]:
     """Write the workbook. Returns its question lines, so the caller can say what needs attention."""
     items = _items(spec, questions)
@@ -156,8 +171,9 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     _choices(ws, "B", f'"{",".join(DOMAINS)}"', f"Use one of: {', '.join(DOMAINS)}.")
     _red(ws, f"A2:E{LAST}", 'AND($C2<>"",A2="")')
 
-    ws = _sheet(wb, "Assessments", [(a.name, a.weight, None, None, a.source) for a in spec.assessments])
+    ws = _sheet(wb, "Assessments", [(a.name, a.weight, None, None, a.source, None) for a in spec.assessments])
     _red(ws, f"B2:B{LAST}", 'AND($A2<>"",B2="")')
+    _red(ws, f"F2:F{LAST}", f'AND($A2<>"",F2="",COUNTIFS(Questions!$B$2:$B${LAST},$A2,Questions!$G$2:$G${LAST},"*{CHOICE[:37]}*")>0)')
 
     ws = _sheet(
         wb, "Questions",
@@ -174,6 +190,7 @@ def write_check(path: Path, spec: Specification, questions: list[Question], mode
     elsewhere = f'IFERROR(AND($B2<>"",{by}<>"",LEFT({by},{len(UNCLEAR)})<>"{UNCLEAR}",ISERROR(FIND("; "&$B2&"; ","; "&{by}&"; "))),FALSE)'
     ws.conditional_formatting.add(f"E2:E{LAST}", FormulaRule(formula=[elsewhere], fill=ORANGE))
 
+    topics_sheet(wb, spec.topics)
     ws = _sheet(wb, "Last offering", [])
     for n in range(2, 51):
         ws[f"B{n}"].number_format = "0%"
@@ -197,9 +214,11 @@ def open_check(path: Path) -> Workbook:
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
     for name, columns in COLUMNS.items():
+        if name == TOPICS and name not in wb.sheetnames:
+            continue
         heads = [h for h, _ in columns]
         found = [c.value for c in wb[name][1][: len(heads)]] if name in wb.sheetnames else []
-        if found != heads and not (name == "Outcomes" and [h for h in found if h] == heads[:-1]):  # made before "Measured by"
+        if found != heads and not (name in ("Outcomes", "Assessments") and [h for h in found if h] == heads[:-1]):  # made before that column
             raise InputError([f"{path.name}: this is not a course file made by mateen read (sheet {name})."])
     return wb
 
@@ -286,7 +305,8 @@ def read_check(path: Path) -> dict:
         goal = number(target, "the target", share=True, needed=False)
         data["clos"].append(clo if goal is None else {**clo, "target": goal})
     data["assessments"], ids = [], {}
-    for name, weight, *_ in lines("Assessments", 2):
+    choice = {str(r[1].value).strip() for r in lines("Questions", 5) if CHOICE in str(r[6].value or "")}
+    for name, weight, _, _, _, counts in lines("Assessments", 2):
         title = text(name, "the name")
         if title in ids:
             problem(name, "this name is used twice. Give each assessment its own name.")
@@ -294,7 +314,12 @@ def read_check(path: Path) -> dict:
             short = short_name(title)
             same = sum(i == short or i.startswith(f"{short}_") for i in ids.values())
             ids[title] = f"{short}_{same + 1}" if short in ids.values() else short
-        data["assessments"].append({"id": ids.get(title), "name": title, "weight": number(weight, "the weight")})
+        entry = {"id": ids.get(title), "name": title, "weight": number(weight, "the weight")}
+        if title in choice and raw(counts) is None:
+            problem(counts, "students may leave out some questions of this assessment. Type how many of its marks count.")
+        elif (marks := number(counts, "the number of marks that count", needed=False)) is not None:
+            entry["counts"] = marks
+        data["assessments"].append(entry)
     codes = {c["code"] for c in data["clos"]}
     data["items"] = []
     for item, assessment, marks, _, outcome, _, _, checked, _ in lines("Questions", 5):
@@ -307,6 +332,17 @@ def read_check(path: Path) -> dict:
             problem(checked, 'read the question beside its outcome, then type "yes".')
         data["items"].append({"id": text(item, "the item name"), "assessment": ids.get(name),
                               "max": number(marks, "the marks"), "clo": code})  # fmt: skip
+    topics = []
+    for topic, covered, *said in lines(TOPICS, 5) if TOPICS in wb.sheetnames else ():
+        entry, word = {"topic": text(topic, "the topic")}, str(raw(covered) or "").lower()
+        if word not in ("yes", "no", ""):
+            problem(covered, "type yes, no, or leave it empty.")
+        elif word:
+            entry["covered"] = word == "yes"
+        entry |= {f: v for f, c in zip(("reason", "impact", "instead"), said, strict=False) if (v := text(c, f, needed=False)) is not None}
+        topics.append(entry)
+    if topics:
+        data["topics"] = topics
     actions = []
     for action, done, comment in lines("Last offering", 3):
         entry = {"action": text(action, "the action"), "achieved": number(done, "the share achieved", share=True)}
@@ -314,6 +350,16 @@ def read_check(path: Path) -> dict:
         actions.append(entry if said is None else {**entry, "comment": said})
     if actions:
         data["previous_actions"] = actions
+    if LAST_RESULTS in wb.sheetnames:
+        data["last_results"] = []
+        for code, outcome, *shares in wb[LAST_RESULTS].iter_rows(min_row=2, max_col=len(LAST_HEADS)):
+            if any(c.value not in (None, "") for c in (code, outcome, *shares)):
+                entry = {"code": text(code, "the code"), "text": text(outcome, "the outcome")}
+                known = zip(("target", "actual", "threshold"), shares, strict=True)
+                entry |= {f: v for f, c in known if (v := number(c, f"the {f}", share=True, needed=False)) is not None}
+                data["last_results"].append(entry)
+        if not data["last_results"]:
+            del data["last_results"]
     if problems:
         raise InputError(problems)
     return data

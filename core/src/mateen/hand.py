@@ -131,6 +131,26 @@ def compare(main: str, *others: str, signs: bool = False) -> Pieces:
     return pieces
 
 
+def choices(pieces: Pieces, readings: list[str], signs: bool = False) -> list[list[str]]:
+    """For each doubtful piece, the other words that the readings have in its place."""
+    main, at, places = "".join(text for text, _ in pieces), 0, {}
+    for text, doubt in pieces:
+        if doubt:
+            places[at] = []
+        at += len(text)
+    found, mine = _tokens(main, signs)
+    for other in readings:
+        tokens, theirs = _tokens(other, signs)
+        for kind, a, b, c, d in SequenceMatcher(None, mine, theirs, False).get_opcodes():
+            if kind != "replace" or b - a != d - c:
+                continue
+            for n in range(b - a):
+                offered, word = places.get(found[a + n].start()), tokens[c + n][0]
+                if offered is not None and word not in offered and theirs[c + n] != mine[a + n]:
+                    offered.append(word)
+    return list(places.values())
+
+
 def vote(readings: list[str]) -> str:
     """The first reading, with a word changed where more than half of all the readings agree on another, or on none."""
     found, mine = _tokens(readings[0], False)
@@ -189,6 +209,7 @@ class Paper:
     mateen: Reading | None = None
     pieces: Pieces | None = None
     text: str | None = None  # the instructor's
+    choices: list[list[str]] | None = None  # for each doubtful piece, what other readings say
 
 
 class Desk:
@@ -249,7 +270,7 @@ class Desk:
             picture = "data:image/png;base64," + b64encode(prepare(found.path)).decode() if found.state != "kind" else ""
         except OSError:
             picture = ""
-        return {"id": n, "name": found.path.name, "state": found.state, "picture": picture, "pieces": found.pieces or [], "text": found.text}
+        return {"id": n, "name": found.path.name, "state": found.state, "picture": picture, "pieces": found.pieces or [], "choices": found.choices or [], "text": found.text}
 
     # --- Reading: one model after the other, because both together would need 5 GB of memory
 
@@ -310,6 +331,7 @@ class Desk:
             if alone and paper.mateen[1] and len(nuqta[0][0].split()) < 0.8 * len(paper.mateen[0].split()):
                 nuqta = self._nuqta(local, photo, paper.mateen)
             lead, paper.pieces = join(paper.mateen, *nuqta)
+            paper.choices = choices(paper.pieces, [clean(text) for text, _ in (paper.mateen, *nuqta)], signs=lead == "mateen")
             paper.state = "read" if lead else "blank"
         except TooLong:
             paper.state = "long"

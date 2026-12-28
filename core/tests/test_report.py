@@ -120,8 +120,8 @@ def test_golden_values(build):
     assert table(doc, "Code")[0] == [
         "Code", "CLO", "Related PLO", "Assessment Methods", "Targeted Level", "Actual Level", "Comment",
     ]  # fmt: skip
-    assert clos["1.1"][2:6] == ["K3", "Midterm exam, Final exam", "75.0%", "60.0%"]
-    assert clos["2.1"][4:6] == ["75.0%", "80.0%"]
+    assert clos["1.1"][2:6] == ["K3", "Midterm exam, Final exam", "75.0%", "60.0%\n(3 of 5)"]
+    assert clos["2.1"][4:6] == ["75.0%", "80.0%\n(4 of 5)"]
     header, number, percent = table(doc, "Grade")
     at = header.index("A+")
     assert (number[at], percent[at]) == ("1", "16.7%")
@@ -166,7 +166,7 @@ def test_report_filename(files, title, code, name):
 
 def test_percent_rounds_half_up_like_excel(build):
     rows = [[f"S{n}", None, *([20, 20, 30, 30] if n < 5 else [0, 0, 0, 0])] for n in range(16)]
-    assert table(build(rows), "Code")[2][5] == "31.3%"
+    assert table(build(rows), "Code")[2][5] == "31.3%\n(5 of 16)"
 
 
 def test_rows_do_not_split_across_pages(build):

@@ -135,3 +135,15 @@ def test_inactive_scores_are_shown_without_remarks_and_not_counted(build, recalc
     assert [c.value for c in wb["Scores"][7]][:5] == ["S6", "withdrawn", 12, None, None]
     assert [c.counted for c in results.clos] == [5, 5]
     check_matches_engine(wb, results)
+
+
+def test_a_code_does_not_touch_the_number_beside_it(build):
+    """5.00 and 1.1 in cells that touch are read as 5.001.1."""
+    ws = load_workbook(build()[0])["Mapping"]
+    assert {ws.cell(r, c).alignment.horizontal for r in range(6, ws.max_row + 1) for c in (6, 7)} == {"center"}
+
+
+def test_the_first_lines_begin_in_the_page(build):
+    """An Arabic name goes to the right by itself, and what is before the column is not printed."""
+    ws = load_workbook(build()[0])["Mapping"]
+    assert [ws.cell(r, 1).alignment.horizontal for r in (1, 2, 3)] == ["left"] * 3

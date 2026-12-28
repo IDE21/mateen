@@ -63,7 +63,7 @@ def test_cells_check_what_is_typed(files, tmp_path):
     assert set(rules) == {"B2", "C2", "D2", "E2", "F2"}
     assert rules["B2"].formula1 == '"active,withdrawn,denied,in progress,incomplete"'
     assert rules["C2"].formula1 == (
-        'OR(C2="absent",C2="excused",AND(ISNUMBER(C2),C2>=0,C2<=20))'
+        'OR(C2="absent",C2="excused",C2="غائب",C2="غائبة",C2="معذور",C2="معذورة",AND(ISNUMBER(C2),C2>=0,C2<=20))'
     )
     assert "20" in rules["C2"].prompt
 

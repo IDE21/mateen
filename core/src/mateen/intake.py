@@ -1,17 +1,18 @@
-"""Read a course specification and question papers from Word and PDF files, by code alone.
+"""Read a course specification and question papers from Word, PDF and Excel files, by code alone.
 
 Nothing is guessed: what is not found, or is found twice, stays empty for the instructor.
 """
 
 import re
 from string import ascii_lowercase
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from docx import Document
 
 from .files import TooLarge, check_size
 from .model import InputError
+from .office import BOOKS, book_as_document
 
 LATIN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٪", "01234567890123456789.%")
 DIGITS = {**LATIN, **str.maketrans("أإآ", "ااا"), **dict.fromkeys(range(0x64B, 0x653))}  # for comparing only: "السؤال الاول" is found too
@@ -35,6 +36,8 @@ PLO_HEAD = re.compile(r"\bPLOs?\b|program|برنامج", re.IGNORECASE)
 METHOD_HEAD = re.compile(r"assessment\s+method|(?:طرق|أساليب|طرائق)\s+(?:التقييم|التقويم)", re.IGNORECASE)
 PERCENT_HEAD = re.compile(r"percent|%|weight|النسبة|الوزن", re.IGNORECASE)
 TIME_HEAD = re.compile(r"timing|week|توقيت|أسبوع", re.IGNORECASE)
+TOPIC_HEAD = re.compile(r"(?:list\s+of\s+|course\s+)?topics?(?:\s+to\s+be\s+covered)?|(?:قائمة\s+)?(?:الموضوعات|المواضيع|الموضوع|موضوعات المقرر)", re.IGNORECASE)
+HOUR_HEAD = re.compile(r"hours?\b|weeks?\b|ساعات|الساعات|أسبوع|الأسابيع", re.IGNORECASE)
 ACTIVITY_HEAD = re.compile(r"assessment|activit|task|أنشطة|التقييم|التقويم", re.IGNORECASE)
 TOTAL_ROW = re.compile(r"(total|المجموع|الإجمالي|الاجمالي)\b", re.IGNORECASE)
 
@@ -62,8 +65,32 @@ _ANY = r"(?:question|item|statement|point|one|part|answer|سؤال|فقرة|عب
 EACH = re.compile(rf"(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))\s*(?:(?:for|per)\s+)?(?:each|per\s+{_ANY}|لكل\s+{_ANY})"
                   rf"|(?:each\s+{_ANY}|لكل\s+{_ANY})\s*(?:is|has|carries|=|:|is worth)?\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|درج|علام)", re.IGNORECASE)  # fmt: skip
 SECTION = re.compile(r"\s*(?:section|part|القسم|الجزء)\s+\w+", re.IGNORECASE)
-SOME = re.compile(r"(?:answer|attempt|solve|choose)\s+(?:any|only)\s+(?:\d+|one|two|three|four|five|six)"
-                  r"|(?:اجب|اختر|حل)\s+(?:عن\s+|على\s+)?(?:اي\s+)?(?:\d+|سؤال|سؤالين|ثلاثة|اربعة|خمسة|ستة)(?:\s+اسئلة)?\s+فقط", re.IGNORECASE)  # fmt: skip
+CHOICE = "Students may leave out some questions of this paper. Type the marks that count beside its assessment."
+_COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "سؤال": 1, "سؤالين": 2,
+          "ثلاث": 3, "اربع": 4, "خمس": 5, "ست": 6, "سبع": 7, "ثمان": 8, "ثماني": 8, "تسع": 9, "عشر": 10}  # fmt: skip
+SOME = re.compile(
+    r"\b(?P<verb>answer|attempt|solve|choose)\s+(?P<any>any\s+|only\s+)?(?P<n>\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b(?:\s*\(\d+\))?"
+    r"(?P<noun>\s+(?:(?:full|complete|essay|other)\s+)?(?:questions?|problems?)\b|(?=\s+(?:out\s+)?(?:of|from)\s+(?:the\s+)?(?:following\s+)?(?:\w+\s+)?(?:questions|problems)\b))?(?P<of>\s+(?:only|(?:out\s+)?of|from)\b)?"
+    r"|(?<!\w)(?P<verb2>اجب|اجيبي|اجيبوا|جاوب|حل|اختر|اختاري)\s+(?:(?:عن|على|علي)\s+)?(?P<any2>اي\s+)?"
+    r"(?:(?P<n2>\d+|(?:ثلاث|اربع|خمس|ست|سبع|ثمان|ثماني|تسع|عشر)ه?)(?P<noun2>\s+اسئله|(?=\s+من\s+(?:هذه\s+)?الاسئله))?|(?P<few>سؤالين|سؤال)(?:\s+واحد)?)(?!\w)(?P<of2>\s+(?:فقط|من)(?!\w))?",
+    re.IGNORECASE,
+)
+
+
+def _lets_choose(text: str, questions: int, inside: bool) -> bool:
+    """The paper asks for some of its questions. inside: a line between the questions, where the words must be plainer."""
+    folded = re.sub(r"[\u064b-\u0652\u0640]", "", text.translate(DIGITS)).translate(str.maketrans("أإآة", "اااه"))
+    for m in SOME.finditer(folded):
+        said = (m["n"] or m["n2"] or m["few"]).lower().removesuffix("ه")
+        noun = any(m[g] is not None for g in ("noun", "noun2", "few"))
+        some = m["any"] or m["any2"] or m["of"] or m["of2"]
+        if not noun and (inside or (m["verb"] or m["verb2"]).lower() in ("choose", "اختر", "اختاري")):
+            continue  # "Choose one of the following answers" is said of every question
+        if some or noun and not inside and (int(said) if said.isdigit() else _COUNT[said]) < questions:
+            return True
+    return False
+
+
 LEAD = re.compile(rf"^\s*[(\[]\s*\d+(?:\.\d+)?\s*{_UNIT}\s*[)\]]\s*", re.IGNORECASE)  # "(6 marks) Q1. ..."
 MARK_WORDS = re.compile(r"(?<=[(\[])\s*(?:(درجت[اي]ن|علامت[اي]ن)|(?:درجة|علامة)\s+واحدة)\s*(?=[)\]])")  # "(درجتان)"
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
@@ -71,6 +98,7 @@ QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECAS
 FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
 BARE = re.compile(r"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*$", re.MULTILINE)  # "(6)" at the end of a line
 PART = re.compile(r"\s*[(\[]?\s*(?:viii|vii|vi|iv|v|iii|ii|i|[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
+EXAM_HEAD = re.compile(r"(?:assessment|exam|test|activity)(?:\s+(?:name|activity))?|(?:اسم\s+)?(?:الاختبار|التقييم|التقويم|النشاط)", re.IGNORECASE)  # which exam each question is in
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
 GENERIC = {"exam", "exams", "examination", "test", "tests", "group", "written", "the", "اختبار", "امتحان", "اختبارات"}
@@ -100,10 +128,17 @@ class FoundAssessment:
 
 
 @dataclass(frozen=True)
+class FoundTopic:
+    text: str
+    source: str
+
+
+@dataclass(frozen=True)
 class Specification:
     course: dict[str, Found]
     clos: list[FoundClo]
     assessments: list[FoundAssessment]
+    topics: list[FoundTopic] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -219,6 +254,13 @@ def _rows(tbl) -> list[list[str]]:
 
 def _open(path: Path):
     path = Path(path)
+    if path.suffix.lower() in BOOKS:
+        try:
+            return book_as_document(path, _begins_table)
+        except TooLarge:
+            raise InputError([f"{path.name}: the file is too large."]) from None
+        except Exception:  # openpyxl raises many types for damaged files
+            raise InputError([f"{path.name}: the file cannot be opened. Save it in Excel as .xlsx and try again."]) from None
     if path.suffix.lower() not in (".docx", ".pdf"):
         raise InputError([f"{path.name}: open the file in Word and save it as .docx."])
     if path.suffix.lower() == ".pdf":
@@ -240,7 +282,9 @@ def _open(path: Path):
 
 
 def _at(path: Path, block, place: str) -> str:
-    """Where a block stands. A PDF has pages, and its paragraphs cannot be counted by eye."""
+    """Where a block stands. A PDF has pages, and its paragraphs cannot be counted by eye. Excel has sheets and rows."""
+    if (sheet := block.get("sheet")) is not None:
+        return f"{path.name}, sheet {sheet}, row {block.get('row')}"
     page = block.get("page")
     if page is None:
         return f"{path.name}, {place}"
@@ -274,6 +318,48 @@ def _plain(number: str) -> int | float:
     return float(number) if "." in number and float(number) % 1 else int(float(number))
 
 
+def _row(source: str, r: int) -> str:
+    """Row r of the table at source. In Excel the row is that of the sheet."""
+    sheet = re.fullmatch(r"(.+, sheet .+, row )(\d+)", source, re.DOTALL)
+    return f"{sheet[1]}{int(sheet[2]) + r - 1}" if sheet else f"{source}, row {r}"
+
+
+def _begins_table(row: list[str]) -> bool:
+    """The headings of the outcomes or of the assessments."""
+    outcomes = any(OUTCOME_HEAD.search(h) and not PLO_HEAD.search(h) for h in row) and any(PLO_HEAD.search(h) for h in row)
+    shares = [h for h in row if PERCENT_HEAD.search(h) and len(h) < 60 and not re.search(r"\d", h)]
+    return outcomes or _topic_columns(row) is not None or bool(shares) and any(ACTIVITY_HEAD.search(h) and h not in shares for h in row)
+
+
+def _topic_columns(row: list[str]) -> int | None:
+    """Where the topics stand, in a row of headings that also has their hours or weeks."""
+    at = next((i for i, h in enumerate(row) if TOPIC_HEAD.fullmatch(_clean(h).rstrip(" :"))), None)
+    return at if at is not None and any(HOUR_HEAD.search(h) and len(h) < 60 for h in row) else None
+
+
+def _title(text: str) -> str:
+    """The name of a topic without the details under it. A name that a narrow column broke goes on in small letters, or after a comma or "and"."""
+    first, *rest = [_clean(line) for line in text.split("\n") if line.strip()] or [""]
+    for line in rest:
+        if not (line[0].islower() or re.search(r"(?:[,&،]|\b(?:and|or|of|the|to|in))$", first)):
+            break
+        first += f" {line}"
+    return first
+
+
+def _topic_rows(rows: list[list[str]], source: str) -> list[FoundTopic]:
+    for n, head in enumerate(rows[:3]):
+        if (at := _topic_columns(head)) is not None:
+            break
+    else:
+        return []
+    return [
+        FoundTopic(_title(row[at]), _row(source, r))
+        for r, row in enumerate(rows[n + 1 :], n + 2)
+        if len(row) > at and re.search(r"[^\W\d_]", row[at]) and not any(TOTAL_ROW.fullmatch(_clean(c).rstrip(" :")) for c in row)
+    ]
+
+
 def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
     for n, head in enumerate(rows[:3]):
         texts = [i for i, h in enumerate(head) if OUTCOME_HEAD.search(h) and not PLO_HEAD.search(h)]
@@ -292,7 +378,7 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
         if not text or (codes and int(codes[0][2]) == 0) or (not row[plo].strip() and DOMAIN_TITLE.match(text) and not codes):
             continue
         code = f"{codes[0][1]}.{codes[0][2]}" if codes else ""
-        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), f"{source}, row {r}",
+        out.append(FoundClo(code, DOMAINS.get(code[:1], ""), text, _clean(row[plo]), _row(source, r),
                             row[how].strip() if how is not None and how < len(row) else ""))  # fmt: skip
     return out
 
@@ -311,15 +397,17 @@ def _assessment_rows(rows: list[list[str]], source: str) -> list[FoundAssessment
             continue
         name = _clean(row[names[0]])
         if name and not any(TOTAL_ROW.match(c.strip()) for c in row):
-            out.append(FoundAssessment(name, _amount(row[share[0]]), f"{source}, row {r}"))
+            out.append(FoundAssessment(name, _amount(row[share[0]]), _row(source, r)))
     return out
 
 
-def read_specification(path: Path) -> Specification:
+def read_specification(path: Path, doc=None) -> Specification:
+    """doc: the file, when it is already open."""
     path = Path(path)
     course: dict[str, Found] = {}
     clos: list[FoundClo] = []
     assessments: list[FoundAssessment] = []
+    topics: list[FoundTopic] = []
 
     def keep(field: str, value: str, source: str) -> None:
         value = _clean(value).rstrip(".")
@@ -327,24 +415,25 @@ def read_specification(path: Path) -> Specification:
             course.setdefault(field, Found(value, source))
 
     paragraphs = tables = 0
-    for kind, block in _blocks(_open(path).element.body):
+    for kind, block in _blocks((doc or _open(path)).element.body):
         if kind == "p":
             paragraphs += 1
-            for field, value in _identity(_text(block)):
-                keep(field, value, _at(path, block, f"paragraph {paragraphs}"))
+            for label, value in _identity(_text(block)):
+                keep(label, value, _at(path, block, f"paragraph {paragraphs}"))
             continue
         tables += 1
         source, rows = _at(path, block, f"table {tables}"), _rows(block)
         clos = clos or _clo_rows(rows, source)
         assessments = assessments or _assessment_rows(rows, source)
+        topics = topics or _topic_rows(rows, source)
         for r, row in enumerate(rows, 1):
             for i, cell in enumerate(row):
-                field = LABELS.get(cell.strip().rstrip(":").strip().lower())
-                if field and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
-                    keep(field, row[i + 1], f"{source}, row {r}")
+                label = LABELS.get(cell.strip().rstrip(":").strip().lower())
+                if label and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
+                    keep(label, row[i + 1], _row(source, r))
                 for name, value in _identity(cell):
-                    keep(name, value, f"{source}, row {r}")
-    return Specification(course, clos, assessments)
+                    keep(name, value, _row(source, r))
+    return Specification(course, clos, assessments, topics)
 
 
 # --- Question papers
@@ -516,6 +605,8 @@ def _unread(block) -> str:
 def _total(text: str) -> int | float | None:
     """The marks in a line such as "Total: 30 marks"."""
     text = _digits(text)
+    if re.match(r"total\s*[-+*/]?=|\w+\s*[-+*/]?=\s*[^\W\d]", text.strip()):  # a line of code: total = total / 2
+        return None
     return _amount(text) if TOTAL_ROW.match(text.strip()) and len(text) < 60 else None
 
 
@@ -573,10 +664,10 @@ def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | 
     return texts[-1], marks[0], 0 if texts[-1] > 0 else None, clos[0] if clos else None
 
 
-def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list[Question]:
+def read_questions(path: Path, assessments: list[str], codes: list[str], doc=None) -> list[Question]:
     """Every question of a paper in order. Text after a question's first line belongs to it until the next one."""
     path = Path(path)
-    doc = _open(path)
+    doc = doc or _open(path)
     blocks = list(_blocks(doc.element.body))
     texts = [LEAD.sub("", _digits(_text(b)), count=1) if kind == "p" else "" for kind, b in blocks]
     # One way of numbering per file, the clearest that it uses, so that steps and choices are not questions.
@@ -596,7 +687,9 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
     covers: dict[tuple[str, str], int | float] = {}
     each: str | None = None  # "(2 marks each)" above a group of questions
     totals: list[tuple[int, int | float]] = []  # the paper says so after this many questions
-    choice = any(SOME.search(t) for t in texts[: next((n for n, s in enumerate(starts) if s), 0)])
+    first, asked_for = next((n for n, s in enumerate(starts) if s), len(texts)), sum(map(bool, starts))
+    said = [t if kind == "p" else " ".join(c for row in _rows(b) for c in row) if n < first < len(texts) else "" for n, ((kind, b), t) in enumerate(zip(blocks, texts, strict=True))]
+    choice = any(_lets_choose(t, asked_for, inside=n >= first) for n, t in enumerate(said) if not (n >= first and starts[n]))
 
     def close() -> None:
         nonlocal current
@@ -670,6 +763,9 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
                 current["unread"] |= {_unread(block)} - {""}
             continue
         at, marks, label, clo = columns
+        exam = next((i for i, h in enumerate(rows[0]) if EXAM_HEAD.fullmatch(h.strip()) and i not in (at, marks, clo)), None)
+        if exam is not None and label == exam:  # the first column names the exam, and the next one may hold the number
+            label = exam + 1 if exam + 1 < at and exam + 1 not in (marks, clo) else None
         asked = [row[at].translate(DIGITS).strip().rstrip(".):") for row in rows[1:] if at < len(row)]
         if all(not x or x.isdigit() or NAMED.fullmatch(x) or TOTAL_ROW.match(x) for x in asked):
             continue  # the cover's table of marks: it names the questions but does not ask them
@@ -683,7 +779,8 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
             number = NAMED.fullmatch(name.translate(DIGITS).rstrip(".):")) or re.fullmatch(r"(\d+)", name.rstrip(".):"))
             if number:
                 name = _label(number)[0]
-            out.append(_question(name, section, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
+            of = section if exam is None else _assessment_in(row[exam], assessments)
+            out.append(_question(name, of, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
                                  row[marks], row[clo] if clo is not None else ""))  # fmt: skip
     close()
     if not out:
@@ -708,6 +805,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str]) -> list
         elif own and all(found[n].marks is not None for n in own) and round(sum(found[n].marks for n in own), 6) != marks:
             found[own[0]] = replace(found[own[0]], note=f"The cover gives this question {marks} marks. {found[own[0]].note}".strip())
     if choice:
-        note = "Students may leave out some questions of this paper, but Mateen counts them all. Check the marks."
+        known = {total for _, total in totals}
+        note = f"{CHOICE} The paper's total is {known.pop()} marks." if len(known) == 1 else CHOICE
         found = [replace(q, note=f"{note} {q.note}".strip()) for q in found]
     return found

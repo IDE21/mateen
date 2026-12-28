@@ -107,6 +107,15 @@ def app(folder):
     app._close()
 
 
+def class_list(app, folder, *numbers) -> None:
+    book = Workbook()
+    for row in (("Name", "Student ID"), *(("x", n) for n in numbers or (441234567, 441234568, 441234569))):
+        book.active.append(row)
+    book.save(folder / "class.xlsx")
+    app._ask = lambda kind: str(folder / "class.xlsx")
+    app.pick("class")
+
+
 def done(app) -> dict:
     end = time.monotonic() + 60
     while app.status()["sheets"]["progress"]:
@@ -136,6 +145,7 @@ def test_the_sheets_are_read_at_once_and_say_what_to_look_at(app):
 
 
 def test_a_filled_sheet_gives_the_key_and_is_no_student(app, folder):
+    class_list(app, folder)
     app.sheets_key_from(1)
     s = app.status()["sheets"]
     assert s["key"] == KEY and [p["state"] for p in s["papers"]] == ["key", "read", "read", "read"]
@@ -172,6 +182,7 @@ def test_what_the_instructor_left_open_is_not_approved(app, number, answers):
 
 def test_one_number_belongs_to_one_sheet(app, folder):
     photo(paper("441234567", KEY)).save(folder / "again.png")
+    class_list(app, folder)
     app.sheets_key_from(1)
     s = take(app, folder, "again")
     assert [p["trouble"] for p in s["papers"]] == ["", "twice", "", "unclear", "twice"]
@@ -251,12 +262,51 @@ def test_a_changed_file_is_not_written_over(app, folder):
 
 def test_the_mark_of_a_question(app, folder):
     assert app.sheets_mark("٠٫٥") == "" and app.sheets_mark("0") == app.sheets_mark("x") == "value"
+    class_list(app, folder)
     app.sheets_key_from(1)
     app.sheets_approve_clear()
     s = app.status()["sheets"]
     assert s["mark"] == "0.5" and [p["score"] for p in s["papers"][:3]] == ["", "6", "5.5"]
     assert load_workbook(folder / "sheets.xlsx").active["B3"].value == 0.5
     assert app._sheets.mark == Fraction(1, 2)
+
+
+def test_each_question_has_its_own_mark(app, folder):
+    class_list(app, folder)
+    app.sheets_key_from(1)
+    assert app.status()["sheets"]["marks"] == ["1"] * 12 and app.status()["sheets"]["total"] == "12"
+    app.sheets_approve_clear()
+    b = next(p for p in app._sheets.papers if p.path.name == "b.png")
+    wrong = next(n for n, (a, k) in enumerate(zip(b.answers, KEY, strict=True), 1) if a != k)
+    assert app.sheets_mark("2.5", wrong) == ""
+    s = app.status()["sheets"]
+    assert s["marks"][wrong - 1] == "2.5" and s["mark"] == "" and s["total"] == "13.5"
+    assert [p["score"] for p in s["papers"][1:3]] == ["13.5", "11"]
+    ws = load_workbook(folder / "sheets.xlsx").active
+    assert ws.cell(3, wrong + 1).value == 2.5 and ws.cell(3, wrong % 12 + 2).value == 1
+    for text, question in (("0", 1), ("x", 1), ("2", 0), ("2", 13), ("2", True), ("2", "1")):
+        assert app.sheets_mark(text, question) == "value"
+    assert app.sheets_mark("2") == "" and app.status()["sheets"]["marks"] == ["2"] * 12  # one for all again
+    app.sheets_mark("3", 1)
+    app.sheets_clear()
+    assert take(app, folder, "a")["marks"] == ["2"] * 12  # the next exam begins with the same mark for all
+
+
+def test_marks_stay_when_the_file_is_open(app, folder):
+    app.sheets_key_from(1)
+    app.sheets_approve(2, "441234567", KEY)
+    (folder / "~$sheets.xlsx").write_bytes(b"")
+    before = app.status()["sheets"]
+    assert app.sheets_mark("2", 3) == app.sheets_mark("2") == "locked" and app.status()["sheets"] == before
+
+
+def test_all_at_once_only_with_the_class_list(app, folder):
+    """A number read wrong would give the marks to someone else, and nobody would look."""
+    app.sheets_key_from(1)
+    assert app.sheets_approve_clear() == "class" and not (folder / "sheets.xlsx").exists()
+    assert app.sheets_approve(2, "441234567", KEY) == ""  # seen by the instructor
+    class_list(app, folder, 441234567)
+    assert app.sheets_approve_clear() == "" and [p["state"] for p in app.status()["sheets"]["papers"]] == ["key", "approved", "read", "read"]
 
 
 def test_the_printed_sheet_is_one_small_page(tmp_path):
@@ -266,9 +316,28 @@ def test_the_printed_sheet_is_one_small_page(tmp_path):
 
 def test_a_sheet_photographed_twice_is_dropped(app, folder):
     photo(paper("441234567", KEY)).save(folder / "again.png")
+    class_list(app, folder)
     app.sheets_key_from(1)
     take(app, folder, "again")
     assert app.sheets_drop(5) == "" and app.sheets_drop(5) == "value"
     app.sheets_approve_clear()
     assert app.sheets_drop(2) == "" and [r[0].value for r in load_workbook(folder / "sheets.xlsx").active.iter_rows(min_row=4)] == ["441234568"]
     assert (folder / "again.png").exists() and (folder / "a.png").exists()
+
+
+def test_the_sheet_is_seen_before_it_is_printed(app):
+    small = app.sheet_look(20, 4, 9, "ar")
+    assert small.startswith("data:image/png;base64,") and small != app.sheet_look(20, 5, 9, "ar")
+    assert app.sheet_look(99, 4, 9, "ar") == "" and app.sheet_look("20", 4, 9, "ar") == ""
+
+
+def test_the_place_that_is_not_clear_is_seen_large(app):
+    s = app.status()["sheets"]
+    n = next(p["id"] for p in s["papers"] if p["name"] == "c.png")
+    paper = app.sheets_paper(n)
+    assert paper["unclear"] == [n for n, a in enumerate(paper["answers"], 1) if a is None]
+    one, two, number = app.sheets_crop(n, 1), app.sheets_crop(n, 2), app.sheets_crop(n, 0)
+    assert len({one["picture"], two["picture"], number["picture"]}) == 3 and one["picture"].startswith("data:image/")
+    x, y, wide, high = one["place"]  # shares of the page, to mark it on the small picture
+    assert 0 < x < x + wide < 1 and 0 < y < y + high < 1
+    assert app.sheets_crop(n, 99) is None and app.sheets_crop(99, 1) is None and app.sheets_crop(n, "1") is None

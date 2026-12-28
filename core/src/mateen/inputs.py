@@ -6,6 +6,7 @@ Messages name the file and the cell or field, never a student key.
 import re
 import tomllib
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from fractions import Fraction
@@ -17,21 +18,24 @@ from .model import (
     ABSENT,
     DOMAINS,
     EXCUSED,
+    NOT_CHOSEN,
     STATUSES,
     Assessment,
     Clo,
     Course,
     InputError,
     Item,
+    LastResult,
     PreviousAction,
     ReportFacts,
     Student,
+    Topic,
 )
+from .words import HEADS, SHEETS, away, marks_sheet, same, state
 
-SHEET = "Grades"
 PHOTOS = "Photos"  # written by mateen photos; every paper in it must be checked
 CHECKED_COLUMN = 6
-HEADINGS = ("student_key", "status", "student_id", "name")  # the last two are optional
+HEADINGS = tuple(HEADS)  # the last two are optional
 COURSE_FIELDS = (
     "code", "title", "program", "department", "college", "institution",
     "academic_year", "semester", "instructor", "coordinator", "section",
@@ -107,7 +111,7 @@ class _Reader:
 
 
 def _report_facts(r: _Reader, data: dict) -> ReportFacts:
-    """The optional [report] table and [[previous_actions]] list."""
+    """The optional [report] table, and what the instructor says about the last offering and the topics."""
     given = r.table(data, "report") if "report" in data else None
     given = given or {}
     known = ("location", "sections", "date", "first_offering", "student_evaluation")
@@ -133,9 +137,22 @@ def _report_facts(r: _Reader, data: dict) -> ReportFacts:
                 r.text(t, "comment", where) if "comment" in t else None,
             )
         )
+    results = []
+    for i, t in enumerate(r.tables(data, "last_results") if "last_results" in data else [], 1):
+        where = f"last result {i}"
+        shares = {f: r.number(t, f, where, 0, 1, low_ok=True) for f in ("target", "actual", "threshold") if f in t}
+        results.append(LastResult(r.text(t, "code", where), r.text(t, "text", where), **shares))
+    r.unique([x.code for x in results], "last result")
+    topics = []
+    for i, t in enumerate(r.tables(data, "topics") if "topics" in data else [], 1):
+        where = f"topic {i}"
+        if not isinstance(covered := t.get("covered"), bool | None):
+            r.add(f'{where}: "covered" must be true or false, without quotes.')
+        topics.append(Topic(r.text(t, "topic", where), covered, *(r.text(t, f, where) if f in t else None for f in ("reason", "impact", "instead"))))
     if first is True and actions:
         r.add('[report]: "first_offering" is true, so there can be no [[previous_actions]]. Remove one of them.')
-    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions))
+    return ReportFacts(**texts, sections=sections, date=day, first_offering=first, previous_actions=tuple(actions),
+                       last_results=tuple(results), topics=tuple(topics))  # fmt: skip
 
 
 def load_course(path: Path) -> Course:
@@ -171,6 +188,7 @@ def _course(data: dict, file: str) -> Course:
                 r.text(t, "id", where),
                 r.text(t, "name", where),
                 r.number(t, "weight", where, 0, 100),
+                r.number(t, "counts", where, 0) if "counts" in t else None,
             )
         )
     clos = []
@@ -220,6 +238,8 @@ def _course(data: dict, file: str) -> Course:
         for missing in sorted(known - used - {""}):
             r.add(f'{name} "{missing}" has no items, so it cannot be measured.')
 
+    if not r.problems:
+        assessments = [_counting(r, a, [i.max for i in items if i.assessment == a.id]) for a in assessments]
     if r.problems:
         raise InputError(r.problems)
     return Course(
@@ -231,6 +251,26 @@ def _course(data: dict, file: str) -> Course:
         items=tuple(items),
         report=report,
     )
+
+
+def _counting(r: _Reader, a: Assessment, marks: list[Fraction]) -> Assessment:
+    """The paper with the marks it counts, or with None when all of them count."""
+    if a.counts is None or a.counts == sum(marks):
+        return replace(a, counts=None)
+    if a.counts > sum(marks):
+        r.add(f"assessment {a.id}: it counts {plain(a.counts)} marks, but its questions carry only {plain(sum(marks))}.")
+        return a
+    left, sums = sum(marks) - a.counts, {Fraction(0)}
+    for m in marks:
+        sums |= {s + m for s in sums if s + m <= left}
+    if left not in sums:
+        r.add(f"assessment {a.id}: it counts {plain(a.counts)} of {plain(sum(marks))} marks, but no questions make up the {plain(left)} left out. Check the marks.")
+    return a
+
+
+def full_marks(course: Course, assessment: Assessment) -> Fraction:
+    """The highest mark a student can get in it."""
+    return assessment.counts or sum(i.max for i in course.items if i.assessment == assessment.id)
 
 
 def blank(value) -> bool:
@@ -246,6 +286,17 @@ def total_heading(assessment: Assessment) -> str:
     return f"{assessment.id} total"
 
 
+def arabic_total(assessment: Assessment) -> str:
+    return f"مجموع {assessment.id}"
+
+
+def heading(value, course: Course) -> str:
+    """The name that a heading goes by, whichever language it is in."""
+    text = "" if blank(value) else str(value).strip()
+    known = {same(ar): en for en, ar in HEADS.items()} | {same(arabic_total(a)): total_heading(a) for a in course.assessments}
+    return text if text in {i.id for i in course.items} else known.get(same(text), text)
+
+
 def _total_problem(cell, assessment: Assessment, course: Course, scores: dict) -> str | None:
     """What is wrong with an optional total. It is only a check; results never use it."""
     if blank(cell.value):
@@ -253,7 +304,7 @@ def _total_problem(cell, assessment: Assessment, course: Course, scores: dict) -
     if cell.data_type == "f":
         return "contains a formula. Paste the value instead."
     items = [i for i in course.items if i.assessment == assessment.id]
-    total, most = number(cell.value), sum(i.max for i in items)
+    total, most = number(cell.value), full_marks(course, assessment)
     if total is None or "%" in cell.number_format:
         return "the total must be a plain number, or blank."
     if not 0 <= total <= most:
@@ -261,28 +312,52 @@ def _total_problem(cell, assessment: Assessment, course: Course, scores: dict) -
     marks = [scores.get(i.id) for i in items]
     if None in marks or EXCUSED in marks:  # already reported, or the paper has no full total
         return None
-    added = sum((m for m in marks if m != ABSENT), Fraction(0))
+    added = sum((m for m in marks if m not in (ABSENT, NOT_CHOSEN)), Fraction(0))
     if added != total:
         return f"the marks add up to {plain(added)} but the total says {plain(total)}. Check the marks and the total."
     return None
 
 
-def header(cells, course: Course, file: str) -> dict[str, int]:
+def _left_out(course: Course, cells: dict) -> set[str]:
+    """Empty cells that can only be the questions a student left out, as the paper allows: together just those marks."""
+    out = set()
+    for a in course.assessments:
+        items = [i for i in course.items if i.assessment == a.id] if a.counts else []
+        empty = [i for i in items if blank(cells[i.id].value)]
+        said = [i for i in items if away(cells[i.id].value) == NOT_CHOSEN]
+        if empty and len(empty) + len(said) < len(items) and sum(i.max for i in empty + said) == sum(i.max for i in items) - a.counts:
+            out |= {i.id for i in empty}
+    return out
+
+
+def _choice_problem(course: Course, a: Assessment, scores: dict) -> str | None:
+    """A student who answered more, or fewer, of the questions than a paper with a choice counts."""
+    items = [i for i in course.items if i.assessment == a.id] if a.counts else []
+    if any(i.id not in scores for i in items) or all(scores[i.id] in (ABSENT, EXCUSED) for i in items):
+        return None  # already reported, or did not sit it
+    carried = sum(i.max for i in items if scores[i.id] != NOT_CHOSEN)
+    if carried == a.counts:
+        return None
+    todo = f'Write "{NOT_CHOSEN}" for what does not count.' if carried > a.counts else "Write 0 for a question that was due and not answered."
+    return f"this paper counts {plain(a.counts)} marks, but the questions of this student carry {plain(carried)}. {todo}"
+
+
+def header(cells, course: Course, file: str, sheet: str = SHEETS[0]) -> dict[str, int]:
     """Map each expected column name to its position.
 
     An unexpected heading is reported by cell only: it may be a student's name or ID.
     """
-    names = ["" if blank(c.value) else str(c.value).strip() for c in cells]
+    names = [heading(c.value, course) for c in cells]
     expected = [*HEADINGS[:2], *(i.id for i in course.items)]
     if "student_key" not in names:
         raise InputError(
-            [f'{file} {SHEET}: row 1 must hold the headings: student_key, status, then the item ids.']
+            [f'{file} {sheet}: row 1 must hold the headings: student_key, status, then the item ids.']
         )
     allowed = [*expected, *HEADINGS[2:], *(total_heading(a) for a in course.assessments)]
     counts = Counter(n for n in names if n)
     problems = [f'{file}: column "{n}" is missing.' for n in expected if n not in counts]
     problems += [
-        f"{file} {SHEET}!{c.coordinate}: this heading is not in the course file. "
+        f"{file} {sheet}!{c.coordinate}: this heading is not in the course file. "
         "Remove the column, or add it as an item."
         for c, n in zip(cells, names, strict=True)
         if n and n not in allowed
@@ -306,19 +381,22 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
         raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files
         raise InputError([f"{path.name}: the file cannot be opened as an .xlsx workbook."]) from None
-    if SHEET not in wb.sheetnames:
-        raise InputError([f'{path.name}: sheet "{SHEET}" is missing.'])
-    rows = list(wb[SHEET].iter_rows())
-    columns = header(rows[0] if rows else [], course, path.name)
+    sheet = marks_sheet(wb.sheetnames)
+    if not sheet:
+        raise InputError([f'{path.name}: sheet "{SHEETS[0]}" is missing.'])
+    rows = list(wb[sheet].iter_rows())
+    columns = header(rows[0] if rows else [], course, path.name, sheet)
 
     problems: list[str] = []
     warnings: list[str] = []
     students: list[Student] = []
     seen: dict[str, str] = {}
     maxima = {i.id: i.max for i in course.items}
+    chosen_from = {i.id for a in course.assessments if a.counts for i in course.items if i.assessment == a.id}
+    unchosen = 0
 
     def problem(cell, message: str) -> None:
-        problems.append(f"{path.name} {SHEET}!{cell.coordinate}: {message}")
+        problems.append(f"{path.name} {sheet}!{cell.coordinate}: {message}")
 
     for cells in rows[1:]:
         if all(blank(c.value) for c in cells):
@@ -336,23 +414,27 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
             seen[key] = key_cell.coordinate
             if personal(key):
                 warnings.append(
-                    f"{path.name} {SHEET}!{key_cell.coordinate}: this student_key looks like a name or a university number. "
+                    f"{path.name} {sheet}!{key_cell.coordinate}: this student_key looks like a name or a university number. "
                     f'The matrix shows "row {key_cell.row}" instead.'
                 )
 
-        status = "active" if blank(status_cell.value) else str(status_cell.value).strip().lower()
-        if status not in STATUSES:
+        status = state(status_cell.value)
+        if status is None:
             problem(status_cell, f"status must be one of {', '.join(STATUSES)}.")
             continue
 
         scores: dict[str, Fraction | str] = {}
         if status == "active":
+            left = _left_out(course, {i: cells[columns[i]] for i in maxima})
+            unchosen += len(left)
             for item, top in maxima.items():
                 cell = cells[columns[item]]
                 value = cell.value
-                word = value.strip().lower() if isinstance(value, str) else None
+                word = away(value)
                 mark = number(value)
-                if blank(value):
+                if item in left or word == NOT_CHOSEN and item in chosen_from:
+                    scores[item] = NOT_CHOSEN
+                elif blank(value):
                     problem(cell, f'empty. Enter a score, "{ABSENT}" or "{EXCUSED}".')
                 elif cell.data_type == "f":
                     problem(cell, "contains a formula. Paste the value instead.")
@@ -367,6 +449,9 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
                 else:
                     scores[item] = mark
             for a in course.assessments:
+                if message := _choice_problem(course, a, scores):
+                    problem(cells[columns[next(i.id for i in course.items if i.assessment == a.id)]], message)
+                    continue
                 if total_heading(a) in columns:
                     message = _total_problem(cells[columns[total_heading(a)]], a, course, scores)
                     if message:
@@ -374,15 +459,17 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
         else:  # shown in the matrix, never counted. A remark stays in the grade file: it may name the student
             for item in maxima:
                 value = cells[columns[item]].value
-                word = str(value).strip().lower()
-                if (mark := number(value)) is not None or word in (ABSENT, EXCUSED):
+                word = away(value)
+                if (mark := number(value)) is not None or word:
                     scores[item] = word if mark is None else mark
         students.append(Student(key, status, key_cell.row, scores))
 
-    hidden = [s.row for s in students if s.row in wb[SHEET].row_dimensions and wb[SHEET].row_dimensions[s.row].hidden]
+    hidden = [s.row for s in students if s.row in wb[sheet].row_dimensions and wb[sheet].row_dimensions[s.row].hidden]
     if hidden:
-        warnings.append(f"{path.name} {SHEET}: hidden rows are counted too: {', '.join(map(str, hidden))}.")
+        warnings.append(f"{path.name} {sheet}: hidden rows are counted too: {', '.join(map(str, hidden))}.")
 
+    if unchosen:
+        warnings.append(f"{path.name}: {unchosen} empty cell{'s were' if unchosen > 1 else ' was'} read as question{'s' * (unchosen > 1)} that the student did not choose.")
     if PHOTOS in wb.sheetnames:
         problems += [
             f'{path.name} {PHOTOS}!{c[CHECKED_COLUMN - 1].coordinate}: compare the marks with the picture, then type "yes".'
@@ -390,16 +477,17 @@ def load_grades(path: Path, course: Course) -> tuple[list[Student], list[str]]:
             if not blank(c[0].value) and str(c[CHECKED_COLUMN - 1].value).strip().lower() != "yes"
         ]
     if not students and not problems:
-        problems.append(f"{path.name}: sheet {SHEET} has no students.")
+        problems.append(f"{path.name}: sheet {sheet} has no students.")
     if problems:
         raise InputError(problems)
     return students, warnings
 
 
-def item_columns(path: Path) -> dict[str, str]:
-    """Column letter of each heading in a grade file that already loaded cleanly."""
-    ws = open_book(path)[SHEET]
-    return {str(c.value).strip(): c.column_letter for c in ws[1] if not blank(c.value)}
+def item_columns(path: Path) -> tuple[str, dict[str, str]]:
+    """The sheet of a grade file that already loaded cleanly, and the column letter of each heading."""
+    wb = open_book(path)
+    sheet = marks_sheet(wb.sheetnames)
+    return sheet, {str(c.value).strip(): c.column_letter for c in wb[sheet][1] if not blank(c.value)}
 
 
 def photo_papers(path: Path) -> list[dict]:

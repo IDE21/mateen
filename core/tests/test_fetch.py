@@ -1,5 +1,6 @@
 """Getting the model file, from a server on this computer that behaves badly in the ways the internet does."""
 
+import json
 import hashlib
 import threading
 import time
@@ -47,7 +48,7 @@ def server():
 
     s = ThreadingHTTPServer(("127.0.0.1", 0), Reply)
     s.data, s.mode, s.cuts, s.asked, s.free = DATA, "", 0, [], threading.Event()
-    threading.Thread(target=s.serve_forever, daemon=True).start()
+    threading.Thread(target=s.serve_forever, args=(0.02,), daemon=True).start()
     yield s
     s.free.set()
     s.shutdown()
@@ -190,9 +191,9 @@ def wait(app, test):
     return app.status()
 
 
-def test_nothing_is_fetched_until_the_button_is_pressed(window, server):
+def test_making_the_program_fetches_nothing(window, server):
     window.status()
-    assert not server.asked and window.status()["getting"] == {"state": "", "done": 0, "all": len(DATA), "trouble": ""}
+    assert not server.asked and window.status()["getting"] == {"state": "", "done": 0, "all": len(DATA), "trouble": "", "alone": False}
 
 
 def test_the_button_brings_the_model_and_it_is_remembered(window, tmp_path):
@@ -211,7 +212,7 @@ def test_stopping_keeps_what_came(window, server):
     begun = time.monotonic()
     window.stop_getting()
     status = wait(window, lambda s: s["getting"]["state"] == "")
-    assert time.monotonic() - begun < 5 and status["getting"] == {"state": "", "done": 1_000_000, "all": len(DATA), "trouble": ""}
+    assert time.monotonic() - begun < 5 and status["getting"] == {"state": "", "done": 1_000_000, "all": len(DATA), "trouble": "", "alone": False}
     server.mode = ""
     window.get_model()
     wait(window, lambda s: "model" in s["files"])
@@ -238,3 +239,70 @@ def test_a_model_chosen_meanwhile_stays(window, server, tmp_path):
     server.free.set()
     wait(window, lambda s: s["getting"]["state"] == "")
     assert window.status()["files"]["model"] == "mine.gguf"
+
+
+# --- By itself, the first time
+
+
+def test_the_model_comes_by_itself(window):
+    window._first_model()
+    assert window.status()["getting"]["alone"]
+    assert wait(window, lambda s: "model" in s["files"])["files"]["model"] == "m.gguf"
+
+
+def test_it_goes_on_by_itself_after_mateen_was_closed(window, server, tmp_path):
+    server.mode, server.cuts = "hang", 1
+    window._first_model()
+    wait(window, lambda s: s["getting"]["done"] >= 1_000_000)
+    window._close()
+    server.mode = ""
+    again = App(memory=tmp_path / "settings.json")
+    again._first_model()
+    wait(again, lambda s: "model" in s["files"])
+    again._close()
+
+
+def test_who_stopped_it_is_not_asked_again(window, server, tmp_path):
+    server.mode, server.cuts = "hang", 1
+    window._first_model()
+    wait(window, lambda s: s["getting"]["done"])
+    window.stop_getting()
+    server.mode = ""
+    again = App(memory=tmp_path / "settings.json")
+    again._first_model()
+    assert again.status()["getting"]["state"] == "" and not again.status()["getting"]["alone"]
+    again.get_model()  # the button goes on, and from then on it comes by itself again
+    assert json.loads((tmp_path / "settings.json").read_text())["fetch"] is True
+    wait(again, lambda s: "model" in s["files"])
+    again._close()
+
+
+def test_who_has_or_had_a_model_gets_none(server, get, tmp_path, monkeypatch):
+    monkeypatch.setattr("mateen.app.Fetch", lambda folder: get())
+    mine = tmp_path / "mine.gguf"
+    mine.write_bytes(b"GGUF")
+    (tmp_path / "settings.json").write_text(json.dumps({"model": str(mine)}))
+    for _ in range(2):  # there, and then on a disk that is not connected
+        app = App(memory=tmp_path / "settings.json")
+        app._first_model()
+        assert app.status()["getting"]["state"] == "" and not server.asked
+        app._close()
+        mine.unlink(missing_ok=True)
+
+
+def test_a_chosen_model_stops_the_download(window, server, tmp_path):
+    server.mode, server.cuts = "hang", 1
+    window._first_model()
+    wait(window, lambda s: s["getting"]["done"])
+    mine = tmp_path / "mine.gguf"
+    mine.write_bytes(b"GGUF")
+    window._ask = lambda kind: str(mine)
+    status = window.pick("model")
+    assert status["getting"]["state"] == "" and status["files"]["model"] == "mine.gguf"
+
+
+def test_nothing_is_fetched_without_a_place_for_the_settings(get, server, monkeypatch):
+    monkeypatch.setattr("mateen.app.Fetch", lambda folder: get())
+    app = App()
+    app._first_model()
+    assert app.status()["getting"]["state"] == "" and not server.asked

@@ -115,6 +115,12 @@ def save_over(path: Path, write: Callable[[Path], None]) -> None:
     _whole(path, write, put)
 
 
+def save_own(path: Path, write: Callable[[Path], None]) -> None:
+    """A file for Mateen itself, whole or not at all. Only this user can read it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _whole(path, write, lambda made: os.replace(made, path))
+
+
 def keep(saved: tuple[Path, tuple[int, int]] | None, folder: Path, name: str, write: Callable[[Path], None]) -> tuple[Path, tuple[int, int]]:
     """Save again what Mateen saved before, or in a new file when someone changed that one. PermissionError: it is open in Excel."""
     path, seen = saved or (None, None)

@@ -8,7 +8,8 @@ import tempfile
 import threading
 from base64 import b64encode
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
@@ -18,7 +19,8 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter as letter
 from PIL import Image
 
-from .bubbles import Form, NoSheet, Reading, draw, print_sheet, read
+from .analysis import analyse
+from .bubbles import PAGE, Form, NoSheet, Reading, draw, print_sheet, read
 from .files import keep, new_file
 from .hand import KINDS as PICTURES
 from .hand import upright
@@ -27,11 +29,18 @@ from .marking import told
 from .matrix import fit_page, put
 from .model import InputError
 from .roster import student_numbers
+from .versions import Version
 
 KINDS = PICTURES | {".pdf"}
 MOST_PAGES = 400  # of one PDF
 LONG = 2600  # dots on the long side of a page of a PDF
 LETTERS = {"en": "ABCDE", "ar": "أبجده"}
+LOOK = {
+    "key": "The right answer may be wrong: more students chose {instead}, and they did better in the rest.",
+    "hard": "Few students got it right.",
+    "easy": "Nearly all got it right.",
+    "against": "Those who got it right did worse in the rest.",
+}
 TRUE = {"en": ("T", "F"), "ar": ("صح", "خطأ")}
 
 
@@ -46,6 +55,17 @@ def _page(path: Path, n: int) -> Image.Image:
             return page.render(scale=LONG / max(page.get_size()), grayscale=True).to_pil().convert("L")
     except (pypdfium2.PdfiumError, ValueError, ZeroDivisionError) as e:
         raise OSError(str(e)) from None
+
+
+def _shown(picture: Image.Image, kind: str = "jpeg") -> str:
+    out = BytesIO()
+    picture.save(out, kind, **({"quality": 80} if kind == "jpeg" else {"optimize": True}))
+    return f"data:image/{kind};base64,{b64encode(out.getvalue()).decode()}"
+
+
+def seen_as(form: Form) -> str:
+    """The empty sheet, small, for the page."""
+    return _shown(draw(form, 4), "png")
 
 
 def make(folder: Path, form: Form) -> Path:
@@ -73,10 +93,16 @@ class Paper:
     id: int
     path: Path
     page: int | None = None  # of a PDF
-    state: str = "new"  # new, read, approved, key; or why not: kind, broken, corners, strip, other (not the form of the first one)
+    state: str = "new"  # new, read, approved, key; or why not: kind, broken, corners, strip, other (not the form or the exam of the first one),
+    # unknown (of two versions, and their keys are not on this computer)
     found: Reading | None = None
     number: str = ""
-    answers: list[int | None] | None = None  # -1: the student left it empty
+    answers: list[int | None] | None = None  # -1: the student left it empty. In the order of the first version
+
+    @property
+    def version(self) -> str:
+        form = self.found and self.found.form
+        return "" if not form or not form.tag else "B" if form.second else "A"
 
     @property
     def name(self) -> str:
@@ -91,14 +117,17 @@ class Sheets:
         self._next = 1
         self.listed: tuple[str, set[str]] | None = None  # the class: the name of the file, and the numbers in it
         self.list_trouble = ""
-        self.mark = Fraction(1)
+        self.mark = Fraction(1)  # the last one given for all the questions
         self.progress: list[int] | None = None
+        self.versions: Callable[[int], Version | None] = lambda code: None  # the keys of an exam with two versions, by its code
         self._empty()
 
     def _empty(self) -> None:
         self.papers: list[Paper] = []
-        self.form: Form | None = None
+        self.form: Form | None = None  # of the first version
+        self.version: Version | None = None
         self.key: list[int | None] = []
+        self.marks: list[Fraction] = []  # of each question
         self._saved: tuple[Path, tuple[int, int]] | None = None
 
     def status(self) -> dict:
@@ -108,11 +137,20 @@ class Sheets:
                 "papers": [self._told(p, count) for p in self.papers],
                 "form": form and {"questions": form.questions, "options": form.options, "digits": form.digits, "language": form.language, "letters": letters(form)},
                 "key": list(self.key),
-                "mark": told(self.mark),
+                "mark": told(self.marks[0] if self.marks else self.mark) if len(set(self.marks)) < 2 else "",  # when all have the same
+                "marks": [told(m) for m in self.marks],
+                "total": told(sum(self.marks, Fraction(0))),
                 "progress": self.progress,
                 "class": {"name": self.listed[0] if self.listed else "", "size": len(self.listed[1]) if self.listed else 0, "trouble": self.list_trouble},
                 "saved": self._saved[0].name if self._saved else "",
+                "versions": bool(self.version),
+                "analysis": self._analysis(),
             }
+
+    def _analysis(self) -> dict | None:
+        """What the approved sheets say about the questions."""
+        kept = [p.answers for p in self.papers if p.state == "approved"]
+        return analyse(kept, self.key, self.marks, self.form.options) if kept and self._whole() else None
 
     def _count(self) -> Counter:
         return Counter(p.number for p in self.papers if p.state in ("read", "approved"))
@@ -120,8 +158,8 @@ class Sheets:
     def _told(self, paper: Paper, count: Counter) -> dict:
         student = paper.state in ("read", "approved")
         asks = sum(a is None for a in paper.answers) if student else 0
-        score = told(self.mark * sum(a == k for a, k in zip(paper.answers, self.key, strict=True))) if student and self._whole() else ""
-        return {"id": paper.id, "name": paper.name, "state": paper.state, "number": paper.number, "trouble": self._trouble(paper, count), "ask": asks, "score": score}
+        score = told(sum((m for a, k, m in zip(paper.answers, self.key, self.marks, strict=True) if a == k), Fraction(0))) if student and self._whole() else ""
+        return {"id": paper.id, "name": paper.name, "state": paper.state, "number": paper.number, "version": paper.version, "trouble": self._trouble(paper, count), "ask": asks, "score": score}
 
     def _trouble(self, paper: Paper, count: Counter) -> str:
         """About the number."""
@@ -152,12 +190,27 @@ class Sheets:
                 picture.thumbnail((1200, 1600))
             except OSError:
                 picture = None
-        shown = ""
-        if picture:
-            out = BytesIO()
-            picture.save(out, "JPEG", quality=80)
-            shown = "data:image/jpeg;base64," + b64encode(out.getvalue()).decode()
-        return {**seen, "picture": shown, "answers": paper.answers or [], "marks": paper.found.marks if paper.found else []}
+        answers = self._as_printed(paper, paper.answers or [])
+        return {**seen, "picture": _shown(picture) if picture else "", "answers": answers, "unclear": [q for q, a in enumerate(answers, 1) if a is None], "key": self._as_printed(paper, self.key), "marks": paper.found.marks if paper.found else []}
+
+    def crop(self, n: int, question: int) -> dict | None:
+        """The place of one question on the straight sheet, large, and where it is on the page. 0: the university number."""
+        with self._lock:
+            paper = self._paper(n)
+            found = paper.found if paper else None
+            if not found or type(question) is not int or not 0 <= question <= found.form.questions:
+                return None
+        spots = [p for column in found.form.number for p in column] if question == 0 else found.form.answers[question - 1]
+        far = 4 if question == 0 else 12  # the number of the question stands beside its bubbles
+        x, y = [p[0] for p in spots], [p[1] for p in spots]
+        box = max(0, min(x) - far), max(0, min(y) - 5), min(PAGE[0], max(x) + far), min(PAGE[1], max(y) + 5)
+        wide, high = found.page.width / PAGE[0], found.page.height / PAGE[1]
+        picture = found.page.crop((round(box[0] * wide), round(box[1] * high), round(box[2] * wide), round(box[3] * high)))
+        return {"picture": _shown(picture), "place": [box[0] / PAGE[0], box[1] / PAGE[1], (box[2] - box[0]) / PAGE[0], (box[3] - box[1]) / PAGE[1]]}
+
+    def _as_printed(self, paper: Paper, answers: list) -> list:
+        """In the order of the paper the student had."""
+        return self.version.to_second(answers) if paper.version == "B" and paper.state in ("read", "approved", "key") else answers
 
     # --- The pictures
 
@@ -205,17 +258,29 @@ class Sheets:
                     state = "broken"
                 with self._lock:
                     if found:
-                        if self.form is None:
-                            self.form, self.key = found.form, [None] * found.form.questions
-                        if found.form != self.form:
-                            state = "other"
-                        paper.found, paper.number = found, found.number
-                        paper.answers = list(found.answers)
+                        paper.found, paper.number, paper.answers = found, found.number, list(found.answers)
+                        state = self._belongs(paper)
                     paper.state, self.progress = state, [n, len(papers)]
         finally:
             with self._lock:
                 self.papers = [p for p in self.papers if p.state != "new"]  # stopped: they can be chosen again
                 self.progress = None
+
+    def _belongs(self, paper: Paper) -> str:
+        """Its state. The first sheet tells what the others are, and with two versions the key and the marks too."""
+        form = replace(paper.found.form, tag=paper.found.form.code)
+        if self.form not in (None, form):
+            return "other"
+        if self.form is None:
+            version = self.versions(form.code) if form.tag else None
+            if form.tag and (not version or (version.options, len(version.key)) != (form.options, form.questions)):
+                return "unknown"
+            self.form, self.version = form, version
+            self.key = list(version.key) if version else [None] * form.questions
+            self.marks = list(version.marks) if version else [self.mark] * form.questions
+        if paper.version == "B":
+            paper.answers = self.version.to_first(paper.answers)
+        return "read"
 
     def stop(self) -> None:
         self._stopped = True
@@ -281,12 +346,43 @@ class Sheets:
             return "key"  # marks are kept already
         return self._change(lambda: setattr(self, "key", key), lambda: setattr(self, "key", before))
 
-    def set_mark(self, text: str) -> str:
+    def fits(self, answers: tuple[int, list[int], list[Fraction]] | None) -> bool:
+        """The exam Mateen wrote has as many questions and options as these sheets, and they do not have its key and marks yet.
+        Sheets of two versions brought their own."""
         with self._lock:
-            mark, before = as_mark(text), self.mark
-            if not mark:
+            return bool(answers and self.form and not self.version and (self.form.options, self.form.questions) == (answers[0], len(answers[1])) and (self.key, self.marks) != answers[1:])
+
+    def take_exam(self, answers: tuple[int, list[int], list[Fraction]] | None) -> str:
+        """Its key and marks, together."""
+        with self._lock:
+            if self.progress:
+                return "busy"
+            if not self.fits(answers):
                 return "value"
-            return self._change(lambda: setattr(self, "mark", mark), lambda: setattr(self, "mark", before))
+            before = self.key, self.marks
+
+            def put_in(key, marks) -> None:
+                self.key, self.marks = key, marks
+
+            return self._change(lambda: put_in(list(answers[1]), list(answers[2])), lambda: put_in(*before))
+
+    def results(self) -> dict[str, list[Fraction]]:
+        """The marks of the approved sheets, question by question, by university number."""
+        with self._lock:
+            return {p.number: [m if a == k else Fraction(0) for a, k, m in zip(p.answers, self.key, self.marks, strict=True)] for p in self.papers if p.state == "approved"}
+
+    def set_mark(self, text: str, question: int | None = None) -> str:
+        """Of one question, or of all."""
+        with self._lock:
+            mark, before = as_mark(text), (self.mark, self.marks)
+            if not mark or question is not None and (type(question) is not int or not _place(question - 1, len(self.marks))):
+                return "value"
+            now = (mark, [mark] * len(self.marks)) if question is None else (self.mark, [mark if n == question else m for n, m in enumerate(self.marks, 1)])
+
+            def put_in(mark, marks) -> None:
+                self.mark, self.marks = mark, marks
+
+            return self._change(lambda: put_in(*now), lambda: put_in(*before))
 
     # --- The instructor's yes
 
@@ -305,6 +401,8 @@ class Sheets:
                 return "value"
             if not isinstance(answers, list) or len(answers) != len(self.key) or not all(a == -1 or _place(a, self.form.options) for a in answers):
                 return "value"
+            if paper.version == "B":
+                answers = self.version.to_first(answers)
             if any(p.number == number for p in self.papers if p is not paper and p.state in ("read", "approved")):
                 return "twice"
             before = paper.number, paper.answers, paper.state
@@ -315,12 +413,14 @@ class Sheets:
             return self._change(lambda: put_in(number, answers, "approved"), lambda: put_in(*before))
 
     def approve_clear(self) -> str:
-        """All the sheets on which nothing is empty or in doubt."""
+        """All the sheets on which nothing is empty or in doubt. Their numbers were seen by nobody, so the class list has to know them."""
         with self._lock:
             if self.progress:
                 return "busy"
             if not self._whole():
                 return "key"
+            if not self.listed:
+                return "class"
             count = self._count()
             clear = [p for p in self.papers if p.state == "read" and None not in p.answers and not self._trouble(p, count)]
 
@@ -349,9 +449,9 @@ class Sheets:
         book = Workbook()
         ws = book.active
         ws.title = "Sheets"
-        for col, title in enumerate(("University number", *range(1, count + 1), "Total", "Picture"), 1):
+        for col, title in enumerate(("University number", *range(1, count + 1), "Total", "Picture", *(["Version"] if self.version else [])), 1):
             put(ws, 1, col, title, head=True)
-        for row, title, line in ((2, "Right answer", [says[k] for k in self.key]), (3, "Mark", [self.mark] * count)):
+        for row, title, line in ((2, "Right answer", [says[k] for k in self.key]), (3, "Mark", self.marks)):
             for col, value in enumerate((title, *line), 1):
                 put(ws, row, col, value)
         put(ws, 3, total, f"=SUM(B3:{last}3)", formula=True)
@@ -361,11 +461,37 @@ class Sheets:
                 put(ws, row, col, "-" if a == -1 else says[a])
             put(ws, row, total, f"=SUMPRODUCT((B{row}:{last}{row}=B$2:{last}$2)*B$3:{last}$3)", formula=True)
             put(ws, row, total + 1, paper.name)
-        for col in range(1, total + 2):
+            if self.version:
+                put(ws, row, total + 2, paper.version)
+        for col in range(1, total + 3):
             ws.column_dimensions[letter(col)].width = 20 if col == 1 else 30 if col > total else 9 if col == total else 5.5
         ws.freeze_panes = "B4"
         fit_page(ws)
+        self._questions(book, says, len(kept))
         self._saved = keep(self._saved, folder, "sheets", book.save)
+
+    def _questions(self, book: Workbook, says: list[str], size: int) -> None:
+        """A page on the questions, with no student in it."""
+        found = self._analysis()
+        if not found or not found["enough"]:
+            return
+        ws = book.create_sheet("Questions")
+        for col, title in enumerate(("Question", "Right answer", "Right (%)", *says, "Empty", "Look at"), 1):
+            put(ws, 1, col, title, head=True)
+        for row, q in enumerate(found["questions"], 2):
+            column = letter(q["n"] + 1)
+            where = f"Sheets!${column}$4:${column}${size + 3}"
+            put(ws, row, 1, q["n"])
+            put(ws, row, 2, says[q["right"]])
+            put(ws, row, 3, f"=ROUND(100*COUNTIF({where},B{row})/{size},0)", formula=True)
+            for col in range(4, 4 + len(says)):
+                put(ws, row, col, f"=COUNTIF({where},{letter(col)}$1)", formula=True)
+            put(ws, row, 4 + len(says), f'=COUNTIF({where},"-")', formula=True)
+            put(ws, row, 5 + len(says), " ".join(LOOK[f].format(instead=says[q["instead"]]) for f in q["flags"]))
+        for col in range(1, 6 + len(says)):
+            ws.column_dimensions[letter(col)].width = 90 if col == 5 + len(says) else 13 if col < 4 else 8
+        ws.freeze_panes = "B2"
+        fit_page(ws)
 
     @property
     def saved(self) -> Path | None:

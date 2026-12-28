@@ -8,6 +8,7 @@ DOMAINS = ("knowledge", "skills", "values")
 STATUSES = ("active", "withdrawn", "denied", "in progress", "incomplete")
 ABSENT = "absent"
 EXCUSED = "excused"
+NOT_CHOSEN = "not chosen"  # a question left out of a paper that lets the student choose
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class Assessment:
     id: str
     name: str
     weight: Fraction
+    counts: Fraction | None = None  # the marks that count, when the student chooses some of the questions
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,28 @@ class PreviousAction:
 
 
 @dataclass(frozen=True)
+class LastResult:
+    """An outcome in the report of the last offering. Shares as they were printed there."""
+
+    code: str
+    text: str
+    target: Fraction | None = None
+    actual: Fraction | None = None
+    threshold: Fraction | None = None  # of the marks, to achieve it
+
+
+@dataclass(frozen=True)
+class Topic:
+    """A topic of the specification. covered None: the instructor did not say."""
+
+    topic: str
+    covered: bool | None = None
+    reason: str | None = None
+    impact: str | None = None
+    instead: str | None = None
+
+
+@dataclass(frozen=True)
 class ReportFacts:
     """What only the instructor knows. Anything missing is left for them in the report."""
 
@@ -54,6 +78,8 @@ class ReportFacts:
     first_offering: bool = False
     student_evaluation: str | None = None
     previous_actions: tuple[PreviousAction, ...] = ()
+    last_results: tuple[LastResult, ...] = ()
+    topics: tuple[Topic, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -83,6 +109,7 @@ class Student:
     status: str
     row: int
     scores: dict[str, Fraction | str]
+    section: str = ""  # only when several sections stand in one report
 
 
 @dataclass(frozen=True)

@@ -4,6 +4,8 @@
 set -euo pipefail
 dmg=$1 model=$2 example=$3 results=$4
 mkdir -p "$results"
+own="$HOME/Library/Application Support/Mateen"
+if [ -e "$own" ]; then echo "Mateen was used on this computer: this test would delete its settings"; exit 1; fi
 work=$(mktemp -d)
 hdiutil attach -quiet -nobrowse -mountpoint "$work/disk" "$dmg"
 cp -R "$work/disk/Mateen.app" /Applications/
@@ -50,8 +52,11 @@ sys.exit(not r["ok"])
 P
 }
 : > "$work/network"
-open -n "$app"; sleep 8; screencapture -x "$results/opened.png" || true
+open -n "$app"; sleep 13; screencapture -x "$results/opened.png" || true
 pkill -x Mateen; sleep 2
+came=$(cat "$own"/model/* 2>/dev/null | wc -c)  # the model began to come by itself. The next steps start without it
+if [ "$came" -eq 0 ]; then echo "the model did not begin to come by itself"; exit 1; fi
+echo "came by itself: $came bytes"; rm -rf "$own"
 for name in whole pdf; do
   folder=$(new_case "$name")
   try "$folder" 180
@@ -60,6 +65,12 @@ for name in whole pdf; do
   cp "$folder/result.json" "$results/$name.json"
   passed "$results/$name.json"
 done
+folder="$work/course ملفات المقرر"  # a whole Arabic course without a model, compared with the answers
+uv run --no-sync python packaging/course-trial.py make "$folder"
+try "$folder" 180 --course
+screencapture -x "$results/course.png" || true
+closed
+uv run --no-sync python packaging/course-trial.py check "$folder" "$results/course"
 folder=$(new_case force)
 try "$folder" 180 --hold
 pgrep -x llama-server >/dev/null || { echo "the model was not running, so this proves nothing"; exit 1; }
