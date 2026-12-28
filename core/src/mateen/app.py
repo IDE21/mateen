@@ -143,6 +143,7 @@ class App:
         self._files: dict[str, Path] = {}
         self._ask = lambda kind: None  # opens the file window; set by main
         self._quit = lambda: None  # closes the window; set by main
+        self._asked = 0  # messages the model answered: ideas asked for again are other ideas
         self._offer: update.Offer | None = None  # a newer Mateen
         self._setup: Fetch | None = None  # its installer, on the way
         self._update_file: Path | None = None  # here and checked: main runs it when the window has closed
@@ -1249,7 +1250,8 @@ class App:
                     if self._phase == "working":  # it began just now, and saw no model to end
                         raise EngineError("Mateen is working.")
                     local.__enter__()
-                reply = chat.talk(text, self._results, self._talker)
+                reply = chat.talk(text, self._results, self._talker, self._asked)
+                self._asked += 1
             except (EngineError, OSError):
                 local, self._talker = self._talker, None
                 if local:
