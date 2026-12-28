@@ -14,6 +14,7 @@ from test_check import fill, make
 from test_transfer import app  # noqa: F401
 
 from mateen import review
+from mateen import chat
 from mateen.assessment import compare, evaluate
 from mateen.inputs import load_course, load_grades
 from mateen.last import read_last
@@ -205,6 +206,17 @@ def test_a_report_of_another_course_is_asked_about(app, report):
     choose(app, report())
     told = app.last_take()
     assert told["why"] == "other" and "DS2221" in told["course"] and not app.review()["last"]
+    assert app.last_take(True)["why"] == "" and len(app.review()["last"]) == 2
+
+
+def test_the_conversation_leaves_the_waiting_report_alone(app, report, fake, monkeypatch):
+    exe, model, _ = fake()
+    app._engine, app._files["model"] = str(exe), model
+    monkeypatch.setattr("mateen.chat.talk", lambda *_: chat.CHOICE_IS_YOURS["ar"])
+    choose(app, report())
+    assert app.last_take()["why"] == "other"
+    for text in ("عطني غيرها", "أفكار للمخرج 2.1", "عطني غيرها"):
+        app.talk(text)
     assert app.last_take(True)["why"] == "" and len(app.review()["last"]) == 2
 
 

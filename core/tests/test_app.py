@@ -1,5 +1,6 @@
 """What the window can ask for. The window itself is tested by Mateen's own self-test."""
 
+import ast
 import os
 import re
 import shutil
@@ -8,6 +9,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,7 @@ from docx import Document
 from openpyxl import load_workbook
 from test_check import ANSWERS, FILL, GOLDEN
 
+import mateen.app
 from mateen import chat
 from mateen.app import App, page, read_files
 from mateen.chat import BUSY, NO_MODEL, SITE, TROUBLE
@@ -850,6 +853,14 @@ def test_what_the_conversation_knows(app, fake, monkeypatch):
     monkeypatch.setattr("mateen.chat.talk", lambda text, results, model, turn: given.append(results) or "")
     app.talk("وش النتائج؟")
     assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count", "close", "items"}] * 2  # nothing about a student
+
+
+def test_no_name_is_given_to_two_things():
+    """Once the conversation kept its last ideas where the report of the last semester waits, and each spoiled the other."""
+    begun = next(f for f in ast.walk(ast.parse(Path(mateen.app.__file__).read_text(encoding="utf-8"))) if isinstance(f, ast.FunctionDef) and f.name == "__init__")
+    typed = [s.target.attr for s in begun.body if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Attribute)]
+    plain = [x.attr for s in begun.body if isinstance(s, ast.Assign) for t in s.targets for x in (t.elts if isinstance(t, ast.Tuple) else [t]) if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name)]
+    assert len(typed + plain) > 40 and sorted(typed + plain) == sorted({*typed, *plain})
 
 
 def test_others_are_for_the_last_ideas_also_after_another_question(app, fake, monkeypatch):
