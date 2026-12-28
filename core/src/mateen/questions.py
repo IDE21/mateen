@@ -159,6 +159,7 @@ class Exam:
         with self._lock:
             return {
                 "files": [name for name, _ in self.files],
+                "parts": {name: len(pieces) for name, pieces in self.files},  # slides or pages
                 "troubles": self.troubles,
                 "items": [self._told(i) for i in sorted(self.items, key=_order)],
                 "progress": self.progress,

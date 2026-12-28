@@ -323,3 +323,21 @@ def test_a_sheet_photographed_twice_is_dropped(app, folder):
     app.sheets_approve_clear()
     assert app.sheets_drop(2) == "" and [r[0].value for r in load_workbook(folder / "sheets.xlsx").active.iter_rows(min_row=4)] == ["441234568"]
     assert (folder / "again.png").exists() and (folder / "a.png").exists()
+
+
+def test_the_sheet_is_seen_before_it_is_printed(app):
+    small = app.sheet_look(20, 4, 9, "ar")
+    assert small.startswith("data:image/png;base64,") and small != app.sheet_look(20, 5, 9, "ar")
+    assert app.sheet_look(99, 4, 9, "ar") == "" and app.sheet_look("20", 4, 9, "ar") == ""
+
+
+def test_the_place_that_is_not_clear_is_seen_large(app):
+    s = app.status()["sheets"]
+    n = next(p["id"] for p in s["papers"] if p["name"] == "c.png")
+    paper = app.sheets_paper(n)
+    assert paper["unclear"] == [n for n, a in enumerate(paper["answers"], 1) if a is None]
+    one, two, number = app.sheets_crop(n, 1), app.sheets_crop(n, 2), app.sheets_crop(n, 0)
+    assert len({one["picture"], two["picture"], number["picture"]}) == 3 and one["picture"].startswith("data:image/")
+    x, y, wide, high = one["place"]  # shares of the page, to mark it on the small picture
+    assert 0 < x < x + wide < 1 and 0 < y < y + high < 1
+    assert app.sheets_crop(n, 99) is None and app.sheets_crop(99, 1) is None and app.sheets_crop(n, "1") is None

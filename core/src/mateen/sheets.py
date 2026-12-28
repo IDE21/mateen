@@ -20,7 +20,7 @@ from openpyxl.utils import get_column_letter as letter
 from PIL import Image
 
 from .analysis import analyse
-from .bubbles import Form, NoSheet, Reading, draw, print_sheet, read
+from .bubbles import PAGE, Form, NoSheet, Reading, draw, print_sheet, read
 from .files import keep, new_file
 from .hand import KINDS as PICTURES
 from .hand import upright
@@ -55,6 +55,17 @@ def _page(path: Path, n: int) -> Image.Image:
             return page.render(scale=LONG / max(page.get_size()), grayscale=True).to_pil().convert("L")
     except (pypdfium2.PdfiumError, ValueError, ZeroDivisionError) as e:
         raise OSError(str(e)) from None
+
+
+def _shown(picture: Image.Image, kind: str = "jpeg") -> str:
+    out = BytesIO()
+    picture.save(out, kind, **({"quality": 80} if kind == "jpeg" else {"optimize": True}))
+    return f"data:image/{kind};base64,{b64encode(out.getvalue()).decode()}"
+
+
+def seen_as(form: Form) -> str:
+    """The empty sheet, small, for the page."""
+    return _shown(draw(form, 4), "png")
 
 
 def make(folder: Path, form: Form) -> Path:
@@ -179,12 +190,23 @@ class Sheets:
                 picture.thumbnail((1200, 1600))
             except OSError:
                 picture = None
-        shown = ""
-        if picture:
-            out = BytesIO()
-            picture.save(out, "JPEG", quality=80)
-            shown = "data:image/jpeg;base64," + b64encode(out.getvalue()).decode()
-        return {**seen, "picture": shown, "answers": self._as_printed(paper, paper.answers or []), "key": self._as_printed(paper, self.key), "marks": paper.found.marks if paper.found else []}
+        answers = self._as_printed(paper, paper.answers or [])
+        return {**seen, "picture": _shown(picture) if picture else "", "answers": answers, "unclear": [q for q, a in enumerate(answers, 1) if a is None], "key": self._as_printed(paper, self.key), "marks": paper.found.marks if paper.found else []}
+
+    def crop(self, n: int, question: int) -> dict | None:
+        """The place of one question on the straight sheet, large, and where it is on the page. 0: the university number."""
+        with self._lock:
+            paper = self._paper(n)
+            found = paper.found if paper else None
+            if not found or type(question) is not int or not 0 <= question <= found.form.questions:
+                return None
+        spots = [p for column in found.form.number for p in column] if question == 0 else found.form.answers[question - 1]
+        far = 4 if question == 0 else 12  # the number of the question stands beside its bubbles
+        x, y = [p[0] for p in spots], [p[1] for p in spots]
+        box = max(0, min(x) - far), max(0, min(y) - 5), min(PAGE[0], max(x) + far), min(PAGE[1], max(y) + 5)
+        wide, high = found.page.width / PAGE[0], found.page.height / PAGE[1]
+        picture = found.page.crop((round(box[0] * wide), round(box[1] * high), round(box[2] * wide), round(box[3] * high)))
+        return {"picture": _shown(picture), "place": [box[0] / PAGE[0], box[1] / PAGE[1], (box[2] - box[0]) / PAGE[0], (box[3] - box[1]) / PAGE[1]]}
 
     def _as_printed(self, paper: Paper, answers: list) -> list:
         """In the order of the paper the student had."""

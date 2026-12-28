@@ -53,6 +53,7 @@ def test_the_page_can_call_only_these():
         "last_take", "last_drop", "cover_rest", "survey_take", "survey_text", "form_drop",
         "bank", "bank_put", "bank_take", "bank_drop", "tour_seen", "rate", "rate_later", "example", "section_name", "section_drop",
         "course_file", "course_file_make", "course_file_add", "course_file_skip",
+        "courses", "open_course", "forget_course", "file_drop", "file_kind", "file_assessment", "settle", "targets", "undo", "mend", "sign", "sheet_look", "sheets_crop",
         "own_assess", "own_outcome", "own_link", "own_stop", "own_clear", "own_earlier_clear",
     }  # fmt: skip
     assert not [n for n in vars(App()) if n[0] != "_"]
@@ -419,7 +420,7 @@ def test_results_are_on_the_page(app):
     app.start()
     results = finish(app)["results"]
     assert [r["code"] for r in results][:2] == ["1.1", "2.1"]
-    assert set(results[0]) == {"code", "text", "target", "actual", "met", "count", "close"} and results[0]["actual"].endswith("%")
+    assert set(results[0]) == {"code", "text", "target", "actual", "met", "count", "close", "items"} and results[0]["actual"].endswith("%")
 
 
 def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
@@ -840,7 +841,7 @@ def test_what_the_conversation_knows(app, fake, monkeypatch):
     given = []
     monkeypatch.setattr("mateen.chat.talk", lambda text, results, model: given.append(results) or "")
     app.talk("وش النتائج؟")
-    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count", "close"}] * 2  # nothing about a student
+    assert [set(r) for r in given[0]] == [{"code", "text", "target", "actual", "met", "count", "close", "items"}] * 2  # nothing about a student
 
 
 def test_the_only_site_it_opens(app, monkeypatch):

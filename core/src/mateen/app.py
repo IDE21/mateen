@@ -14,12 +14,13 @@ import threading
 import time
 import webbrowser
 from base64 import b64encode
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
-from . import chat, review, transfer, update
-from .assessment import Change, close_calls, compare, evaluate
+from . import chat, review, shelf, transfer, update
+from .assessment import Change, Results, close_calls, compare, evaluate
 from .bubbles import Form
 from .check import PAPER, write_check
 from .cli import build, load, read_files
@@ -30,24 +31,25 @@ from .example import Example
 from .fetch import Fetch, FetchError
 from .form import Filled, check_form
 from .examcheck import OwnExam
-from .files import new_file, sheet_names, stamp
+from .files import new_file, save_over, save_own, sheet_names, stamp
 from .hand import KINDS as PICTURES
 from .hand import Desk
 from .inputs import load_course
-from .intake import Question
+from .intake import Question, read_questions, read_specification
 from .last import Last, read_last
 from .marking import Marker, told
-from .model import Course, InputError, Student
+from .model import ABSENT, EXCUSED, NOT_CHOSEN, Course, InputError, Student
 from .office import BOOKS
 from .propose import Interrupted, propose
 from .questions import KINDS as LECTURES
 from .questions import Exam
 from .names import ENDS, in_arabic, output_names, without_number
 from .report import percent, report_filename
+from .repair import mend, wrong
 from .roster import Listed, load_roster
 from .sections import Section, following, valid
 from .sheets import KINDS as SHEETS
-from .sheets import Sheets, make
+from .sheets import Sheets, make, seen_as
 from .sorting import kind_of
 from .survey import Survey, TooFew, read_survey, summary
 from .template import write_template
@@ -92,6 +94,8 @@ REPEATS = ("academic_year", "semester", "instructor", "coordinator", "mastery_th
 # The form of the project's owner, and the names of its three questions there. Who changes a question must change its name here.
 RATINGS = "https://docs.google.com/forms/d/e/1FAIpQLSet2-N1yyjuG62RnMsBk4gI5yJgmaW0rpbwnxIY3RuhKdqXFg/viewform"
 STARS, WORDS, MADE = "entry.2097667647", "entry.14712370", "entry.1260058610"
+UNDO = 50  # changes that can be taken back
+TOLD = 100  # wrong cells that the page shows at once
 COMMENT = 600  # letters: it goes in an address, and those have a limit
 
 
@@ -166,6 +170,14 @@ class App:
         self._last: Last | None = None  # read, and waiting for a yes
         self._kept: list[str] = []  # about the linking: an edit does not clear them
         self._memory = memory
+        self._remembering = threading.Lock()
+        self._undo: list[bytes] = []  # the check workbook before each change, the last one last
+        self._first: dict[str, str] = {}  # the outcome of each question as Mateen read or proposed it
+        self._about: tuple | None = None  # what the list of courses says of the open one
+        self._paper_of: dict[Path, str] = {}  # the assessment of a paper, when the instructor said it
+        self._aside: dict[Path, str] = {}  # files that are used for nothing, and what they are
+        self._ids: dict[Path, int] = {}  # the page knows a file by its number
+        self._inside: dict[tuple, dict] = {}  # what was found in each file
         self._reset("files")
         model = self._remembered().get("model")
         if isinstance(model, str) and Path(model).is_file():
@@ -205,11 +217,12 @@ class App:
 
     def _remember(self, **kept) -> None:
         if self._memory:
-            try:
-                self._memory.parent.mkdir(parents=True, exist_ok=True)
-                self._memory.write_text(json.dumps(self._remembered() | kept, ensure_ascii=False, indent=1), encoding="utf-8")
-            except OSError:
-                pass  # only a convenience
+            with self._remembering:  # the download has a thread of its own
+                text = json.dumps(self._remembered() | kept, ensure_ascii=False, indent=1)
+                try:
+                    save_own(self._memory, lambda made: made.write_text(text, encoding="utf-8"))
+                except OSError:
+                    pass  # only a convenience
 
     def _reset(self, phase: str) -> None:
         self._phase, self._step = phase, ""
@@ -219,6 +232,7 @@ class App:
         self._results: list[dict] = []
         self._left: list[str] = []  # places in the official form that stay with the instructor
         self._drafts: tuple[Path, dict[str, Path]] | None = None  # suggestions, and the files they were made for
+        self._signed = False  # the instructor looked at the figures and the texts of this report, and said yes
 
     def _inputs(self) -> tuple:
         """The course and the marks as they are now: each file by name, and when it was saved."""
@@ -283,7 +297,196 @@ class App:
             "exam": self._exam.status(),
             "own": self._own_status(),
             "folder": self._out.name if self._out else "",
+            "given": self._given(),
+            "undo": len(self._undo),
+            "signed": self._signed,
         }
+
+    # --- The courses, to go on with one where it stood
+
+    def _entries(self) -> list[dict]:
+        return shelf.held(self._remembered().get("courses"))
+
+    def courses(self) -> list[dict]:
+        """The one worked on last first."""
+        now = self._checkable()
+        return [shelf.told(e) | {"now": bool(now) and e["path"] == str(now)} for e in self._entries()]
+
+    def _note(self, seen: dict | None = None) -> None:
+        """Keep where the open course stands. The invented one is not kept."""
+        path = self._checkable()
+        if not self._memory or self._example or not path:
+            return
+        try:
+            if seen or not self._about or self._about[0] != path:
+                seen = seen or review.view(path)
+                word = {f: seen["course"].get(f, {"value": ""})["value"] for f in ("title", "code", "section")}
+                self._about = path, word | {"open": sum(not q["checked"] for q in seen["questions"])}
+        except (InputError, OSError):
+            return
+        place = lambda p: str(p) if p else ""  # noqa: E731
+        specification, papers = self._files.get("specification"), self._papers
+        entry = self._about[1] | {
+            "path": str(path), "approved": shelf.as_saved(path) if self._approved else None, "signed": self._signed, "first": self._first,
+            "specification": place(specification), "papers": [[str(p), self._paper_of.get(p, "")] for p in papers],
+            "grades": place(self._files.get("grades")), "students": place(self._files.get("students")), "sections": [[s.name, str(s.path)] for s in self._sections],
+            "waiting": {k: str(p) for k, p in self._waiting.items()}, "others": [str(p) for p in self._others], "survey": place(self._survey_file),
+        }  # fmt: skip
+        entry["report"] = None
+        if self._phase == "done" and self._outputs and self._out:
+            entry["report"] = {"out": str(self._out), "outputs": self._outputs, "left": self._left, "drafts": place(self._drafts and self._drafts[0]),
+                               "used": [shelf.as_saved(shelf.there(p)) for p in shelf.inputs(entry)]}  # fmt: skip
+        if entries := shelf.put(self._entries(), json.loads(json.dumps(entry)), time.time()):
+            self._remember(courses=entries)
+
+    def open_course(self, which: str) -> dict:
+        """One of the list, as it was left. What changed in its files meanwhile is seen: the yes and the results hold only for the same files."""
+        with self._lock:
+            entry = next((e for e in self._entries() if shelf.sign(e["path"]) == which), None)
+            if entry and shelf.there(entry["path"]) and self._phase != "working":
+                self._bring_back(entry)
+        return self.status()
+
+    def _bring_back(self, entry: dict) -> None:
+        there, approved, report = shelf.there, shelf.approved(entry), shelf.reported(entry)
+        self._forget_files()
+        self._open_course(Path(entry["path"]))
+        if path := there(entry.get("specification")):
+            self._files["specification"] = path
+        for place, name in entry.get("papers") or []:
+            if path := there(place):
+                self._papers.append(path)
+                if name:
+                    self._paper_of[path] = name
+        self._sources = self._files.get("specification"), list(self._papers)
+        self._survey_file = there(entry.get("survey"))
+        self._first = {str(k): str(v) for k, v in (entry.get("first") or {}).items()}
+        if not approved:
+            self._waiting = {k: p for k, place in (entry.get("waiting") or {}).items() if (p := there(place))}
+            self._others = [p for place in entry.get("others") or [] if (p := there(place))]
+            if path := there(entry.get("grades")):  # they were in use before the check was changed
+                self._waiting["grades"] = path
+                self._others += [p for _, place in entry.get("sections") or [] if (p := there(place))]
+            return
+        self.approve()
+        for kind in ("grades", "students"):
+            if path := there(entry.get(kind)):
+                self._files[kind] = path
+        self._sections = [Section(name, p) for name, place in entry.get("sections") or [] if (p := there(place))]
+        if report and self._approved:
+            try:
+                course, students, results = load(self._files["course"], self._files["grades"], lambda text: None, tuple(self._sections))
+            except (InputError, OSError):
+                return
+            self._phase, self._out, self._outputs, self._left = "done", Path(report["out"]), dict(report["outputs"]), list(report.get("left") or [])
+            self._results, self._told, self._used, self._signed = _told_results(course, students, results), (course, students, results), self._inputs(), entry.get("signed") is True
+            if path := there(report.get("drafts")):
+                self._drafts = path, self._files | {"more": tuple(self._sections)}
+            self._note()
+
+    def forget_course(self, which: str) -> list[dict]:
+        """Off the list. Its files stay where they are."""
+        self._remember(courses=[e for e in self._entries() if shelf.sign(e["path"]) != which])
+        return self.courses()
+
+    # --- The files that were given, one by one
+
+    def _given(self) -> list[dict]:
+        rows = [("specification", self._files.get("specification")), *(("paper", p) for p in self._papers)]
+        rows += [("marks", p) for p in (*(p for k, p in self._waiting.items() if k != "drafts"), *self._others)]
+        rows += [("survey", self._survey_file), *((k, p) for p, k in self._aside.items())]
+        return [{"id": self._ids.setdefault(p, len(self._ids) + 1), "name": p.name, "kind": kind} | self._found_in(kind, p) for kind, p in rows if p]
+
+    def _found_in(self, kind: str, path: Path) -> dict:
+        """Read once, and again only when the file changed or the paper was given to another assessment."""
+        if kind not in ("specification", "paper"):
+            return {"why": ""}
+        above = self._files.get("specification")
+        about = (kind, path, tuple(shelf.as_saved(path) or ()), *(() if kind == "specification" or not above else (above, tuple(shelf.as_saved(above) or ()), self._paper_of.get(path, ""))))
+        if about not in self._inside:
+            self._inside[about] = self._look_in(kind, path, above)
+        return self._inside[about]
+
+    def _look_in(self, kind: str, path: Path, above: Path | None) -> dict:
+        try:
+            if kind == "specification":
+                spec = read_specification(path)
+                return {"why": "" if spec.clos else "empty", "outcomes": len(spec.clos), "topics": len(spec.topics),
+                        "assessments": [{"name": a.name, "weight": "" if a.weight is None else f"{float(a.weight):g}"} for a in spec.assessments]}  # fmt: skip
+            names = [a["name"] for a in self._found_in("specification", above).get("assessments", [])] if above else []
+            said = self._paper_of.get(path, "")
+            questions = read_questions(path, names, [])
+            of = [said] if said else [n for n in names if any(q.assessment == n for q in questions)]
+            return {"why": "", "questions": len(questions), "assessment": of, "said": bool(said)}
+        except InputError as e:
+            return {"why": "unread", "says": " ".join(e.problems), "assessment": [self._paper_of[path]] if path in self._paper_of else []}
+        except Exception as e:  # reading it for the course says more
+            return {"why": "unread", "says": f"{type(e).__name__}: {e}", "assessment": []}
+
+    def _file(self, n: int) -> Path | None:
+        return next((p for p, own in self._ids.items() if own == n and type(n) is int), None) if self._phase != "working" else None
+
+    def _take_out(self, path: Path) -> None:
+        if self._files.get("specification") == path:
+            del self._files["specification"]
+        self._papers = [p for p in self._papers if p != path]
+        self._waiting = {k: p for k, p in self._waiting.items() if p != path}
+        self._others = [p for p in self._others if p != path]
+        if self._others and not {"grades", "students"} & set(self._waiting):
+            self._waiting["grades"] = self._others.pop(0)
+        if self._survey_file == path:
+            self._survey_file = self._survey = None
+        self._aside.pop(path, None)
+
+    def file_drop(self, n: int) -> dict:
+        """Out of the course. The file itself stays where it is."""
+        if path := self._file(n):
+            self._take_out(path)
+            self._paper_of.pop(path, None)
+            self._note()
+        return self.status()
+
+    def file_kind(self, n: int, kind: str) -> dict:
+        """The instructor knows better what a file is."""
+        path = self._file(n)
+        if path and kind in ("specification", "paper", "marks", "survey", "form", "none"):
+            self._take_out(path)
+            if kind == "specification":
+                if old := self._files.get("specification"):
+                    self._aside[old] = "none"
+                self._files["specification"] = path
+            elif kind == "paper":
+                self._papers.append(path)
+            elif kind == "marks":
+                if {"grades", "students"} & set(self._waiting):
+                    self._others.append(path)
+                else:
+                    self._waiting["grades" if marks_sheet(sheet_names(path)) else "students"] = path
+            elif kind == "survey":
+                self._survey_file, self._survey = path, None
+            elif kind == "form":
+                self._take_form(path)
+            if kind == "none" or kind == "form" and self._files.get("form") != path:
+                self._aside[path] = "none"
+            self._note()
+        return self.status()
+
+    def file_assessment(self, n: int, name: str) -> dict:
+        """Which assessment the paper is. Nothing: Mateen finds it in the paper."""
+        path, above = self._file(n), self._files.get("specification")
+        names = [a["name"] for a in self._found_in("specification", above).get("assessments", [])] if above else []
+        if path in self._papers and name in ("", *names):
+            self._paper_of.pop(path, None)
+            if name:
+                self._paper_of[path] = name
+            self._note()
+        return self.status()
+
+    def _forget_files(self) -> None:
+        self._files.pop("specification", None)
+        self._papers, self._waiting, self._others, self._out = [], {}, [], None
+        self._survey_file = self._survey = None
+        self._paper_of, self._aside = {}, {}
 
     def pick(self, kind: str) -> dict:
         if kind in KINDS and self._phase != "working":
@@ -321,6 +524,8 @@ class App:
                 if kind == "model":
                     self._halt()  # another one is not needed
                     self._remember(model=str(chosen))
+            if chosen and kind in ("grades", "section", "students", "course", "files", "papers", "specification"):
+                self._note()
         return self.status()
 
     def _take_form(self, path: Path) -> None:
@@ -430,6 +635,16 @@ class App:
             return "locked"
         _open(path)
         return path.name
+
+    def sheet_look(self, questions: int, options: int, digits: int, language: str) -> str:
+        """The sheet as it will be printed, small."""
+        try:
+            return seen_as(Form(questions, options, digits, language))
+        except (TypeError, ValueError):
+            return ""
+
+    def sheets_crop(self, n: int, question: int) -> dict | None:
+        return self._sheets.crop(n, question)
 
     def sheets_paper(self, n: int) -> dict | None:
         return self._sheets.paper(n)
@@ -791,6 +1006,7 @@ class App:
         marks = [p for kind, p in known if kind == ("grades" if "grades" in kinds else "students")]  # one for each section
         rest = marks[1:]
         for kind, path in known:
+            self._aside.pop(path, None)
             if kind == "model":
                 self._files["model"] = path
                 self._remember(model=str(path))
@@ -808,6 +1024,7 @@ class App:
             elif kind in ("grades", "students", "drafts"):
                 self._put(kind, path)
             elif kind in LEFT_OUT:
+                self._aside[path] = kind
                 self._notes.append(f"{path.name}: {LEFT_OUT[kind]}")
         if marks and not self._approved:
             self._others = rest
@@ -876,10 +1093,8 @@ class App:
         """The next course. The files of this one stay where they are."""
         if self._phase != "working":
             self._new_course(Path())
-            for kind in ("course", "specification"):
-                self._files.pop(kind, None)
-            self._papers, self._out, self._waiting, self._others = [], None, {}, []
-            self._survey_file = self._survey = None
+            self._files.pop("course", None)
+            self._forget_files()
             self._reset("files")
         return self.status()
 
@@ -902,8 +1117,7 @@ class App:
         with self._lock:
             if self._phase != "working":
                 made = Example()
-                self._files.pop("specification", None)
-                self._papers, self._out = [], None
+                self._forget_files()
                 self._open_course(made.course)
                 self._example, self._waiting, self._others, self._survey_file = made, {"grades": made.grades}, [], made.survey
         return self.status()
@@ -931,6 +1145,7 @@ class App:
         self._last = None
         self._section, self._sections, self._made = "", [], []
         self._sources, self._told = (None, []), None
+        self._undo, self._first, self._about = [], {}, None
         self._own.forget()
 
     # --- Reading the instructor's files, then checking what was read
@@ -948,11 +1163,13 @@ class App:
         try:
             self._step = "read"
             self._begin_model(files)
-            spec, questions = read_files(files["specification"], self._papers)
+            spec, questions = read_files(files["specification"], self._papers, self._paper_of)
             path = new_file(files["specification"].parent, "course")
             write_check(path, spec, questions, None)
             self._new_course(path)
             self._sources = files["specification"], list(self._papers)
+            self._as_first(path)
+            self._note()
             if "model" in files and questions and any(c.code for c in spec.clos) and not self._stopped:
                 # Without a graphics card this takes minutes. The instructor checks the rest meanwhile.
                 local, self._local = self._local, None
@@ -965,6 +1182,14 @@ class App:
         finally:
             self._end_model()
             self._phase = phase
+
+    @staticmethod
+    def _sign_of(question: dict) -> str:
+        return shelf.sign(question["source"], question["text"])
+
+    def _as_first(self, path: Path) -> None:
+        """The outcomes as Mateen has them now, before the instructor changes any of them."""
+        self._first |= {self._sign_of(q): q["outcome"] for q in review.view(path)["questions"] if q["outcome"] and self._sign_of(q) not in self._first}
 
     def _begin_linking(self, path: Path, model: Path, spec, questions: list, local: LocalModel | None) -> None:
         self._linking = run = {"progress": [0, len(questions)], "stopped": False, "local": local}
@@ -1111,6 +1336,8 @@ class App:
             try:
                 shown = self._seen == stamp(path)
                 review.link(path, *found)
+                self._undo = []  # going back over it would take the proposals away
+                self._first |= {shelf.sign(source, text): outcome for source, text, outcome, _ in found[0] if outcome}
                 if shown:  # the page has every change made in Excel, and no row has moved
                     self._seen = stamp(path)
             except OSError:
@@ -1144,6 +1371,10 @@ class App:
             self._problems = e.problems if isinstance(e, InputError) else [f"{path.name}: the file cannot be opened."]
             return None
         self._seen = now
+        for q in seen["questions"]:
+            first = self._first.get(self._sign_of(q), "")
+            q["first"] = first if q["outcome"] and first != q["outcome"] else ""
+        self._note(seen)
         kept = self._remembered().get("course")
         blank = {f: v for f, v in kept.items() if not self._example and f in REPEATS and isinstance(v, str) and not seen["course"].get(f, {"value": v})["value"]} if isinstance(kept, dict) else {}
         return {**seen, "notice": notice, "usual": blank}
@@ -1173,8 +1404,11 @@ class App:
                     notice = "locked"
                 elif self._seen not in (None, stamp(path)):
                     notice = "changed"  # saved in Excel meanwhile: rows may have moved, so show it first
+                    self._undo = []
                 else:
+                    before = path.read_bytes()
                     work(path, *args)
+                    self._undo = self._undo[:-1] if work == self._put_back else [*self._undo, before][-UNDO:]
                     self._reset("review")  # an earlier report no longer matches; its files stay in their folder
                 if notice != "locked":
                     self._approved = False
@@ -1198,6 +1432,26 @@ class App:
 
     def confirm(self, rows: list[int]) -> dict | None:
         return self._edit(review.confirm, rows)
+
+    def settle(self, row: int, outcome: str) -> dict | None:
+        """The outcome that the instructor chose, and the yes for it: one decision."""
+
+        def work(path: Path) -> None:
+            review.change(path, "questions", row, "outcome", outcome)
+            review.confirm(path, [row])
+
+        return self._edit(work)
+
+    def targets(self, text: str) -> dict | None:
+        """The same target for all the outcomes."""
+        return self._edit(review.targets, text)
+
+    def _put_back(self, path: Path) -> None:
+        save_over(path, lambda made: made.write_bytes(self._undo[-1]) and None)
+
+    def undo(self) -> dict | None:
+        """The check as it was before the last change made here."""
+        return self._edit(self._put_back) if self._undo else self._reviewed("")
 
     def cover_rest(self) -> dict | None:
         return self._edit(review.cover_rest)
@@ -1280,6 +1534,7 @@ class App:
                 others, self._others = self._others, []
                 if others:
                     self._add_sections(others)
+            self._note()
         return self.status()
 
     def _put(self, kind: str, path: Path) -> None:
@@ -1325,6 +1580,7 @@ class App:
                 course = load_course(self._files["course"])
                 students, notes = load_roster(self._files["students"], course) if "students" in self._files else ([], [])
                 self._write_grades(course, students, notes)
+                self._note()
             except InputError as e:
                 self._problems = e.problems
             except OSError as e:
@@ -1337,9 +1593,39 @@ class App:
             return []
         try:
             course = load_course(self._files["course"])
-            return [look(p, course) for p in (self._files["grades"], *(s.path for s in self._sections))]
+            return [look(p, course) | self._wrong(p, course) for p in self._grade_files()]
         except (InputError, OSError):  # said when the work begins
             return []
+
+    def _grade_files(self) -> list[Path]:
+        return [self._files["grades"], *(s.path for s in self._sections)]
+
+    @staticmethod
+    def _wrong(path: Path, course: Course) -> dict:
+        found = wrong(path, course)
+        return {"cells": found["cells"][:TOLD], "wrong": len(found["cells"]), "rest": found["rest"]}
+
+    def mend(self, n: int, fixes: dict) -> dict:
+        """The instructor's corrections of the wrong cells of one grade file, written into it. bad: those that would still be wrong."""
+        with self._lock:
+            if not self._approved or "grades" not in self._files or self._phase == "working" or type(n) is not int or not 0 <= n <= len(self._sections) or not isinstance(fixes, dict):
+                return {"why": "value"}
+            try:
+                done = mend(self._grade_files()[n], load_course(self._files["course"]), {str(k): str(v) for k, v in fixes.items()})
+            except InputError:
+                return {"why": "value"}
+            except OSError:
+                return {"why": "locked"}
+            self._problems = []
+            return {"why": "", **done}
+
+    def sign(self, yes: bool) -> dict:
+        """The instructor's yes on the figures and texts of the report. It is kept here, never written in the files."""
+        with self._lock:
+            self._outdated()
+            self._signed = yes is True and self._phase == "done" and bool(self._outputs)
+            self._note()
+        return self.status()
 
     def cancel(self) -> dict:
         """Stops the model. A report that is already finished stays."""
@@ -1508,15 +1794,7 @@ class App:
             if "drafts" not in files:
                 self._begin_model(files)
             course, students, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))  # problems first, then the folder
-            old = {c.code: c for c in compare(course, results)}
-            close = close_calls(course, students)
-            self._results = [
-                {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target,
-                 "count": [r.achieved, r.counted],
-                 "close": {"student": near.student, "items": list(near.items)} if (near := close.get(c["code"])) else None}
-                | _last(old.get(c["code"])) | _parts(course, students, n)
-                for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
-            ]  # fmt: skip
+            self._results = _told_results(course, students, results)
             self._out = _new_folder(files["grades"].parent, course)
             self._build(files, files.get("drafts"))
             self._told = course, students, results
@@ -1538,6 +1816,7 @@ class App:
                 self._out.rmdir()
             self._said = list(self._notes)
             self._phase = phase
+            self._note()
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
         left: list[str] = []
@@ -1609,6 +1888,7 @@ class App:
                     setattr(self, name, value)
             self._said = list(self._notes)
             self._phase = "done"
+            self._note()
 
     def _suggest(self, files: dict[str, Path]) -> None:
         course, _, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))
@@ -1629,6 +1909,25 @@ class App:
 
 def _ids(ids: object) -> bool:
     return isinstance(ids, list) and bool(ids) and all(type(n) is int for n in ids)
+
+
+def _told_results(course: Course, students: list[Student], results: Results) -> list[dict]:
+    """The outcomes for the page: shares and counts, no student."""
+    old, close = {c.code: c for c in compare(course, results)}, close_calls(course, students)
+    return [
+        {"code": c["code"], "text": c["outcome"], "target": percent(r.clo.target, ""), "actual": percent(r.actual, ""), "met": r.met_target,
+         "count": [r.achieved, r.counted],
+         "close": {"student": near.student, "items": list(near.items)} if (near := close.get(c["code"])) else None,
+         "items": [{"item": i.id, "share": _share(students, i.id, i.max)} for i in course.items if i.clo == c["code"]]}
+        | _last(old.get(c["code"])) | _parts(course, students, n)
+        for n, (c, r) in enumerate(zip(facts(course, results)["clos"], results.clos, strict=True))
+    ]  # fmt: skip
+
+
+def _share(students: list[Student], item: str, most: Fraction) -> str:
+    """How much of the marks of one question the students got, together. Who was absent got nothing."""
+    scores = [s.scores[item] for s in students if s.status == "active" and s.scores[item] not in (EXCUSED, NOT_CHOSEN)]
+    return percent(sum((Fraction(0) if x == ABSENT else Fraction(x) for x in scores), Fraction(0)) / (most * len(scores)), "") if scores else ""
 
 
 def _parts(course: Course, students: list[Student], n: int) -> dict:

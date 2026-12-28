@@ -516,3 +516,10 @@ def test_the_page_is_told_of_a_weak_reading(app):
     app.pick("pictures")
     app.hand_read()
     assert [p["weak"] for p in done(app)["papers"]] == [True, True]
+
+
+def test_a_doubtful_word_offers_what_the_other_readings_say():
+    _, pieces = hand.join(("ذهب إلى مصنع كبير", True), ("ذهب إلى مضنع كبير", True))
+    assert hand.choices(pieces, ["ذهب إلى مصنع كبير", "ذهب إلى مصتع كبير", "ذهب إلى مضنع كبير"]) == [["مصنع", "مصتع"]]
+    assert hand.choices(hand.compare("return m; done", "return m; } done", signs=True), ["return m; } done"], signs=True) == [[]]
+    assert hand.choices([], ["x"]) == []

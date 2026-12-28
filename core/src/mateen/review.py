@@ -337,6 +337,19 @@ def remove(path: Path, part: str, row: int) -> None:
     _edit(path, work)
 
 
+def targets(path: Path, text: str) -> None:
+    """The same target for every outcome."""
+
+    def work(wb):
+        value = _typed("target", text)
+        if value is None:
+            raise Refused
+        for cells in _rows(wb["Outcomes"], "clos"):
+            _store("target", dict(zip(PARTS["clos"][1], cells, strict=True))["target"], value)
+
+    _edit(path, work)
+
+
 def cover_rest(path: Path) -> None:
     """Every topic that nothing was said about was covered. Without a list, one line says it of the whole course."""
 

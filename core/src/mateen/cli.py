@@ -123,13 +123,16 @@ def _draft(args) -> None:
         print(f"note: no usable suggestion for: {', '.join(dropped)}", file=sys.stderr)
 
 
-def read_files(specification: Path, papers: list[Path]) -> tuple[Specification, list[Question]]:
-    spec = read_specification(specification)
+def read_files(specification: Path, papers: list[Path], given: dict[Path, str] | None = None) -> tuple[Specification, list[Question]]:
+    """given: the assessment of a paper, when the instructor said which it is."""
+    spec, given = read_specification(specification), given or {}
     names, codes = [a.name for a in spec.assessments], [c.code for c in spec.clos if c.code]
     questions, problems = [], []
     for path in papers:
         try:
-            questions += read_questions(path, names, codes)
+            said = given.get(path)
+            found = read_questions(path, [said] if said else names, codes)
+            questions += [replace(q, assessment=said) for q in found] if said else found
         except InputError as e:
             problems += e.problems
     if problems:
