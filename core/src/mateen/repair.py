@@ -50,8 +50,8 @@ def _guess(kind: str, value: object, arabic: bool) -> str:
 
 
 def wrong(path: Path, course: Course) -> dict:
-    """cells: each with its place, student, question, what is written and what is wrong. rest: what no cell holds."""
-    found = {"file": path.name, "cells": [], "rest": []}
+    """cells: each with its place, student, question, what is written and what is wrong. rest: what no cell holds. fresh: no mark is written in it yet."""
+    found = {"file": path.name, "cells": [], "rest": [], "fresh": False}
     try:
         load_grades(path, course)
         return found
@@ -65,6 +65,7 @@ def wrong(path: Path, course: Course) -> dict:
         return found | {"rest": problems}
     arabic, items = ws.title == SHEETS[1], {i.id: i for i in course.items}
     keys = next(n for n, name in columns.items() if name == "student_key")
+    found["fresh"] = all(blank(row[n]) for row in ws.iter_rows(min_row=2, values_only=True) for n, name in columns.items() if name in items and n < len(row))
     for text in problems:
         m = re.match(rf"{re.escape(path.name)} (.+?)!([A-Z]+)(\d+): (.+)$", text, re.DOTALL)
         kind = m and next((k for k, how in WRONG if re.search(how, m[4])), None)
@@ -80,7 +81,7 @@ def wrong(path: Path, course: Course) -> dict:
             value = f"{round(float(share) * 100, 6):g}%"
         found["cells"].append({
             "place": m[2] + m[3], "sheet": m[1], "row": row, "student": "" if kind == "key" or personal(key) else key, "item": name, "value": value[:60], "kind": kind,
-            "most": most[1] if most else f"{float(items[name].max):g}" if name in items else "", "guess": _guess(kind, cell.value, arabic), "says": text,
+            "most": most[1] if most else f"{float(items[name].max):g}" if name in items else "", "guess": added[1] if (added := re.search(r"the marks add up to ([\d.]+) but", m[4])) else _guess(kind, cell.value, arabic), "says": text,
         })  # fmt: skip
     return found
 

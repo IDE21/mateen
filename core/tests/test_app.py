@@ -67,6 +67,12 @@ def test_mateen_opens_with_its_name_and_its_developer_for_five_seconds():
     assert "prefers-reduced-motion:reduce" in text and "{{" not in text
 
 
+def test_no_name_of_the_page_is_one_the_browser_keeps_for_itself():
+    """Node knows none of them, and in the window the whole script would stop at the first."""
+    script = re.search(r"<script>(.*)</script>", page(), re.DOTALL)[1]
+    assert not re.findall(r"^(?:const|let|function|class) (?:[^=;(\n]*,)?\s*(top|window|document|location)\b", script, re.MULTILINE)
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_script_of_the_page_can_be_read(tmp_path):
     """One lost bracket leaves an empty window, and nothing else here would notice."""

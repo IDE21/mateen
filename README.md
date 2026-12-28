@@ -26,7 +26,7 @@ An open-source assistant for course-quality files that runs on your own computer
 
 متين يسوي الجزء المتكرر: يقرأ ملفاتك، ويقترح مخرج كل سؤال، ويحسب، ويكتب المسودة. ويبقى لك الجزء اللي ما يعرفه غيرك: المراجعة والقرار.
 
-![شاشة متين الأولى: اختيار ملفات المقرر](docs/images/files.png)
+![شاشة متين الأولى: ابدأ بملفات المقرر](docs/images/files.png)
 
 ### وش يطلع لك؟
 

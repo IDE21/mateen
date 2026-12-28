@@ -406,7 +406,7 @@ def outline(path: Path) -> dict:
     course = " ".join(" ".join(seen["course"][f]["value"] for f in ("code", "title") if f in seen["course"]).split())
     names = [a["name"] for a in seen["assessments"] if a["name"]]
     word = lambda f: seen["course"].get(f, {"value": ""})["value"]  # noqa: E731
-    return {"course": course, "code": word("code"), "year": word("academic_year"),
+    return {"course": course, "code": word("code"), "title": word("title"), "section": word("section"), "threshold": word("mastery_threshold"), "year": word("academic_year"),
             "outcomes": [{"code": c["code"], "text": c["text"], "by": [n for n in c["measured"].split("; ") if n in names], "in": list(dict.fromkeys(q["assessment"] for q in seen["questions"] if q["outcome"] == c["code"]))} for c in seen["clos"] if c["code"]],
             "assessments": [{"name": a["name"], "questions": real.count(a["name"]), "mateen": a["name"] in mateen} for a in seen["assessments"] if a["name"]]}  # fmt: skip
 

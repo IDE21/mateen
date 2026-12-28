@@ -34,7 +34,7 @@ def test_each_cell_says_who_where_and_what(case):
 
 
 def test_a_clean_file_has_nothing_wrong(files):
-    assert wrong(files.grades, load_course(files.course)) == {"file": "grades.xlsx", "cells": [], "rest": []}
+    assert wrong(files.grades, load_course(files.course)) == {"file": "grades.xlsx", "cells": [], "rest": [], "fresh": False}
 
 
 def test_a_name_or_a_university_number_is_not_repeated(case):
@@ -83,3 +83,21 @@ def test_a_heading_that_is_missing_stands_apart(files):
     files.write_grades([r[:5] for r in GOLDEN_ROWS], HEADER[:5])
     seen = wrong(files.grades, load_course(files.course))
     assert not seen["cells"] and "f2" in seen["rest"][0]
+
+
+def test_a_file_that_nobody_filled_in_yet_is_told_apart(case):
+    empty = {(row, col): None for row in range(len(GOLDEN_ROWS)) for col in range(2, len(HEADER))}
+    assert wrong(*case(empty))["fresh"] is True
+    first = next((r, c) for (r, c) in empty)
+    assert wrong(*case({k: v for k, v in empty.items() if k != first}))["fresh"] is False
+
+
+def test_a_total_that_does_not_agree_is_offered_as_the_marks_add_up(files):
+    course = load_course(files.course)
+    first = course.assessments[0]
+    items = [i.id for i in course.items if i.assessment == first.id]
+    header, rows = [*HEADER, f"{first.id} total"], [list(r) for r in GOLDEN_ROWS]
+    added = sum(rows[0][HEADER.index(i)] for i in items)
+    files.write_grades([[*r, added - 1 if n == 0 else None] for n, r in enumerate(rows)], header, "Grades")
+    cell, = wrong(files.grades, course)["cells"]
+    assert (cell["kind"], cell["value"], cell["guess"]) == ("total", str(added - 1), str(added))

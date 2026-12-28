@@ -6,8 +6,8 @@ Each card: when it fits (for the model), the Arabic text, the English text. Name
 CARDS = {
     "steps": (
         "the order of the work, where to start, what this program does, what comes next",
-        "أربع خطوات: «الملفات» تعطيني التوصيف وأوراق الأسئلة، «التأكد» تراجع اللي قرأته وتعتمده، «العمل» تعطيني الدرجات، «الاعتماد» تفتح نموذج TP-154 معبّى وتدققه.",
-        "Four steps: on the files page (الملفات) give me the specification and question papers; on the check page (التأكد) review what I read and approve it; on the work page (العمل) give me the marks; on the last page (الاعتماد) open the report and the matrix and check them.",
+        "أربع خطوات فوق الصفحة: «الملفات» تعطيني التوصيف وأوراق الأسئلة، «المراجعة» تراجع اللي قرأته وتعتمده، «الدرجات» تعطيني درجات الطلاب، «النتائج» تدقق نموذج TP-154 معبّى وتعتمده.",
+        "Four steps, at the top of the page: in files (الملفات) give me the specification and question papers; in review (المراجعة) check what I read and approve it; in marks (الدرجات) give me the students' marks; in results (النتائج) open the report and the matrix, check them and sign.",
     ),
     "which_files": (
         "which files are needed, file types, Word, PDF, several papers",
@@ -16,28 +16,28 @@ CARDS = {
     ),
     "open_earlier_course": (
         "opening a course that was checked before, last term, continuing later",
-        "من صفحة «الملفات»، تحت «عندك ملف مقرر من قبل؟»، اختر ملف course.xlsx اللي راجعته قبل.",
-        "On the files page (الملفات), under «عندك ملف مقرر من قبل؟», choose the course.xlsx that you checked before.",
+        "من صفحة «مقرراتي» افتح المقرر ونكمّل من وين وقفت. وإذا ما طلع في القائمة، اضغط «افتح ملف مقرر» واختر ملف course.xlsx اللي راجعته قبل.",
+        "On the first page («مقرراتي») open the course and go on where you stopped. If it is not in the list, press «افتح ملف مقرر» and choose the course.xlsx that you checked before.",
     ),
     "change_outcome": (
         "changing the outcome linked to a question, a question linked to the wrong outcome",
-        "في صفحة «التأكد» افتح «الأسئلة» واختر السؤال، ثم اضغط «غيّر المخرج» واختر المخرج الصحيح من القائمة.",
-        "On the check page (التأكد) open the questions tab (الأسئلة), select the question, press «غيّر المخرج» and choose the right outcome from the list.",
+        "في خطوة «المراجعة» افتح «ربط الأسئلة» واضغط «غيّره» جنب السؤال، ثم اختر المخرج الصحيح وأكّده من الزر تحت.",
+        "In the review step (المراجعة) open «ربط الأسئلة», press «غيّره» beside the question, choose the right outcome and confirm it with the button below.",
     ),
     "correct_reading": (
         "a question's text, marks or assessment was read wrongly by the program and needs correcting, deleting or splitting",
-        "في صفحة «التأكد» اختر السؤال واضغط «صحّح القراءة»، وعدّل درجته أو نصه أو تقييمه. وتقدر تحذفه بزر «احذفه»، أو تقسمه بزر «يقيس مخرجين».",
-        "On the check page (التأكد) select the question and press «صحّح القراءة» to correct its marks, text or assessment. «احذفه» deletes it, and «يقيس مخرجين» splits it in two.",
+        "في خطوة «المراجعة» افتح السؤال من «ربط الأسئلة» واضغط «صحّح القراءة»، وعدّل درجته أو نصه أو تقييمه. وتقدر تحذفه بزر «احذف السؤال»، أو تقسمه بزر «يقيس مخرجين». وإذا غلطت اضغط «تراجع» فوق.",
+        "In the review step (المراجعة) open the question from «ربط الأسئلة» and press «صحّح القراءة» to correct its marks, text or assessment. «احذف السؤال» deletes it, «يقيس مخرجين» splits it in two, and «تراجع» at the top undoes it.",
     ),
     "set_target": (
         "where to type or change the target of an outcome",
-        "في صفحة «التأكد» افتح «المخرجات» واكتب المستهدف لكل مخرج كنسبة، مثل 75%. بدونه ما أقدر أقول تحقق أو لا.",
-        "On the check page (التأكد) open the outcomes tab (المخرجات) and type each target as a percentage, such as 75%. Without it I cannot say whether the outcome was met.",
+        "في خطوة «المراجعة» افتح «المخرجات والأوزان» واكتب المستهدف لكل مخرج كنسبة، مثل 75%، أو طبّق مستهدف واحد على الكل. بدونه ما أقدر أقول تحقق أو لا.",
+        "In the review step (المراجعة) open «المخرجات والأوزان» and type each target as a percentage, such as 75%, or one target for all. Without it I cannot say whether the outcome was met.",
     ),
     "grade_file": (
         "preparing, filling in or choosing the grade file, entering students' marks",
-        "في صفحة «العمل» اضغط «جهّز الملف»، ويطلع لك ملف Excel فيه خانة لكل سؤال. عبّ الدرجات واحفظه، ثم اختره من «كشف الدرجات» واضغط «ابدأ».",
-        "On the work page (العمل) press «جهّز الملف»: you get an Excel file with a column for each question. Fill in the marks, save it, choose it beside «كشف الدرجات» and press «ابدأ».",
+        "في خطوة «الدرجات» اضغط «جهّز الملف»، ويطلع لك ملف Excel فيه خانة لكل سؤال. عبّ الدرجات واحفظه وارجع لمتين. إذا فيه خانة غلط تصلّحها هنا، ثم اضغط «احسب النتائج». وإذا عندك كشف جاهز اختر «عندي كشف جاهز».",
+        "In the marks step (الدرجات) press «جهّز الملف»: you get an Excel file with a column for each question. Fill in the marks, save it and come back. A wrong cell can be corrected here; then press «احسب النتائج». If you have a grade file already, choose «عندي كشف جاهز».",
     ),
     "absent_student": (
         "a student who was absent, excused, left out an optional question or has no mark: what to write for them",
@@ -46,18 +46,18 @@ CARDS = {
     ),
     "open_results": (
         "where the report or the matrix is, how to open them, where files are saved, their format",
-        "في صفحة «الاعتماد»: أول شي نموذج TP-154 الرسمي معبّى، وتحته تقرير متين وحساب تحقق كل مخرج ومصدر كل رقم، وجنب كل واحد زر «فتح». وإذا ما عطيتني نسخة فاضية من النموذج، تعطيني إياها من نفس الصفحة. وتلقاها محفوظة في مجلد جديد جنب كشف الدرجات.",
-        "On the last page (الاعتماد): the report is a Word file and the matrix an Excel file, each with a «فتح» button. They are saved in a new folder beside the grade file.",
+        "في خطوة «النتائج»: أول شي نموذج TP-154 الرسمي معبّى، وتحته تقرير متين وحساب تحقق كل مخرج ومصدر كل رقم، وجنب كل واحد زر «فتح». وإذا ما عطيتني نسخة فاضية من النموذج، تعطيني إياها من نفس الصفحة. وتلقاها محفوظة في مجلد جديد جنب كشف الدرجات.",
+        "In the last step (النتائج): the report is a Word file and the matrix an Excel file, each with a «فتح» button. They are saved in a new folder beside the grade file.",
     ),
     "suggestions": (
         "accepting, rejecting or editing the suggested texts of the report",
-        "اقتراحات النص تطلع في صفحة «الاعتماد» إذا كان النموذج مختار. عدّل النص إذا تبي، ثم اقبله أو ارفضه. اللي تقبله أحطه في تقرير جديد، والأول يبقى مثل ما هو.",
-        "If the model was chosen, suggested texts are on the last page (الاعتماد). Edit a text if you like, then accept or reject it. The accepted ones go into a new report; the first one stays as it is.",
+        "نصوص التقرير تطلع في خطوة «النتائج» إذا كان النموذج موجود. افتحها وشف كل نص لحاله: عدّله إذا تبي، ثم اقبله أو ارفضه. وبعدها اضغط «حدّث التقرير بالمقبول»: اللي تقبله أحطه في تقرير جديد، والأول يبقى مثل ما هو.",
+        "If the model is there, suggested texts are in the last step (النتائج), one at a time. Edit a text if you like, then accept or reject it, and press «حدّث التقرير بالمقبول». The accepted ones go into a new report; the first one stays as it is.",
     ),
     "model_file_download": (
         "downloading or choosing the 3 GB model file on the files page, whether that file is optional",
-        "النموذج اختياري. يقترح مخرج كل سؤال ونصوص التقرير، ويجاوبك هنا. بدونه تختار المخارج بنفسك، والحسابات ما تتأثر. تنزّله أو تختاره من صفحة «الملفات».",
-        "The model is optional. It suggests an outcome for each question and texts for the report, and answers you here. Without it you choose the outcomes yourself, and the calculations are the same. Get it or choose it on the files page (الملفات).",
+        "النموذج اختياري. يقترح مخرج كل سؤال ونصوص التقرير، ويجاوبك هنا. بدونه تختار المخارج بنفسك، والحسابات ما تتأثر. تنزّله أو تختاره من «التجهيز».",
+        "The model is optional. It suggests an outcome for each question and texts for the report, and answers you here. Without it you choose the outcomes yourself, and the calculations are the same. Get it or choose it on the setup page («التجهيز»).",
     ),
     "privacy": (
         "whether files, marks or data leave the computer, whether the internet is needed, whether the original files are changed",
@@ -103,6 +103,6 @@ CARDS = {
 
 # Found by our own code: offered to the model as one more subject, it made two of its other choices worse.
 HANDWRITING = {
-    "ar": "من صفحة «خط اليد» اختر صور الإجابات واضغط «اقرأ الصور». أكتب لك النص وأعلّم الكلمات المشكوك فيها، وأنت تقارنه بالصورة وتصحّحه ثم تضغط «اعتمد النص». بعدها أقدر أقترح درجة لكل بند إذا كتبت إجابتك النموذجية، والدرجة ما تنحفظ إلا إذا اعتمدتها.",
-    "en": "On the handwriting page («خط اليد») choose the photos of the answers and press «اقرأ الصور». I write the text and mark the doubtful words; you compare it with the picture, correct it and press «اعتمد النص». After that, if you write your model answer, I can propose a mark for each point; no mark is kept until you approve it.",
+    "ar": "من صفحة «تصحيح خط اليد» اختر صور الإجابات واضغط «اقرأ الصور». أكتب لك النص وأعلّم الكلمات المشكوك فيها، وأنت تقارنه بالصورة وتصحّحه ثم تضغط «اعتمد النص». بعدها أقدر أقترح درجة لكل بند إذا كتبت إجابتك النموذجية، والدرجة ما تنحفظ إلا إذا اعتمدتها.",
+    "en": "On the handwriting page («تصحيح خط اليد») choose the photos of the answers and press «اقرأ الصور». I write the text and mark the doubtful words; you compare it with the picture, correct it and press «اعتمد النص». After that, if you write your model answer, I can propose a mark for each point; no mark is kept until you approve it.",
 }

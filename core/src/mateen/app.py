@@ -1603,7 +1603,7 @@ class App:
     @staticmethod
     def _wrong(path: Path, course: Course) -> dict:
         found = wrong(path, course)
-        return {"cells": found["cells"][:TOLD], "wrong": len(found["cells"]), "rest": found["rest"]}
+        return {"cells": found["cells"][:TOLD], "wrong": len(found["cells"]), "rest": found["rest"], "fresh": found["fresh"]}
 
     def mend(self, n: int, fixes: dict) -> dict:
         """The instructor's corrections of the wrong cells of one grade file, written into it. bad: those that would still be wrong."""
@@ -2018,7 +2018,7 @@ def main() -> None:
         """Files dropped on the window. The page learns their names only."""
         found = [f.get("pywebviewFullPath") for f in (event.get("dataTransfer") or {}).get("files") or []]
         stage = window.evaluate_js("stage") if any(found) else ""
-        if stage in ("files", "work", "hand", "bubbles", "exam"):
+        if stage in ("home", "files", "setup", "work", "hand", "bubbles", "exam"):
             {"hand": app._hand.take, "bubbles": app._sheets.take, "exam": app._exam.take}.get(stage, app._take)([Path(p) for p in found if p])
             window.evaluate_js("dropped(); 0")
 

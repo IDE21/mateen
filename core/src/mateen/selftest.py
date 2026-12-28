@@ -36,12 +36,14 @@ TYPED = {
 CHECK = """(async () => {
   try {
     const input = async (key, value) => {
-      const e = document.querySelector(`[data-key="${key}"]`); e.value = value; e.onchange(); await chain };
+      const e = document.querySelector(`#table [data-key="${key}"]`), at = key.split(',');
+      if (e?.onchange) { e.value = value; e.onchange() } else edit('change', at[0], +at[1], at[2], value);  // chosen with buttons, or beside the form
+      await chain };
     const tab = name => document.querySelector(`[data-key=tab${name}]`).click();
     const targets = TARGETS, links = LINKS;
     tab('course'); for (const [f, v] of Object.entries(TYPED)) await input('course,0,' + f, v);
-    tab('clos'); for (const c of D.clos) await input(`clos,${c.row},target`, targets[c.code] || '75%');
-    tab('assessments'); document.getElementById('compared').click(); await chain;
+    tab('outcomes'); for (const c of D.clos) await input(`clos,${c.row},target`, targets[c.code] || '75%');
+    document.getElementById('compared').click(); await chain;
     tab('questions');
     for (const [i, q] of [...D.questions].entries()) {
       const link = links.filter(k => k.assessment === q.assessment && q.text.includes(k.words));
@@ -49,11 +51,14 @@ CHECK = """(async () => {
       if (links.length && link[0].marks !== String(q.marks)) throw `question ${q.row}: ${q.marks} marks, not ${link[0].marks}`;
       await edit('change', 'questions', q.row, 'outcome', links.length ? link[0].outcome : D.clos[i % D.clos.length].code) }
     if (links.length && D.questions.length !== links.length) throw `${D.questions.length} questions, not ${links.length}`;
+    part = 'ready'; sel = null; draw();
     for (let i = 0; i < 50; i++) {
       const b = document.querySelector('.head .act'); if (!b) break; b.click(); await chain }
     for (const {row} of D.questions.filter(q => !q.checked)) {  // the specification contradicts it: confirmed alone
-      look(D.questions.find(q => q.row === row)); document.querySelector('#acts .go').click(); await chain }
+      const q = D.questions.find(q => q.row === row); look(q); rest_open = true; draw();
+      document.querySelector(`#table [data-code="${q.outcome}"]`).click(); document.getElementById('settle').click(); await chain }
     window.leftOver = Object.values(left()).flat();
+    tab('sum'); if (!document.getElementById('approve')) throw 'something is left';
     document.getElementById('approve').click(); await chain;
     document.body.dataset.checked = stage;
   } catch (e) { document.body.dataset.checked = 'failed: ' + e }
@@ -143,7 +148,7 @@ def run(app, window) -> None:
         chosen = {**WORD, "specification": f"specification{kind}", "papers": f"questions{kind}"}
         sources = {**chosen, "grades": SOURCES["grades"]} if word else SOURCES
         app._ask = lambda kind: [str(folder / sources[kind])] if kind == "papers" else str(folder / sources[kind])
-        _until(lambda: page("document.body.dataset.phase") == "files", "the page did not reach Mateen")
+        _until(lambda: page("document.body.dataset.stage") == "home", "the page did not reach Mateen")
         result["ready_at"] = time.time()  # whoever started Mateen knows when that was
         result["browser"] = page("navigator.userAgent")
         result["start_closed_at_first"] = page("document.getElementById('start').disabled")
@@ -198,6 +203,7 @@ def run(app, window) -> None:
 
         if word:
             pick(WORD)
+            page("go('files'); 0")
             page("document.getElementById('read').click()")
             _until(lambda: page("document.body.dataset.stage") == "check", "the files were not read")
             result["read"] = {k: len(v) for k, v in app.review().items() if isinstance(v, list)}

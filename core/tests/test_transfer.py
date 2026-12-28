@@ -119,6 +119,8 @@ def test_the_page_knows_the_outcomes_and_assessments_of_the_course(app, folder):
     course = app.status()["outline"]
     assert course["outcomes"][0]["code"] == "1.1" and course["outcomes"][0]["text"]
     assert {a["name"]: a["questions"] for a in course["assessments"]}[MIDTERM] == len(questions(app))
+    facts = app.review()["course"]
+    assert [course[k] for k in ("title", "section", "threshold")] == [facts[f]["value"] for f in ("title", "section", "mastery_threshold")] and course["title"]
     assert App().status()["outline"] is None
 
 
