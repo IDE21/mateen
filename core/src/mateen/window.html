@@ -37,6 +37,7 @@ ul{margin:6px 0 0;padding-inline-start:20px}li{overflow-wrap:anywhere}h2{font-si
 .head{background:var(--tint);padding:9px 16px;display:flex;gap:12px;align-items:center;font-weight:600}.head span{flex:1}.head.none{background:var(--warnbg);color:var(--warn)}
 .q{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 16px}.q:last-child{border-bottom:0}
 .q[aria-pressed=true]{background:var(--warnbg)}.q,#table .need{scroll-margin:80px 0 12px}.q .t{white-space:pre-wrap;overflow-wrap:anywhere;text-align:start}.q .ok{color:var(--teal);font-weight:700}.q small{grid-column:2/4;color:var(--mute)}.q .w{color:var(--warn)}.met{color:var(--teal);font-weight:600}.miss{color:var(--warn);font-weight:600}.edit .big{flex:1 1 100%}.off{opacity:.6}
+.fixed{background:var(--side);border-radius:8px;padding:8px 12px}.fixed small{display:block;color:var(--mute)}
 progress{width:100%;accent-color:var(--teal)}
 @media(max-width:1000px){body{grid-template-columns:140px 270px minmax(0,1fr)}.f{grid-template-columns:1fr}.f small{grid-column:1}main{padding:16px}#tabs{margin-top:-16px;padding-top:16px;top:-16px}}
 @media(max-width:700px){html,body{height:auto}body{display:block}nav{flex-direction:row;align-items:center;padding:6px 8px;border:0;border-bottom:1px solid var(--line)}nav img{height:26px;margin:4px 6px}nav button{padding:6px 8px;white-space:nowrap}aside{border:0;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;max-height:50vh}#log{padding:12px 16px 4px}#acts{padding:10px 16px}main{overflow:visible}#tabs{position:static;margin-top:0;padding-top:0}}
@@ -218,7 +219,7 @@ dialog{border:0;color:inherit}#tour{position:fixed;inset:0;width:100vw;height:10
 <label>الأوراق لأي اختبار؟<select id="b-for"></select></label><button class="act" id="b-look">وريني قبل ما تكتب</button>
 <span class="mute big" id="b-movewhy" role="status"></span></div><div id="b-plan"></div></div></div>
 </section>
-<section><div class="warn" id="notes" style="margin-top:16px" hidden><b>انتبه لهذي:</b><ul></ul></div></section>
+<section><div class="card" id="info" style="margin-top:16px;padding:12px 16px" hidden><b>للعلم:</b><ul></ul></div><div class="warn" id="notes" style="margin-top:16px" hidden><b>انتبه لهذي:</b><ul></ul></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), api=()=>window.pywebview.api;
@@ -227,6 +228,7 @@ const list=(id,lines)=>{$(id).hidden=!lines.length;const all=grouped(lines),few=
 // The same mistake in many cells is one line.
 const grouped=lines=>{const m=new Map();for(const t of lines){const x=/^(.+?\.xlsx .+?!)([A-Z]+\d+)(: .+)$/s.exec(t),k=x?x[1]+x[3]:t;if(!m.has(k))m.set(k,[x,[]]);if(x)m.get(k)[1].push(x[2])}
   return[...m].map(([k,[x,c]])=>x?x[1]+c.slice(0,6).join('، ')+(c.length>6?` و${c.length-6} غيرها`:'')+x[3]:k)};
+const plainly=n=>/^\d+ students were listed\.$|^Marks were found for (\d+) of \1 questions\.$/.test(n); // told, and nothing to be careful about
 const KEPT={grades:'كشف الدرجات',students:'كشف الطلاب',drafts:'الاقتراحات'};
 const FORMWHY={wrong:'هذا مو نموذج تقرير المقرر TP-154 بصيغة Word، أو جداوله متغيرة. اختر نسخة فاضية من النموذج.',filled:'هذا النموذج فيه بيانات. اختر نسخة فاضية منه.'};
 // The places of the official form that Mateen left to the instructor, in the instructor's words.
@@ -239,9 +241,9 @@ const outrow=(n,main)=>{const [t,why]=OUT[S.kinds[n]];return el('div',{className
 const fillnow=()=>call(async()=>{if(!S.files.form){const s=await api().pick('form');if(!s.files.form){S=s;draw();if(s.formwhy)say(FORMWHY[s.formwhy]);return}}await show(await api().fill())});
 const official=busy=>{const n=S.outputs.find(n=>S.kinds[n]==='form');return n?outrow(n,true):el('div',{className:'row'},el('div',{},el('b',{textContent:'ما تعبّى للحين'}),el('span',{className:'mute',textContent:S.files.form?'عندي نسختك الفاضية. أعبّيها لك من نفس النتائج، وأحط الملفات في مجلد جديد.':'هذا هو الملف اللي تسلّمه. عطني نسخة فاضية منه بصيغة Word، وأعبّيها لك من نفس النتائج.'})),el('button',{id:'fillnow',className:'act',disabled:busy,textContent:S.files.form?'عبّه الحين':'اختر النسخة الفاضية',onclick:fillnow}))};
 const DOMAIN={knowledge:'المعرفة',skills:'المهارات',values:'القيم'};
-const FIELDS={title:'اسم المقرر',code:'رمز المقرر',program:'البرنامج',department:'القسم',college:'الكلية',institution:'الجامعة',academic_year:'السنة الدراسية، مثل 2026-2027',semester:'الفصل',instructor:'اسمك',coordinator:'منسق المقرر',section:'رقم الشعبة',mastery_threshold:'حد تحقق المخرج للطالب، مثل 80%. تحدده كليتك',source:'وين مكتوب هذا الحد؟'};
+const FIELDS={title:'اسم المقرر',code:'رمز المقرر',program:'البرنامج',department:'القسم',college:'الكلية',institution:'الجامعة',academic_year:'السنة الدراسية، مثل 2026-2027',semester:'الفصل',instructor:'اسمك',coordinator:'منسق المقرر',section:'رقم الشعبة',mastery_threshold:'حد تحقق المخرج للطالب، مثل \u206680%\u2069. تحدده كليتك',source:'وين مكتوب هذا الحد؟'};
 const EXTRA={location:'مكان التدريس',sections:'عدد الشعب',date:'تاريخ التقرير، والفاضي يعني تاريخ اليوم',first_offering:'أول مرة يُدرّس المقرر؟',student_evaluation:'رأي الطلاب في المقرر'};
-const NOTICE={value:'هالقيمة ما تنفع هنا أو مستخدمة في سطر ثاني، فرجّعت القديمة. الأرقام تنكتب مثل 7.5، والنسب مثل 75%.',changed:'الملف تغيّر في Excel. عرضت لك آخر نسخة، فأعد اللي عدّلته الحين.',locked:'ما حفظت التعديل. إذا الملف مفتوح في Excel سكّره وحاول مرة ثانية. وإذا كان مسكّر، افتحه في Excel وسكّره من جديد.'};
+const NOTICE={value:'هالقيمة ما تنفع هنا أو مستخدمة في سطر ثاني، فرجّعت القديمة. الأرقام تنكتب مثل 7.5، والنسب مثل \u206675%\u2069.',changed:'الملف تغيّر في Excel. عرضت لك آخر نسخة، فأعد اللي عدّلته الحين.',locked:'ما حفظت التعديل. إذا الملف مفتوح في Excel سكّره وحاول مرة ثانية. وإذا كان مسكّر، افتحه في Excel وسكّره من جديد.'};
 const ar=t=>[
   [/Mateen's tries gave different outcomes: ([\d., ]+)\./,'إجاباتي اختلفت بين: $1. اختر الأنسب.'],[/The model gave no answer\./,'ما طلع لي مخرج مناسب.'],[/The model stopped before this question\./,'توقفت قبل هالسؤال.'],[/Choose the outcome\./,'اختر المخرج.'],
   [/This may not be a question of this course\./,'يمكن السؤال مو من هالمقرر. تأكد منه.'],[/This paper may not belong to this course\. The closest outcome is ([\d.]+)\./,'يمكن الورقة كلها مو لهالمقرر. أقرب مخرج: $1.'],
@@ -278,7 +280,7 @@ const F='\u2068$1\u2069',PROBLEM=[
     [/Decision must be accept or reject\./,'القرار لازم يكون accept أو reject.'],[/this is not a place in the report\./,'هذا المكان مو في التقرير.'],[/this place is accepted more than once\./,'قبلت أكثر من نص لنفس المكان.'],[/is empty\. Write the text.*/,'فاضية. اكتب النص أو ارفض الاقتراح.'],
     [/this name is used twice\..*/,'الاسم مكرر. لكل تقييم اسم.'],[/this name is not in the Assessments sheet\./,'التقييم مو في ورقة Assessments.'],[/this code is not in the Outcomes sheet\./,'المخرج مو في ورقة Outcomes.'],[/read the question beside its outcome.*/,'السؤال ما تأكد. راجعه مع مخرجه.'],
     [/"checked": compare the outcomes.*/,'ما أكدت إن المخرجات والأوزان مثل التوصيف.'],[/"date" must be written.*/,'التاريخ ينكتب مثل 2026-12-24.'],
-    [/(.+) must be a percentage from 0% to 100%.*/,'لازم تكون نسبة من 0% إلى 100%، مثل 75%.'],[/(.+) must be a number\./,'لازم تكون رقم.'],[/(.+) is empty\./,'فاضية.'],
+    [/(.+) must be a percentage from 0% to 100%.*/,'لازم تكون نسبة من \u20660%\u2069 إلى \u2066100%\u2069، مثل \u206675%\u2069.'],[/(.+) must be a number\./,'لازم تكون رقم.'],[/(.+) is empty\./,'فاضية.'],
   ].map(([a,b])=>[new RegExp(`^(.+\\.xlsx) (.+?)!([^:]+): ${a.source}$`,'s'),(...m)=>`\u2068${m[1]}\u2069: ${/،/.test(m[3])?'الخانات':'الخانة'} ${m[3]} ${b.replace(/\$(\d)/g,(_,n)=>m[3+Number(n)])}`]),
   ...Object.entries({'it is a picture of the pages, without text':'صورة بدون نص، وأنا أقرأ النص بس','it is a scan: its text was put in by a machine and may be wrong':'ممسوح ضوئيًا، ونصه كتبه برنامج وممكن يكون غلط','the letters in it are stored in a way that cannot be read':'حروفه محفوظة بطريقة ما تنقرأ صح',
     'its text stands in two columns, which would be read in the wrong order':'مكتوب على عمودين، وممكن أخلط ترتيبه','its pages are turned on their side':'صفحاته مقلوبة على جنبها','it is locked with a password':'مقفل بكلمة مرور','the file is too large':'حجمه كبير','the file cannot be opened as a PDF':'ما ينفتح، ممكن يكون خربان'})
@@ -327,6 +329,7 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^The model could not be saved: .*$/,'ما قدرت أحفظ النموذج. تأكد من مساحة جهازك وحاول مرة ثانية.'],
   [/^No usable suggestion for: (.+)\.$/,'ما طلع لي اقتراح مناسب لـ: $1.'],
 ];
+const pc=t=>String(t??'').replace(/\d+(?:\.\d+)?%/g,'\u2066$&\u2069'); // the sign stays beside its number, whatever stands around it
 const told=t=>PROBLEM.reduce((s,[a,b])=>s.replace(a,b),t);
 const place=t=>t.replace(/^Mateen exam, question /,'اختبار متين، سؤال ').replace(/^(.+?\.(?:docx|pdf|xlsx|xlsm)), (?:sheet (.+), (?=row \d+$))?/i,(_,f,h)=>`\u2068${f}\u2069${h?`، ورقة \u2068${h}\u2069`:''}, `).replace(', page ','، صفحة ').replace(', table ','، جدول ').replace(', row ','، سطر ').replace(', paragraph ','، فقرة ');
 
@@ -351,7 +354,9 @@ const HELLO={
   hand:['أقرأ لك الإجابات المكتوبة بخط اليد وأكتبها نص. نموذجين يقرؤون كل صورة، والكلمة اللي يختلفون عليها أعلّمها لك.','القراءة مسودة وممكن أغلط فيها، حتى في كلمة ما علّمتها، خصوصًا بالعربي. قارن النص بالصورة وصحّحه، وما أحفظ إلا اللي تعتمده.','إذا اعتمدت النصوص أقدر أقترح درجاتها على إجابتك النموذجية، بند بند. الدرجة لك أنت.'],
   exam:['أكتب لك أسئلة ونموذج إجابتها من محاضراتك. كل سؤال أفحصه أكثر من مرة، واللي ما أتأكد منه ما أعرضه عليك.','الأسئلة مسودة وممكن يطلع فيها غلط. راجع كل سؤال وإجابته قبل ما تعتمده. واللي تعتمده بس يدخل ورقة الاختبار.'],
   bubbles:['أجهز لك ورقة تظليل تطبعها، وبعد الاختبار أقرأ منها الرقم الجامعي والإجابات وأقارنها بالإجابات الصحيحة.','اللي ما يتضح لي، مثل دائرتين مظللة أو رقم ناقص، أتركه لك وما أخمّنه. وأقرأ الورقة اللي أجهزها أنا بس.']};
-function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;$('log').replaceChildren();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:to==='work'&&S.files.grades?['ملف المقرر جاهز، ودرجات الطلاب عندي. راجعها ثم اضغط «ابدأ».']:HELLO[to]).forEach(t=>say(t));draw()}
+// The conversation stays when the step changes: only Mateen's own words about the step before leave.
+const keeptalk=()=>[...$('log').children].forEach(p=>{if(!('free'in p.dataset))p.remove()});
+function go(to){if(stage===to&&$('log').childElementCount)return;stage=to;sel=ask=null;keeptalk();(to==='end'&&S.phase==='working'?['التقرير جاهز. اقرأ النتائج، وأنا أكتب اقتراحات النص الحين.',REMIND]:to==='work'&&S.files.grades?['ملف المقرر جاهز، ودرجات الطلاب عندي. راجعها ثم اضغط «ابدأ».']:HELLO[to]).forEach(t=>say(t));draw()}
 
 // A redraw between press and release would take the button away from under the click, so it waits.
 let held=null,era=0,drawing=false;
@@ -385,6 +390,9 @@ function left(){ // what still stands between the instructor and the next stage,
   n=blank(D.actions,['action','achieved']);if(n)o.actions.push(`إجراءات ناقصة: ${n}`);
   return o}
 
+// What is told but does not stop the work: without a target the report has no comparison.
+function soft(){const o={course:[],clos:[],assessments:[],questions:[],topics:[],actions:[]},n=D?D.clos.filter(c=>!c.target).length:0;if(n)o.clos.push(`مخرجات بدون مستهدف: ${n}`);return o}
+
 // Inputs. A redraw keeps the one being typed in.
 function input(part,row,field,value,o={}){
   const e=o.options?el('select',{},el('option',{value:'',textContent:'اختر'}),...o.options.map(([v,t])=>el('option',{value:v,textContent:t}))):el(o.long?'textarea':'input',o.type?{type:o.type}:{});
@@ -410,7 +418,7 @@ const VIEW={
     return[...(first?survey():[]),...(usual.length?[el('div',{className:'card row'},el('div',{},el('b',{textContent:'نفس معلومات آخر مقرر؟'}),el('span',{className:'mute',textContent:usual.map(v=>`\u2068${v}\u2069`).join('، ')})),el('button',{id:'usual',className:'act',textContent:`عبّها (${usual.length})`,onclick:()=>edit('usual')}))]:[]),...card(true),...card(false),
       el('details',{open:more_open,ontoggle:e=>{more_open=e.target.open}},el('summary',{textContent:'معلومات اختيارية للتقرير'}),el('div',{className:'card'},...Object.entries(EXTRA).map(([f,t])=>line(f,t,kind[f])))),...(first?[]:survey())]},
   clos(){return[el('p',{className:'mute',textContent:'المستهدف يحدده منسق المقرر، وما ينكتب في التوصيف. إذا تركته فاضي يطلع التقرير بدون مقارنة.'}),...D.clos.map(c=>el('div',{className:'card edit'},
-      lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل 75%'})),
+      lab('الرمز',input('clos',c.row,'code',c.code,{need:true})),lab('المجال',input('clos',c.row,'domain',c.domain,{need:true,options:Object.entries(DOMAIN)})),lab('مخرج البرنامج',input('clos',c.row,'plo',c.plo,{need:true})),lab('المستهدف',input('clos',c.row,'target',c.target,{need:true,hint:'مثل \u206675%\u2069'})),
       lab('المخرج',input('clos',c.row,'text',c.text,{need:true,long:2}),true),el('span',{className:'mute',textContent:[place(c.source),c.unclear&&`التوصيف يقول يقيسه: \u2068${c.unclear}\u2069، وما عرفت أي تقييم يقصد`,c.measured&&`يقيسه في التوصيف: ${c.measured.split('; ').map(n=>`\u2068${n}\u2069`).join('، ')}`].filter(Boolean).join('. ')}),drop('clos',c.row,`المخرج ${c.code}`))),more('clos','أضف مخرج')]},
   assessments(){const sum=a=>{const q=D.questions.filter(q=>q.assessment===a.name);return`عدد الأسئلة ${q.length}، ومجموع درجاتها ${marked(a)}. ${place(a.source)}`};
     const done=D.course.checked?.value;
@@ -435,7 +443,7 @@ const VIEW={
       ...T.map(x=>el('div',{className:'card'},el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:x.topic}),...(x.source?[el('span',{className:'mute',textContent:place(x.source)})]:[])),pick(x,'yes','تغطّى'),pick(x,'no','ما تغطّى')),
         ...(x.covered==='no'?[el('div',{className:'edit'},...(x.source?[]:[lab('الموضوع',input('topics',x.row,'topic',x.topic,{need:true}),true)]),box(x,'reason','ليش ما تغطّى؟','مثل: محاضرتين وافقت إجازة'),box(x,'impact','وش أثره على المخرجات؟','مثل: محدود، المخرج 1.2 انقاس بموضوع ثاني'),box(x,'instead','وش سويت بداله؟','مثل: محاضرة مسجلة وتمرين منزلي'),drop('topics',x.row,x.topic))]:[]))),more('topics','أضف موضوع ما تغطّى')]},
   actions(){const n=D.last.length;return[el('p',{className:'mute',textContent:'اختياري: التحسينات اللي وعدت فيها المرة الماضية، وكم تحقق منها.'}),
-      el('div',{className:'card row'},el('div',{},el('b',{textContent:'عندك تقرير المقرر من المرة الماضية؟'}),el('span',{className:'mute',textContent:n?`أخذت منه نتايج المخرجات (${n})، وبقارنها بنتايج هالمرة بعد ما أحسب الدرجات.`:'عطني تقرير Word اللي طلع من متين، حتى لو عدّلت عليه. آخذ منه خطة التحسين ونتايج المخرجات، وأقارنها بنتايج هالمرة.'})),...(n?[el('button',{textContent:'شيل المقارنة',onclick:()=>call(async()=>{const why=await api().last_drop();if(why)say(NOTICE[why]||LWHY.file);await again()})})]:[]),el('button',{id:'lasttake',className:n?'':'act',textContent:n?'اختر تقرير ثاني':'اختر التقرير',onclick:()=>lasttake()})),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل 80%'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
+      el('div',{className:'card row'},el('div',{},el('b',{textContent:'عندك تقرير المقرر من المرة الماضية؟'}),el('span',{className:'mute',textContent:n?`أخذت منه نتايج المخرجات (${n})، وبقارنها بنتايج هالمرة بعد ما أحسب الدرجات.`:'عطني تقرير Word اللي طلع من متين، حتى لو عدّلت عليه. آخذ منه خطة التحسين ونتايج المخرجات، وأقارنها بنتايج هالمرة.'})),...(n?[el('button',{textContent:'شيل المقارنة',onclick:()=>call(async()=>{const why=await api().last_drop();if(why)say(NOTICE[why]||LWHY.file);await again()})})]:[]),el('button',{id:'lasttake',className:n?'':'act',textContent:n?'اختر تقرير ثاني':'اختر التقرير',onclick:()=>lasttake()})),...D.actions.map(a=>el('div',{className:'card edit'},lab('الإجراء',input('actions',a.row,'action',a.action,{need:true}),true),lab('نسبة التحقق',input('actions',a.row,'achieved',a.achieved,{need:true,hint:'مثل \u206680%\u2069'})),lab('ملاحظة',input('actions',a.row,'comment',a.comment),true),drop('actions',a.row))),more('actions','أضف إجراء')]},
 };
 
 // The student survey. The page gets questions and counts, and what was written freely; never who answered.
@@ -469,7 +477,7 @@ const lasttake=sure=>call(async()=>{const r=await api().last_take(!!sure);if(r.w
 // How an outcome did against the last offering. Only what is alike is compared.
 const LAST={new:'ما كان في تقرير المرة الماضية',text:'تغيّر نصه عن المرة الماضية، فما أقارنه',unmeasured:'ما انقاس في المرتين، فما أقارنه',threshold:'حد التحقق في المرة الماضية مختلف أو مو معروف، فما أقارنه'};
 const pts=n=>n===1?'نقطة':n===2?'نقطتين':`${n} ${n>=3&&n<=10&&Number.isInteger(n)?'نقاط':'نقطة'}`;
-const against=l=>l.why?LAST[l.why]:`المرة الماضية ${l.before}، ${l.points?(l.points>0?'زاد ':'نقص ')+pts(Math.abs(l.points)):'ما تغيّر'}`+(l.again?'. تحت المستهدف مرتين، فكّر تغيّر الإجراء في خطتك بدل ما تكرره':'');
+const against=l=>l.why?LAST[l.why]:`المرة الماضية ${pc(l.before)}، ${l.points?(l.points>0?'زاد ':'نقص ')+pts(Math.abs(l.points)):'ما تغيّر'}`+(l.again?'. تحت المستهدف مرتين، فكّر تغيّر الإجراء في خطتك بدل ما تكرره':'');
 // The outcomes Mateen's tries hesitated between. The specification says which of them this assessment measures.
 const between=q=>{const m=/(?:different outcomes: |closest outcome is )([\d., ]+)\./.exec(q.outcome?'':q.note);if(!m)return[];
   const fits=c=>(c.measured||'').split('; ').includes(q.assessment),found=m[1].split(', ').map(x=>D.clos.find(c=>c.code===x)).filter(Boolean);
@@ -561,7 +569,7 @@ function suggest(){
   box.replaceChildren(el('h2',{textContent:'اقتراحات النص'}),el('p',{className:'mute',textContent:'كتبها النموذج، وما شاف درجات طلابك. عدّل اللي تبيه، ثم اقبل أو ارفض. ما يدخل التقرير إلا اللي قبلته.'}),
     ...P.map(r=>{const plan=r.place==='Improvement plan',b=(d,t)=>el('button',{textContent:(r.decision===d?'✓ ':'')+t,className:r.decision===d?'act':'','aria-pressed':String(r.decision===d),'data-key':`s${r.row}${d}`,'aria-label':`${t}: ${PLACE[r.place]||r.place.replace('CLO','المخرج')}`,onclick:()=>decide(r,r.decision===d?'':d)});
       return el('div',{className:'card edit'+(r.decision==='reject'?' off':'')},el('b',{className:'big',textContent:PLACE[r.place]||r.place.replace('CLO','المخرج')}),
-        lab(plan?'التحسين':'النص',area(r,'text','النص',plan?2:4),true),...(plan?[lab('الإجراءات',area(r,'actions','الإجراءات',2),true),lab('الدعم المطلوب',area(r,'support','الدعم المطلوب',2),true)]:[]),
+        ...(r.lead?[el('div',{className:'fixed big'},el('span',{dir:'auto',textContent:pc(r.lead)}),el('small',{textContent:'من حساب البرنامج، وما يتعدّل'}))]:[]),lab(plan?'التحسين':'النص اللي يجي بعدها',area(r,'text','النص',plan?2:4),true),...(plan?[lab('الإجراءات',area(r,'actions','الإجراءات',2),true),lab('الدعم المطلوب',area(r,'support','الدعم المطلوب',2),true)]:[]),
         ...(r.question?[el('span',{className:'mute big',dir:'auto',textContent:`سؤال لك، ما يدخل التقرير: ${r.question}`})]:[]),b('accept','اقبل'),b('reject','ارفض'))}),
     el('div',{className:'end'},el('button',{id:'finish',className:'go',disabled:!n,textContent:`حط المقبول في التقرير (${n})`,onclick:()=>call(async()=>{await show(await api().finish())})}),el('span',{className:'mute',textContent:wait?`باقي ${wait} بدون قرار، وما تدخل التقرير.`:''})))}
 const decide=(r,d)=>call(async()=>{const why=await api().decide(r.row,d,r.text,r.actions,r.support);await held;if(why)say(why==='locked'?NOTICE.locked:'ما قدرت أقبله. تأكد إن كل خاناته مكتوبة.');else r.decision=d;draw()});
@@ -736,14 +744,14 @@ function paint(moved){
   $('working').hidden=!busy&&!(S.linking&&stage==='check');$('cancel').hidden=busy&&S.step!=='model';$('bar').hidden=busy;progress();
   if(busy)$('step').textContent={read:'أقرأ ملفاتك.',model:'التقرير جاهز، والنموذج يكتب الاقتراحات. ممكن ياخذ دقائق.'}[S.step]||'أحسب النتائج وأكتب التقرير.';
   $('problems').querySelector('b').textContent=stage==='check'?'باقي أشياء قبل الاعتماد:':'ما كتبت أي ملف. صلّح هذي الأغلاط وحاول مرة ثانية:';
-  list('problems',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.problems);list('notes',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.notes);
+  list('problems',busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.problems);{const all=busy||['file','hand','bubbles','exam'].includes(stage)?[]:S.notes;list('info',all.filter(plainly));list('notes',all.filter(n=>!plainly(n)))}
   $('official').replaceChildren(official(busy));$('outputs').replaceChildren(...S.outputs.filter(n=>S.kinds[n]!=='form').map(n=>outrow(n)));
   $('formleft').replaceChildren(...(S.left?.length?[el('h2',{textContent:'باقي عليك في النموذج الرسمي'}),el('div',{className:'card'},...placed(S.left).map(t=>el('div',{className:'row',dir:'auto',textContent:t})),el('div',{className:'row mute',textContent:'معلّمة بالأصفر داخل الملف. وراجع الباقي قبل ما تعتمده.'}))]:[]));
-  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${r.actual} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${r.target}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${x||'ما انحسب لها أحد'}`).join('، ')})]:[]),...near(r).map(t=>el('span',{className:'close',textContent:t})),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
+  $('results').replaceChildren(...(S.results||[]).map(r=>el('div',{className:'row'},el('div',{},el('b',{dir:'auto',textContent:`${r.code}  ${r.text}`}),el('span',{className:'mute',textContent:(r.actual?`حققه ${pc(r.actual)} من الطلاب (${r.count[0]} من ${r.count[1]})`:'ما انحسب له أحد')+(r.target?`، والمستهدف ${pc(r.target)}`:'، وما له مستهدف')}),...(r.sections?[el('span',{className:'mute',style:'display:block',textContent:r.sections.map(([n,x])=>`شعبة \u2068${n}\u2069: ${pc(x)||'ما انحسب لها أحد'}`).join('، ')})]:[]),...near(r).map(t=>el('span',{className:'close',textContent:t})),...(r.last?[el('span',{className:r.last.again?'miss':'mute',style:'display:block',textContent:against(r.last)})]:[])),el('span',{className:r.met===false?'miss':r.met?'met':'mute',textContent:r.met===false?'ما تحقق':r.met?'تحقق':'—'}))),...((S.results||[]).some(r=>r.last&&!r.last.why)?[el('div',{className:'row mute',textContent:'الطلاب غير طلاب المرة الماضية، فالتغيّر لحاله ما يثبت إن الإجراء نفع. المقارنة موجودة في التقرير.'})]:[]));
   suggest();
   $('folder').textContent=S.folder||'';
   if(stage==='check'&&D){const l=left();
-    $('tabs').replaceChildren(...Object.entries(TABS).map(([t,x])=>el('button',{role:'tab','aria-selected':String(t===tab),'data-key':'tab'+t,onclick:()=>{tab=t;sel=ask=empty=null;mode='';draw();document.querySelector('main').scrollTop=0}},x,l[t].length?el('i',{textContent:'●',title:'باقي فيه شي'}):t==='actions'&&!D.actions.length||t==='topics'&&(!D.topics.length||D.topics.some(x=>!x.covered))?'':el('i',{className:'fine',textContent:'✓',title:'كامل'}))));
+    $('tabs').replaceChildren(...Object.entries(TABS).map(([t,x])=>el('button',{role:'tab','aria-selected':String(t===tab),'data-key':'tab'+t,onclick:()=>{tab=t;sel=ask=empty=null;mode='';draw();document.querySelector('main').scrollTop=0}},x,l[t].length||soft()[t].length?el('i',{textContent:'●',title:'باقي فيه شي'}):t==='actions'&&!D.actions.length||t==='topics'&&(!D.topics.length||D.topics.some(x=>!x.covered))?'':el('i',{className:'fine',textContent:'✓',title:'كامل'}))));
     $('table').replaceChildren(...VIEW[tab]())}
   $('acts').replaceChildren(...(busy?[]:acts()));$('log').scrollTop=$('log').scrollHeight; // the buttons may leave it less room
   document.querySelector('main').scrollTop=top;

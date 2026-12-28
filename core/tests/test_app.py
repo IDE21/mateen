@@ -444,7 +444,8 @@ def test_an_accepted_suggestion_goes_into_the_report(suggested, files):
 def test_decisions_that_cannot_be_kept(suggested, files):
     app, _ = suggested
     row = next(r for r in app.suggestions() if r["place"] == "CLO 1.1")["row"]
-    assert app.decide(row, "accept", " ", "", "") == "value"
+    plan = next(r for r in app.suggestions() if r["place"] == "Improvement plan")["row"]
+    assert app.decide(plan, "accept", " ", "Do it", "None") == "value"  # the name of the outcome alone plans nothing
     assert app.decide(row, "maybe", "Text", "", "") == "value"
     assert app.decide(999, "accept", "Text", "", "") == "value"
     drafts = files.grades.parent / "Mateen output" / "4 - Suggestions to review.xlsx"

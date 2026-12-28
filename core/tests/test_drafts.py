@@ -7,7 +7,7 @@ from conftest import GOLDEN_ROWS
 from openpyxl import load_workbook
 
 from mateen.assessment import evaluate
-from mateen.drafts import Row, facts, fingerprint, places, read_drafts, suggest, write_drafts
+from mateen.drafts import Row, decide, facts, fingerprint, places, read_drafts, suggest, view_drafts, write_drafts
 from mateen.inputs import load_course, load_grades
 from mateen.model import InputError
 
@@ -288,3 +288,24 @@ def test_places_are_asked_side_by_side_and_stay_in_order(case):
 
     rows, dropped = suggest(found, model)
     assert [r.place for r in rows] == [p.name for p in found] and dropped == []
+
+
+def test_the_computed_sentence_stays_apart_from_the_suggestion(tmp_path):
+    path = tmp_path / "drafts.xlsx"
+    write_drafts(path, [Row("CLO 1.1", "8 of 13 students. Add a lab.", "", "", "", "8 of 13 students.")], "mark", "model")
+    seen = view_drafts(path)[0]
+    assert (seen["lead"], seen["text"]) == ("8 of 13 students.", "Add a lab.")
+    decide(path, 2, "accept", "Add two labs.", "", "")
+    assert load_workbook(path).worksheets[0]["C2"].value == "8 of 13 students. Add two labs."
+    assert view_drafts(path)[0]["text"] == "Add two labs."
+    decide(path, 2, "accept", "", "", "")  # the computed sentence alone is a whole text
+    assert load_workbook(path).worksheets[0]["C2"].value == "8 of 13 students."
+
+
+def test_a_text_written_again_in_excel_has_no_sentence_apart(tmp_path):
+    path = tmp_path / "drafts.xlsx"
+    write_drafts(path, [Row("CLO 1.1", "My own words.", "", "", "", "8 of 13 students.")], "mark", "model")
+    seen = view_drafts(path)[0]
+    assert (seen["lead"], seen["text"]) == ("", "My own words.")
+    decide(path, 2, "accept", "My other words.", "", "")
+    assert load_workbook(path).worksheets[0]["C2"].value == "My other words."
