@@ -1,6 +1,11 @@
 """What the page shows and keeps, from its own script."""
 
+import re
+from pathlib import Path
+
 import pytest
+
+import mateen
 from windowed import only_with_node, windowed
 
 pytestmark = only_with_node
@@ -153,3 +158,53 @@ def test_the_last_thing_deleted_leads_back_to_a_step_that_is_open(seen, tool, at
 def test_without_papers_the_answers_lead_to_taking_them(seen):
     got = seen("S.sheets.form={questions:1,options:4,language:'ar',letters:['أ','ب','ج','د']};S.sheets.key=[0];stage='bubbles';sub.bubbles='key';draw();const b=$('foot').querySelectorAll('button').at(-1);const t=b.textContent;b.click();return [t,sub.bubbles]")
     assert got == ["أضف الأوراق", "shoot"]
+
+
+@pytest.mark.parametrize(("tool", "bar", "part", "field"), [("hand", "h-bar", "hand", "reading"), ("hand", "m-bar", "marking", "progress"), ("exam", "e-bar", "exam", "progress"), ("bubbles", "b-bar", "sheets", "progress")])
+def test_the_bar_of_the_progress_is_there_the_second_time_too(seen, tool, bar, part, field):
+    got = seen(
+        "S.hand.papers=[{id:1,name:'a.png',state:'approved',weak:false}];S.marking.papers={1:'approved'};answers.hand_paper=answers.mark_paper=answers.bank=null;"
+        + (f"stage='{tool}';sub.hand='{'photos' if bar == 'h-bar' else 'key'}';const at=n=>{{S.{part}.{field}=n&&[n,4];draw();return $('{bar}')&&$('foot').contains($('{bar}'))}};return [at(1),at(null),at(2)]")
+    )
+    assert got == [True, False, True]
+
+
+def test_marks_chosen_for_a_text_that_changed_do_not_stand_for_the_new_one(seen):
+    got = seen(
+        "S.hand.papers=[{id:1,name:'a.png',state:'approved',weak:false}];S.marking.key={question:'q',answer:'a',slides:'',points:[['p','2']]};S.marking.papers={1:'proposed'};"
+        "let answer='old text',mark='2';answers.mark_paper=()=>({id:1,name:'a.png',state:S.marking.papers[1]==='old'?null:'proposed',answer,points:[{text:'p',most:'2',proposed:mark,mark,why:''}]});"
+        "const wait=async()=>{for(let i=0;i<40;i++)await null},total=()=>$('m-yes').textContent;stage='hand';sub.hand='marks';draw();await wait();const first=total();"
+        "answers.mark_paper=null;S.marking.papers={1:'old'};draw();await wait();answer='new text';mark='0';"
+        "answers.mark_paper=()=>({id:1,name:'a.png',state:'proposed',answer,points:[{text:'p',most:'2',proposed:mark,mark,why:''}]});S.marking.papers={1:'proposed'};draw();await wait();return [first,total()]"
+    )
+    assert got == ["اعتمد الدرجة (2 من 2)", "اعتمد الدرجة (0 من 2)"]
+
+
+@pytest.mark.parametrize("kind, says", [
+    ("other", "ما عرفت وش هو"), ("unknown", "مو Excel ولا Word ولا PDF"), ("shut", "ما قدرت أفتحه"), ("old", "صيغة قديمة"),
+])  # fmt: skip
+def test_what_is_said_of_a_file_without_a_place(seen, kind, says):
+    assert says in seen(f"return found_in({{kind:'{kind}'}})")[0]
+
+
+def test_every_colour_of_text_can_be_read_on_its_ground():
+    def light(colour):
+        parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    css = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
+    themes = re.findall(r":root\{([^}]+--teal[^}]+)\}", css)
+    assert len(themes) == 2
+    for theme in themes:
+        colour = {k: v if len(v) == 7 else "#" + "".join(c * 2 for c in v[1:]) for k, v in re.findall(r"--(\w+):(#\w+)", theme)}
+        for text, grounds in {"teal": "tint page bg side", "ink": "tint page bg side", "mute": "page bg side", "warn": "warnbg bg", "onteal": "teal", "navink": "nav"}.items():
+            for ground in grounds.split():
+                a, b = sorted((light(colour[text]), light(colour[ground])))
+                assert (b + 0.05) / (a + 0.05) >= 4.5, (text, ground)
+
+
+def test_a_narrow_window_has_no_empty_button():
+    css = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
+    narrow = css[css.index("@media(max-width:960px)") :].split("\n")[0]
+    assert "nav button span" in narrow and "#made" in narrow  # it has a name and no picture

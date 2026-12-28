@@ -85,6 +85,7 @@ LEFT_OUT = {  # what a file is that has no place among the course files, by its 
     "old": "this is the old format of Word or Excel. Open it, save it as .docx or .xlsx, and choose that.",
     "report": "this is a course report, not an exam. For last time's results, give it to Mateen in the check, under last time.",
     "other": "no outcomes, questions, students or marks were found in it, so it was left out.",
+    "shut": "the file cannot be opened, so it was left out.",
     "unknown": "this is not a Word, Excel or PDF file, so it was left out.",
 }
 MANY = {"papers", "files", "section", "pictures", "sheets", "lectures", "evidence", "earlier"}  # several files at once
@@ -170,7 +171,7 @@ class App:
         self._last: Last | None = None  # read, and waiting for a yes
         self._kept: list[str] = []  # about the linking: an edit does not clear them
         self._memory = memory
-        self._remembering = threading.Lock()
+        self._remembering = threading.RLock()
         self._undo: list[bytes] = []  # the check workbook before each change, the last one last
         self._first: dict[str, str] = {}  # the outcome of each question as Mateen read or proposed it
         self._about: tuple | None = None  # what the list of courses says of the open one
@@ -210,7 +211,8 @@ class App:
 
     def _remembered(self) -> dict:
         try:
-            kept = json.loads(self._memory.read_text(encoding="utf-8")) if self._memory else {}
+            with self._remembering:  # Windows does not replace a file that is being read
+                kept = json.loads(self._memory.read_text(encoding="utf-8")) if self._memory else {}
         except (OSError, ValueError):
             kept = {}
         return kept if isinstance(kept, dict) else {}
@@ -312,7 +314,14 @@ class App:
         now = self._checkable()
         return [shelf.told(e) | {"now": bool(now) and e["path"] == str(now)} for e in self._entries()]
 
-    def _note(self, seen: dict | None = None) -> None:
+    def _end(self, phase: str) -> None:
+        """Kept first and told after: who sees the end may look at the list of courses at once."""
+        try:
+            self._note(phase=phase)
+        finally:
+            self._phase = phase
+
+    def _note(self, seen: dict | None = None, phase: str = "") -> None:
         """Keep where the open course stands. The invented one is not kept."""
         path = self._checkable()
         if not self._memory or self._example or not path:
@@ -333,11 +342,12 @@ class App:
             "waiting": {k: str(p) for k, p in self._waiting.items()}, "others": [str(p) for p in self._others], "survey": place(self._survey_file),
         }  # fmt: skip
         entry["report"] = None
-        if self._phase == "done" and self._outputs and self._out:
+        if (phase or self._phase) == "done" and self._outputs and self._out:
             entry["report"] = {"out": str(self._out), "outputs": self._outputs, "left": self._left, "drafts": place(self._drafts and self._drafts[0]),
                                "used": [shelf.as_saved(shelf.there(p)) for p in shelf.inputs(entry)]}  # fmt: skip
-        if entries := shelf.put(self._entries(), json.loads(json.dumps(entry)), time.time()):
-            self._remember(courses=entries)
+        with self._remembering:
+            if entries := shelf.put(self._entries(), json.loads(json.dumps(entry)), time.time()):
+                self._remember(courses=entries)
 
     def open_course(self, which: str) -> dict:
         """One of the list, as it was left. What changed in its files meanwhile is seen: the yes and the results hold only for the same files."""
@@ -1815,8 +1825,7 @@ class App:
             if self._out and not self._outputs and self._out.is_dir() and not any(self._out.iterdir()):
                 self._out.rmdir()
             self._said = list(self._notes)
-            self._phase = phase
-            self._note()
+            self._end(phase)
 
     def _build(self, files: dict[str, Path], drafts: Path | None) -> None:
         left: list[str] = []
@@ -1887,8 +1896,7 @@ class App:
                 if self._problems or name in ("_results", "_drafts"):
                     setattr(self, name, value)
             self._said = list(self._notes)
-            self._phase = "done"
-            self._note()
+            self._end("done")
 
     def _suggest(self, files: dict[str, Path]) -> None:
         course, _, results = load(files["course"], files["grades"], lambda text: None, files.get("more", ()))

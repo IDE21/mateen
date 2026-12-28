@@ -169,6 +169,12 @@ def compare(true=("Work (Unit): joules", "Power (Unit): watts", "Work (Origin): 
     return Writer(Model({**COMPARE, **new}, true=true)).write(f"{LECTURE} {FACT}", "compare", FACT, 1)
 
 
+def test_an_article_is_small_inside_the_question():
+    pair = {"first": "A Work", "second": "The Power"}
+    made = compare(true=("A Work (Unit): joules", "The Power (Unit): watts", "A Work (Origin): force × distance", "The Power (Origin): rate of work"), **pair)
+    assert made.question == "Compare a Work and the Power in terms of: Unit, Origin."
+
+
 def test_a_comparison_is_put_together_from_proved_differences():
     made = compare()
     assert made.question == "Compare Work and Power in terms of: Unit, Origin." and made.kind == "essay" and made.deep

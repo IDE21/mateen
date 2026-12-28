@@ -292,6 +292,7 @@ def test_the_reading_survives_the_model(reading, fake, mode):
         app.cancel()
     status = finish(app)
     assert status["phase"] == "review" and len(app.review()["questions"]) == 14
+    app._linker.join(15)  # the page goes on at once, and the model ends a moment later
     assert gone(log()[0])
 
 

@@ -213,6 +213,7 @@ def test_the_specification_table(done, recalc):
     assert got["1.1"][2:4] == (20, 30) and got["1.1"][4] == pytest.approx(0.5)  # half of 40 and half of 60
     assert got["Total marks"][2:4] == (40, 60) and got["Total marks"][4] == pytest.approx(1)
     assert [r[0] for r in wb["Questions"].iter_rows(min_row=2, values_only=True)] == ["m1", "m2", "f1", "f2"]
+    assert wb["Questions"]["D2"].alignment.horizontal == "center"  # not against the mark beside it
 
 
 def test_the_results_of_each_section(files, app, recalc):

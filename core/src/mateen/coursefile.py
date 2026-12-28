@@ -320,7 +320,7 @@ def specification_table(course: Course) -> New:
         names = {a.id: a.name for a in course.assessments}
         for r, i in enumerate(course.items, 2):
             for c, value in enumerate((i.id, names[i.assessment], i.max, i.clo), 1):
-                put(ws, r, c, value)
+                put(ws, r, c, value, side="center" if c == 4 else None)
         ws.freeze_panes = "A2"
         _wide(ws, (20, 30, 10, 12))
         fit_page(ws)

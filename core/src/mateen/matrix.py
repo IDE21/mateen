@@ -17,7 +17,7 @@ FIRST = 4  # first student row in Points and Achievement
 MAP_HEAD = 4  # header row of the item table in Mapping
 
 
-def put(ws, row: int, col: int, value, *, formula=False, head=False, fmt=None):
+def put(ws, row: int, col: int, value, *, formula=False, head=False, fmt=None, side=None):
     """Write one cell. Text stays text even when it starts with "="."""
     if isinstance(value, Fraction):
         value = value.numerator if value.denominator == 1 else float(value)
@@ -27,6 +27,8 @@ def put(ws, row: int, col: int, value, *, formula=False, head=False, fmt=None):
     if head:
         cell.font, cell.fill = Font(bold=True, color="FFFFFF"), HEAD
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    if side:
+        cell.alignment = Alignment(horizontal=side)
     if fmt:
         cell.number_format = fmt
     return cell
@@ -61,9 +63,9 @@ def write_matrix(path: Path, course: Course, students: list[Student], results: R
 
 
 def _mapping(ws, course: Course, students: list[Student]) -> None:
-    put(ws, 1, 1, course.title).font = Font(bold=True, size=14)
-    put(ws, 2, 1, f"{course.code} | Section{'s' * (len({s.section for s in students}) > 1)} {course.section} | {course.semester} {course.academic_year}")
-    put(ws, 3, 1, BANNER).font = Font(bold=True, color="B02020")
+    put(ws, 1, 1, course.title, side="left").font = Font(bold=True, size=14)
+    put(ws, 2, 1, f"{course.code} | Section{'s' * (len({s.section for s in students}) > 1)} {course.section} | {course.semester} {course.academic_year}", side="left")
+    put(ws, 3, 1, BANNER, side="left").font = Font(bold=True, color="B02020")
     heads = ("Item", "Assessment", "Assessment weight", "Max score", "Item weight", "CLO", "PLO", "CLO text")
     for col, text in enumerate(heads, 1):
         put(ws, MAP_HEAD, col, text, head=True)
@@ -77,8 +79,8 @@ def _mapping(ws, course: Course, students: list[Student]) -> None:
         put(ws, row, 3, weights[item.assessment])
         put(ws, row, 4, item.max)
         put(ws, row, 5, f"=C{row}*D{row}/SUMPRODUCT({same})", formula=True, fmt="0.00")
-        put(ws, row, 6, item.clo)
-        put(ws, row, 7, clos[item.clo].plo)
+        put(ws, row, 6, item.clo, side="center")
+        put(ws, row, 7, clos[item.clo].plo, side="center")
         put(ws, row, 8, clos[item.clo].text)
     for col, width in zip("ABCDEFGH", (16, 16, 13, 11, 12, 8, 8, 70), strict=True):
         ws.column_dimensions[col].width = width

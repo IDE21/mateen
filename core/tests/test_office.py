@@ -202,6 +202,16 @@ def test_what_each_file_is(pile):
     assert kind_of(GOLDEN / "expected-report.docx") == "report"
 
 
+def test_an_excel_file_that_does_not_open_is_not_called_empty(tmp_path):
+    for n, path in enumerate((tmp_path / "junk.xlsx", tmp_path / "none.xlsx", tmp_path / "gone.xlsx")):
+        if n < 2:
+            path.write_bytes(b"PK junk" * (1 - n))
+        app = App()
+        app._take([path])
+        assert app.status()["given"][0]["kind"] == "shut"
+        assert app.status()["notes"] == [f"{path.name}: the file cannot be opened, so it was left out."]
+
+
 def test_the_cover_of_an_exam_is_not_a_class_list(tmp_path):
     path = word(tmp_path / "Midterm.docx", [["Student Name", ""], ["Student ID", ""]], [["Student ID", "Name"], ["", ""]], before="Q1. Define a stack (5 marks)")
     assert kind_of(path) == "paper"

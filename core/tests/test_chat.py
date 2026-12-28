@@ -41,6 +41,21 @@ def test_its_programmer(text):
     assert SITE in fixed(text) and ("عناد الروقي" in fixed(text) or "Enad Alruqi" in fixed(text))
 
 
+@pytest.mark.parametrize("text", [
+    "وش اسمك ومين برمجك؟", "من أنت ومن سواك؟", "What is your name and who made you?", "مين برمجك ووش اسمك",
+])  # fmt: skip
+def test_both_in_one_message(text):
+    said, tongue = fixed(text), chat.asked_in(text)
+    assert chat.NAME[tongue] in said and chat.MAKER[tongue] in said
+
+
+@pytest.mark.parametrize("text", [
+    "وش تقدر تسوي؟", "وش تسوي", "ايش تقدر تسوي لي؟", "كيف تساعدني؟", "بوش تفيدني؟", "What can you do?", "what do you do", "How can you help me?",
+])  # fmt: skip
+def test_what_it_does(text):
+    assert fixed(text) == chat.DOES[chat.asked_in(text)]
+
+
 def test_answers_in_the_language_of_the_question():
     assert "Enad Alruqi" in fixed("Who made you?") and "عناد الروقي" in fixed("من برمجك؟")
 
@@ -149,6 +164,15 @@ def test_the_cards_name_only_what_is_on_the_screen():
     screen = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
     named = {n for _, ar, en in CARDS.values() for n in re.findall("«(.+?)»", ar + en)}
     assert named and not [n for n in named if n not in screen]
+
+
+def test_the_other_answers_name_only_what_is_on_the_screen():
+    screen = (Path(mateen.__file__).parent / "window.html").read_text(encoding="utf-8")
+    texts = [t for said in (chat.DOES, chat.CANNOT, chat.NO_MODEL, chat.NO_RESULTS) for t in said.values()]
+    named = {n for t in texts for n in re.findall(r"«(.+?)»|\(([ء-ي ]+)\)", t) for n in n if n}
+    named |= {n for _, _, en in CARDS.values() for n in re.findall(r"\(([ء-ي ]+)\)", en)}
+    assert len(named) > 5 and not [n for n in named if f">{n}<" not in screen]
+    assert "«التجهيز»" in chat.NO_MODEL["ar"] and "التجهيز" in chat.NO_MODEL["en"]  # the place where the model is got
 
 
 @pytest.mark.parametrize("text", [

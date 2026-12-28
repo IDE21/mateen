@@ -374,7 +374,8 @@ class Writer:
         if tongue == "ar":
             question = f"قارن بين «{a['first']}» و«{a['second']}» من حيث: {'، '.join(aspects)}."
         else:
-            question = f"Compare {a['first']} and {a['second']} in terms of: {', '.join(aspects)}."
+            named = (re.sub(r"^(?:An?|The)(?= )", lambda m: m[0].lower(), a[side]) for side in ("first", "second"))
+            question = f"Compare {' and '.join(named)} in terms of: {', '.join(aspects)}."
         return Written("essay", question, "", points=points, source=about, deep=True, pair=tuple(sorted((one, two))))
 
     def _true(self, passage: str, tongue: str, a: dict, about: str, seed: int) -> Written:

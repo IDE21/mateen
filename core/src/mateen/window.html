@@ -1,6 +1,6 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>متين</title>
 <style>
-:root{color-scheme:light dark;--page:#eceff5;--bg:#fff;--side:#f5f7fb;--line:#d8dee9;--ink:#101a33;--mute:#59657d;--teal:#0b7d72;--tint:#e0f0ec;--onteal:#fff;--warn:#8a5200;--warnbg:#fdefd6;--amber:#d99a36;--bar:#e0e5ef;--nav:#0a1d4d;--navon:#2a3a66;--navink:#c5cfe8;--navmute:#94a3c8;--bad:#b3261e;--k:#27408f;--kb:#e2e7f8;--s:#0b665d;--sb:#dcefeb;--v:#8a2f72;--vb:#f7e3f1;--shade:0 8px 30px rgba(10,29,77,.18);--text:"Noto Naskh Arabic","Geeza Pro","Times New Roman",serif}
+:root{color-scheme:light dark;--page:#eceff5;--bg:#fff;--side:#f5f7fb;--line:#d8dee9;--ink:#101a33;--mute:#59657d;--teal:#0a756b;--tint:#e0f0ec;--onteal:#fff;--warn:#8a5200;--warnbg:#fdefd6;--amber:#d99a36;--bar:#e0e5ef;--nav:#0a1d4d;--navon:#2a3a66;--navink:#c5cfe8;--navmute:#94a3c8;--bad:#b3261e;--k:#27408f;--kb:#e2e7f8;--s:#0b665d;--sb:#dcefeb;--v:#8a2f72;--vb:#f7e3f1;--shade:0 8px 30px rgba(10,29,77,.18);--text:"Noto Naskh Arabic","Geeza Pro","Times New Roman",serif}
 @media(prefers-color-scheme:dark){:root{--page:#0d1424;--bg:#17203a;--side:#1c2745;--line:#2d3a5c;--ink:#eaeefa;--mute:#9fabc8;--teal:#43bfb0;--tint:#173a44;--onteal:#06201d;--warn:#f0bd6a;--warnbg:#3a2f1c;--amber:#b87b28;--bar:#2b3757;--nav:#070d1c;--navon:#222d49;--navink:#c5cfe8;--navmute:#8391b3;--bad:#ff9d94;--k:#a9bbff;--kb:#27366d;--s:#7fdccf;--sb:#17443f;--v:#f3a8da;--vb:#4a2443;--shade:0 8px 30px rgba(0,0,0,.5)}}
 *{box-sizing:border-box;scrollbar-width:thin}[hidden]{display:none!important}
 html,body{height:100%}
@@ -100,7 +100,7 @@ progress{width:100%;height:7px;accent-color:var(--teal)}
 .tool{display:flex;gap:12px;align-items:center;text-align:start;padding:14px 16px;border-radius:12px}.tool>.ic{color:var(--teal)}.tool>span{flex:1;min-width:0}.tool b,.tool small{display:block}.tool small{color:var(--mute)}
 .four{display:flex;gap:4px;margin-bottom:3px}.four i{width:34px;height:6px;border-radius:3px;background:var(--bar)}.four .d{background:var(--teal)}.four .n{background:var(--amber)}
 @media(max-width:1080px){#saved{display:none}.two{grid-template-columns:minmax(0,1fr) 240px}.trio{grid-template-columns:170px minmax(0,1fr)}.trio>:nth-child(3){grid-column:2}.step{padding-inline:7px}}
-@media(max-width:960px){body{grid-template-columns:60px minmax(0,1fr)}nav{padding:12px 6px;align-items:center}#brand{margin:0 0 10px}#brand b,nav small,nav .low p,nav button span{display:none}nav button{justify-content:center;padding:10px}nav .ic{width:21px;height:21px}#dot{position:absolute;margin:0;inset-inline-start:36px;width:8px;height:8px}nav button{position:relative}
+@media(max-width:960px){body{grid-template-columns:60px minmax(0,1fr)}nav{padding:12px 6px;align-items:center}#brand{margin:0 0 10px}#brand b,nav small,nav .low p,nav button span,#made{display:none}nav button{justify-content:center;padding:10px}nav .ic{width:21px;height:21px}#dot{position:absolute;margin:0;inset-inline-start:36px;width:8px;height:8px}nav button{position:relative}
 #top{gap:8px;padding-inline:14px}.step:not([aria-current]) span{display:none}#askopen span,#newcourse span{display:none}main{padding:14px}#foot,#strip{padding-inline:14px}.two,.two.rev,.half,.three{grid-template-columns:minmax(0,1fr)}.queue{max-height:240px}}
 @media(max-width:620px){#where{flex-basis:90px}.form,.trio{grid-template-columns:minmax(0,1fr)}.trio>:nth-child(3){grid-column:1}.step[aria-current] span{display:none}#foot{flex-wrap:wrap}}
 main{scrollbar-gutter:stable}#nowname{text-align:right}#official .row,#outputs .row{display:block}#official .row>button,#outputs .row>button{margin-top:8px}
@@ -457,7 +457,7 @@ function heading(busy){
 // The bar below: what is left at its start, the way on at its end. The buttons that stand in the page are only moved.
 function setfoot([said,nodes]=[]){
   const real=x=>[x??[]].flat(9).filter(n=>n||n===0),a=real(said),b=real(nodes);
-  for(const[id,all]of[['said',a],['acts',b]]){const now=[...$(id).childNodes];if(now.length===all.length&&now.every((n,i)=>n===all[i]))continue;now.forEach(n=>{if(n.dataset&&'held'in n.dataset&&!all.includes(n))$('hold').append(n)});$(id).replaceChildren(...all)}
+  for(const[id,all]of[['said',a],['acts',b]]){const now=[...$(id).childNodes];if(now.length===all.length&&now.every((n,i)=>n===all[i]))continue;now.forEach(n=>{if(all.includes(n)||!n.dataset)return;if('held'in n.dataset)$('hold').append(n);else $('hold').append(...n.querySelectorAll('[data-held]'))});$(id).replaceChildren(...all)}
   $('foot').hidden=!a.length&&!b.length}
 [...$('hold').children].forEach(e=>{e.dataset.held=''});
 const show_if=(id,on)=>{const e=$(id);e.hidden=!on;return on?e:null},but=(text,onclick,cls='',o={})=>el('button',{textContent:text,onclick,className:cls,...o});
@@ -491,7 +491,7 @@ const KIND={specification:'توصيف المقرر',paper:'ورقة أسئلة',
 function found_in(f){ // what Mateen found in one file, and whether to look at it
   if(f.kind==='specification')return f.why?['ما لقيت فيه مخرجات','miss']:[`${many(f.outcomes,OS)}، ${many(f.assessments.length,['تقييم واحد','تقييمين','تقييمات','تقييم'])}`,'met'];
   if(f.kind==='paper')return f.why?[told(f.says)||'ما قدرت أقرأه','miss']:[f.questions?many(f.questions,QS)+(f.assessment.length||!specof()?'':'، وما عرفت لأي تقييم'):'ما لقيت فيه أسئلة',f.questions&&(f.assessment.length||!specof())?'mute':'miss'];
-  return[{marks:'أستعمله بعد ما تعتمد المراجعة',survey:'ألخّصه لك في ملخص المراجعة',none:'تركته',report:'تقرير مقرر. إذا هو تقرير المرة الماضية، عطني إياه في ملخص المراجعة',old:'صيغة قديمة. احفظه docx أو xlsx ثم عطني إياه',other:'مو Excel ولا Word ولا PDF'}[f.kind]||'ما عرفت وش هو. اختر نوعه',['none','marks','survey'].includes(f.kind)?'mute':'miss']}
+  return[{marks:'أستعمله بعد ما تعتمد المراجعة',survey:'ألخّصه لك في ملخص المراجعة',none:'تركته',report:'تقرير مقرر. إذا هو تقرير المرة الماضية، عطني إياه في ملخص المراجعة',old:'صيغة قديمة. احفظه docx أو xlsx ثم عطني إياه',shut:'ما قدرت أفتحه. احفظه من جديد وجرّب',unknown:'مو Excel ولا Word ولا PDF'}[f.kind]||'ما عرفت وش هو. اختر نوعه',['none','marks','survey'].includes(f.kind)?'mute':'miss']}
 const specof=()=>(S.given||[]).find(f=>f.kind==='specification'&&!f.why);
 const uncovered=()=>(specof()?.assessments||[]).filter(a=>!(S.given||[]).some(f=>f.kind==='paper'&&(f.assessment||[]).includes(a.name)));
 function sort(busy){
@@ -865,7 +865,7 @@ function marking(){
 async function markpaper(){
   const state=S.marking.papers[open_mark],p=S.hand.papers.find(p=>p.id===open_mark),key=p?`${p.id} ${state}`:'';if(key===mark_key)return;mark_key=key;approve_mark=null;
   const x=p&&await api().mark_paper(p.id);if(key!==mark_key)return;if(!x){$('m-paper').replaceChildren();return}
-  const most=sum(x.points.map(q=>+q.most)),now=typedMarks[p.id]??=x.points.map(q=>String(q.mark??'')),own=new Set(),card=el('div',{className:'card'}),total=el('b',{style:'font-size:16px'});
+  const most=sum(x.points.map(q=>+q.most)),now=(typedMarks[p.id]?.of===x.answer?typedMarks[p.id]:typedMarks[p.id]={of:x.answer,now:x.points.map(q=>String(q.mark??''))}).now,own=new Set(),card=el('div',{className:'card'}),total=el('b',{style:'font-size:16px'});
   const good=i=>{const v=num(now[i]);return v>=0&&v<=+x.points[i].most?v:NaN};
   const rows=()=>{card.replaceChildren(...x.points.map((q,i)=>{const M=+q.most,some=[...new Set([0,M>=1||M===.5?M/2:null,M].filter(v=>v!==null))].map(v=>[String(+v.toFixed(2)),String(+v.toFixed(2))]),v=Number.isNaN(good(i))?null:String(good(i)),other=own.has(i)||v!==null&&!some.some(([s])=>s===v),unsure=q.proposed===''&&['proposed','approved'].includes(x.state)&&v===null;
       return el('div',{className:'mark'+(v===null?' need':'')},el('b',{dir:'auto',textContent:q.text}),el('small',{className:q.proposed===''?'miss':''},q.proposed===''?(!['proposed','approved'].includes(x.state)?'حط درجته بنفسك.':'مو متأكد من هذا البند. احكم عليه أنت.'):+q.proposed?'أشوف إنه ناله.':'أشوف إنه ما ناله.',...(q.proposed!==''&&q.why?[' ',el('bdi',{dir:'auto',textContent:q.why})]:[])),

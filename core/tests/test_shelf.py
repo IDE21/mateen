@@ -1,11 +1,14 @@
 """The courses that Mateen remembers, the files one by one, undo, and the instructor's yes on the report."""
 
 import json
+import threading
+import time
 
 import pytest
 from openpyxl import load_workbook
 from test_app import ANSWERS, FILL, GOLDEN, finish
 
+from mateen import app as app_module
 from mateen.app import App
 
 
@@ -82,6 +85,42 @@ def test_opening_it_again_goes_on_where_it_stood(desk):
     assert (status["phase"], status["approved"]) == ("done", True)
     assert status["outputs"] == first["outputs"] and status["results"] == first["results"] and status["folder"] == first["folder"]
     assert status["files"]["specification"] == "specification.docx" and status["files"]["papers"] == "questions.docx"
+
+
+def test_who_sees_the_end_finds_the_report_in_the_list(desk, monkeypatch):
+    """Keeping takes a moment on a slow computer. The end is told after it."""
+    new, folder = desk
+    app = new()
+    read(app, folder)
+    check(app)
+    keep = App._remember
+    monkeypatch.setattr(App, "_remember", lambda self, **kept: (time.sleep(0.3), keep(self, **kept)))
+    report(app, folder)
+    assert app.courses()[0]["step"] == "results"
+
+
+def test_the_settings_are_not_read_while_they_are_replaced(desk, monkeypatch):
+    """Windows refuses to replace a file that is open, and then the course would not be kept."""
+    new, folder = desk
+    app = new()
+    read(app, folder)
+    inside, seen = threading.Event(), []
+    save = app_module.save_own
+
+    def slow(path, write):
+        inside.set()
+        time.sleep(0.2)
+        save(path, write)
+        seen.append("kept")
+
+    monkeypatch.setattr(app_module, "save_own", slow)
+    keeping = threading.Thread(target=lambda: app._remember(x=1))
+    keeping.start()
+    inside.wait(5)
+    app.courses()
+    seen.append("read")
+    keeping.join()
+    assert seen == ["kept", "read"]
 
 
 def test_a_check_changed_in_excel_meanwhile_is_not_approved(desk):

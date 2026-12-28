@@ -19,7 +19,7 @@ ACTUAL = re.compile(r"\s*(?:actual(?:\s+level)?|المستوى\s+الفعلي)\s
 
 
 def kind_of(path: Path) -> str:
-    """model, course, grades, drafts, form, report, specification, paper, students, survey, old, other or unknown.
+    """model, course, grades, drafts, form, report, specification, paper, students, survey, old, shut, other or unknown.
 
     A Word or PDF file that cannot be read is a paper: reading it says what is wrong.
     """
@@ -44,6 +44,9 @@ def _book_kind(path: Path) -> str:
         return "grades"
     try:
         book = _book(path)
+    except InputError:
+        return "shut"  # damaged, locked or taken away
+    try:
         if any(c.value and BANNER in str(c.value) for c in book.worksheets[0]["A"][:5]):
             return "other"  # the matrix that Mateen made
         if is_survey(book):

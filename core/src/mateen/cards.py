@@ -7,7 +7,7 @@ CARDS = {
     "steps": (
         "the order of the work, where to start, what this program does, what comes next",
         "أربع خطوات فوق الصفحة: «الملفات» تعطيني التوصيف وأوراق الأسئلة، «المراجعة» تراجع اللي قرأته وتعتمده، «الدرجات» تعطيني درجات الطلاب، «النتائج» تدقق نموذج TP-154 معبّى وتعتمده.",
-        "Four steps, at the top of the page: in files (الملفات) give me the specification and question papers; in review (المراجعة) check what I read and approve it; in marks (الدرجات) give me the students' marks; in results (النتائج) open the report and the matrix, check them and sign.",
+        "Four steps, at the top of the page: in files (الملفات) give me the specification and question papers; in review (المراجعة) check what I read and approve it; in marks (الدرجات) give me the students' marks; in results (النتائج) check the filled TP-154 form and approve it.",
     ),
     "which_files": (
         "which files are needed, file types, Word, PDF, several papers",
@@ -47,7 +47,7 @@ CARDS = {
     "open_results": (
         "where the report or the matrix is, how to open them, where files are saved, their format",
         "في خطوة «النتائج»: أول شي نموذج TP-154 الرسمي معبّى، وتحته تقرير متين وحساب تحقق كل مخرج ومصدر كل رقم، وجنب كل واحد زر «فتح». وإذا ما عطيتني نسخة فاضية من النموذج، تعطيني إياها من نفس الصفحة. وتلقاها محفوظة في مجلد جديد جنب كشف الدرجات.",
-        "In the last step (النتائج): the report is a Word file and the matrix an Excel file, each with a «فتح» button. They are saved in a new folder beside the grade file.",
+        "In the last step (النتائج): first the official TP-154 form, filled in, and below it Mateen's report, the calculation for each outcome and the source of each figure, each with a «فتح» button. If you have not given me a blank copy of the form, you can give it on the same page. The files are in a new folder beside the grade file.",
     ),
     "suggestions": (
         "accepting, rejecting or editing the suggested texts of the report",
