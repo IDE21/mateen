@@ -99,7 +99,7 @@ _PLAIN_ASKS = (  # subjects found by our own code, where the model often chose a
     (_FORM, "open_results"),
     (r"\b(?:ال)?صيغ(?:ة)?\b|\b(?:file )?(?:formats?|types)\b", "which_files"),
     (r"^(?!.*\b(?:متى|كيف|يعني|معنى|when|how)\b).*\b(?:(?:ال)?مخرجات|مخرج|outcomes?)\b.*\b(?:تحت|فوق|اقل من|اعلى من|ما تحقق|ما تحققت|اضعف|below|under|above|not met|weakest)\b"
-     r"|^(?:(?:show|give|tell) (?:me )?|عطني |وريني |ابي )(?:my |the |ال)?(?:results|نتائج|نتايج|نسب)(?: please)?$|^(?:مين|وش|ايش|which|what) .*\b(?:اضعف|weakest)\b.*\b(?:مخرج|outcome)"
+     r"|^(?:(?:show|give|tell) (?:me )?|what (?:are|were) |عطني |وريني |ابي |وش |ايش |كيف |ما )(?:my |the |ال)?(?:results|نتائج|نتايج|نسب)(?: (?:ال)?(?:مقرر|طلاب|مخرجات)| please)?$|^(?:مين|وش|ايش|which|what) .*\b(?:اضعف|weakest)\b.*\b(?:مخرج|outcome)"
      r"|^(?:which|what|اي|وش|ايش|مين) .*\b(?:outcome|مخرج)\b.*\b(?:worst|lowest|best|highest|اقل|اعلى|اسوا|افضل) ?(?:نسبة|نسبه|نتيجة|نتيجه|واحد|results?|score)?$"
      r"|\b(?:summary of|summari[sz]e|overview of) (?:my |the |our )?results\b|\bملخص (?:ال)?(?:نتائج|نتايج)", "course_results"),
 )

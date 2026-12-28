@@ -157,7 +157,7 @@ def test_who_asks_what_was_not_met_gets_only_that(text):
     assert said.startswith("2.5:") and "1.3:" in said and "3.2:" not in said
 
 
-@pytest.mark.parametrize("text", ["Which outcome did worst?", "أي مخرج أقل نسبة؟", "Give me a summary of my results", "عطني ملخص النتائج"])
+@pytest.mark.parametrize("text", ["Which outcome did worst?", "وش النتائج؟", "وش نتائج المقرر؟", "كيف النتائج؟", "What are my results?", "أي مخرج أقل نسبة؟", "Give me a summary of my results", "عطني ملخص النتائج"])
 def test_who_asks_for_the_figures_in_other_words(text):
     model = Says("something_else")
     assert "49.0%" in talk(text, OWN, model) and not model.asked
@@ -266,7 +266,7 @@ def test_a_question_about_questions_is_not_exam_work(text):
 
 def test_results_are_written_by_the_program():
     model = Says("course_results")
-    said = talk("وش نتائج المقرر؟", RESULTS, model)
+    said = talk("لخص لي أداء المقرر", RESULTS, model)
     assert len(model.asked) == 1  # its reply is not asked for
     lines = said.splitlines()
     assert "82.0%" in lines[0] and "75.0%" in lines[0] and "تحقق" in lines[0]
