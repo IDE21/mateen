@@ -919,3 +919,137 @@ def test_what_every_option_begins_with_is_left_out():
     said = {k: f"Power: {v}" if k != "question" else v for k, v in CHOICE.items()}
     made = write("choice", said, true=[CHOICE["correct"]], close=["Another thing"])
     assert not any(o.startswith("Power:") for o in made.options) and made.answer == CHOICE["correct"]
+
+
+@pytest.mark.parametrize(("right", "wrong"), [
+    ("نبض أقل من 60", "نبض أقل من 50"), ("زيادة الوزن أكثر من كيلوغرامين في ثلاثة أيام", "زيادة الوزن أكثر من كيلوغرامين في يوم واحد"),
+    ("زيادة الوزن أكثر من كيلوغرامين في ثلاثة أيام", "زيادة الوزن أكثر من كيلوغرامين في أسبوع"), ("6.5% فأكثر", "7% فأكثر"),
+    ("A pulse of less than 60", "A pulse of less than 50"), ("At least three days", "At least five days"), ("5 years or more", "10 years or more"),
+])  # fmt: skip
+def test_a_limit_inside_another_limit_is_right_as_well(right, wrong):
+    """Who calls the doctor under 60 calls also under 50."""
+    arabic = language(right) == "ar"
+    call = "يبلغ الطبيب" if arabic else "Call"
+    asks = {"question": "متى يبلغ الطبيب؟" if arabic else "When is the doctor called?", "correct": right, "wrong1": wrong, "wrong2": "بعد النوم" if arabic else "x y", "wrong3": "قبل الأكل" if arabic else "z y"}
+    text = f"متى يبلغ الطبيب\n{right}" if arabic else f"{LECTURE} {right}"
+    with pytest.raises(Refused, match="two right answers"):
+        write("choice", asks, passage=text, true=[right])
+    assert write("choice", {**asks, "question": "ما الحد؟" if arabic else "What is the limit?"}, passage=text, true=[right]).answer == right
+    with pytest.raises(Refused, match="not one change"):
+        write("false", {"correct_statement": f"{call}: {right}", "wrong_statement": f"{call}: {wrong}"}, passage=text, true=[f"{call}: {right}"])
+
+
+def test_plain_numbers_are_no_limits():
+    assert not w._limit_moved("It takes 5 days", "It takes 7 days") and not w._limit_moved("Less than 60 beats", "More than 90 beats")
+    assert not w._limit_moved("More than the first", "More than the second")
+
+
+def test_the_title_and_words_written_twice_are_taken_off():
+    slide = "Thrashing\nThrashing: more time for moving pages than for programs\nThrashing: too many processes"
+    asked = Writer(Model({"question": "Thrashing Explain the phenomenon of thrashing in a system system."})).write(slide, "essay", slide.split("\n")[1], 1).question
+    assert asked == "Explain the phenomenon of thrashing in a system."
+    assert w._once("What is the purpose of the system system?") == "What is the purpose of the system?" and w._once("He had had it 10 10") == "He had had it 10 10"
+
+
+def test_the_idea_that_defines_the_whole_lecture_is_not_a_wrong_option():
+    passage = f"{IDEAS}\nDefinition: Software quality is how well a system meets its needs\nSecurity: Security review looks for ways in"
+
+    class Defined(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                lines = [line.split(". ", 1)[1] for line in prompt.split("\n\n")[0].split("\n")]
+                return {"names": [next((n for n in ("Unit testing", "Load testing", "Software quality", "Security review") if n in line), "-") for line in lines]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    assert "Software quality" in Writer(Defined()).names(passage)
+    with pytest.raises(Refused, match="two right answers"):  # only two are left to stand beside the right one
+        situation(Defined(), passage=passage)
+
+
+@pytest.mark.parametrize("asked", [
+    "Work is given by a formula (force × distance). A force of 15 N moves a box 4 m. Find the work.", "Use the equation work = force × distance. A force of 15 N moves a box 4 m. Find the work.",
+    "حسب المعادلة (السوائل الداخلة ناقص السوائل الخارجة)، إذا دخل 2200 مل وخرج 1800 مل فما التوازن؟",
+])  # fmt: skip
+def test_a_problem_does_not_tell_its_formula(asked):
+    passage = LECTURE if asked[0] < "z" else "توازن السوائل\nالتوازن = السوائل الداخلة - السوائل الخارجة"
+    with pytest.raises(Refused, match="tells the answer"):
+        write("problem", {"question": asked}, passage=passage, sums=[{"expression": "15 * 4", "unit": ""}] * 3)
+
+
+def test_the_same_problem_with_the_same_answer_is_not_asked_twice(exam):
+    text = "A computer system uses a page size of {} bytes. A virtual address of {} is given. {}"
+    assert exam._add(Written("problem", text.format(4096, 12288, "Calculate the page number of this address."), "12288 / 4096 = 3"))
+    assert not exam._add(Written("problem", text.format(8192, 24576, "What is the page number for this address?"), "24576 / 8192 = 3"))
+    assert exam._add(Written("problem", text.format(8192, 40960, "What is the page number for this address?"), "40960 / 8192 = 5"))
+
+
+def test_a_verb_agrees_with_what_follows_it():
+    assert w._agrees("تُعدّ رفع رأس السرير من الإجراءات") == "يُعدّ رفع رأس السرير من الإجراءات" and w._agrees("تعد تقليل الملح مهمًا") == "يعد تقليل الملح مهمًا"
+    for right in ("تعد الرعاية مهمة", "تُعد القاهرة عاصمة", "تعد تقنية جديدة", "يعد رفع الرأس مهمًا"):
+        assert w._agrees(right) == right
+
+
+def test_only_a_name_is_an_idea():
+    passage = "\n".join([
+        "Positioning: Built on one clear difference from competitors", "Positioning map: Two axes that matter to customers", "Strategies: Differentiated: a separate offer for each segment",
+        "Strategies: Concentrated: all effort on one segment only", "Memory: The page table maps each page to its frame", "Nursing care: Weigh the patient every single morning"])  # fmt: skip
+
+    class Whole(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            return {"names": ["Built on one clear difference", "Two axes that matter", "Differentiated: a separate", "Concentrated", "The page table", "Nursing care"]}
+
+    assert Writer(Whole()).names(passage) == ["Differentiated", "Concentrated", "The page table"]
+
+
+def test_a_story_is_not_told_by_me():
+    with pytest.raises(Refused, match="not a new situation"):
+        situation(Teller(f"{STORY} She told me about it."))
+    assert w.MINE.search(flat("أخبرني مريض أن رفع السرير يريحه")) and not w.MINE.search(flat("أخبر المريض الممرضة"))
+
+
+def test_an_essay_question_ends_as_it_should_and_asks_for_what_the_points_hold():
+    slide = "Positioning\nPositioning: The place a product holds in the mind of the customer\nPositioning: Built on one clear difference"
+
+    def asked(question, passage=slide):
+        return Writer(Model({"question": question})).write(passage, "essay", passage.split("\n")[1], 1).question
+
+    assert asked("Why is positioning needed") == "Why is positioning needed?" and asked("Explain positioning") == "Explain positioning."
+    with pytest.raises(Refused, match="not answered"):  # one point is the meaning, so one is left and not two
+        asked("Define positioning and describe its two characteristics.")
+    side = "قصور الجانب الأيمن\nقصور الجانب الأيمن: يتجمع السائل في الأطراف\nقصور الجانب الأيمن: تورم القدمين"
+    assert asked("ما قصور الجانب الأيمن؟", side) == "اشرح قصور الجانب الأيمن."
+    sums = "Page number\nPage number: address / page size\nPage number: Example: address 9000 with pages of 4096 bytes lies in page 2"
+    with pytest.raises(Refused, match="not a question"):
+        write("essay", {"question": "Calculate the page number of address 9000 with pages of 4096 bytes.", "points": ["The address is divided by the page size.", "It is page 2."]}, passage=sums, about="Page number: address / page size")
+
+
+def test_a_statement_is_not_a_line_of_a_slide_without_its_sign():
+    slide = "رقم الحموضة\nرقم الحموضة: أقل من 7 حامضية وأكثر من 7 قلوية"
+    for said in ("رقم الحموضة أقل من 7 حامضية وأكثر من 7 قلوية.", "مثال على رقم الحموضة هو 7."):
+        with pytest.raises(Refused, match="not a statement"):
+            Writer(Model({"statement": said}, true=[said])).write(slide, "true", slide.split("\n")[1], 1)
+
+
+def test_a_false_statement_is_the_true_one_with_a_change():
+    right, wrong = "Organic matter improves soil structure.", "Organic matter raises the soil acidity."
+    assert refused("false", {"correct_statement": right, "wrong_statement": wrong}, true=[right]) == "not one change"
+
+
+def test_two_names_of_one_size_are_not_two_answers():
+    passage = f"{LECTURE}\nFrame: a block of physical memory of the same size as a page\nPage number = address / page size"
+    asks = {**CHOICE, "question": "How is the page number found?", "correct": "The address divided by the page size", "wrong1": "The address divided by the frame size"}
+    with pytest.raises(Refused, match="two right answers"):
+        write("choice", asks, passage=passage, true=[asks["correct"]])
+    assert write("choice", {**asks, "wrong1": "The address divided by the block size"}, passage=passage, true=[asks["correct"]]).answer == asks["correct"]
+
+
+def test_a_made_up_name_with_the_word_of_the_question_is_a_second_answer():
+    passage = f"{LECTURE}\nPublic cloud: shared by many customers over the internet\nPrivate cloud: used by one organisation only"
+    asks = {**CHOICE, "question": "Which cloud is shared by many customers?", "correct": "Public cloud", "wrong1": "Shared cloud", "wrong2": "Private cloud", "wrong3": "Hybrid cloud"}
+    with pytest.raises(Refused, match="two right answers"):
+        write("choice", asks, passage=passage, true=["Public cloud"])
+    assert write("choice", {**asks, "wrong1": "Local cloud"}, passage=passage, true=["Public cloud"]).answer == "Public cloud"
+
+
+def test_bad_nutrition_takes_the_masculine():
+    assert w._agrees("تُعد سوء التغذية من العوامل") == "يُعد سوء التغذية من العوامل"

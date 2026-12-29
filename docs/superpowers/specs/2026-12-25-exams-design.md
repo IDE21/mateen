@@ -442,6 +442,40 @@ The wrong options of a situation come first from the slide of its idea, and what
 
 The one that stays is a misspelt word in the wrong options. Judged by the author; no real lecture.
 
+### Fifth round, 2026-12-30
+
+Question writing again, on invented lectures in the shape of slides, one English and one Arabic in each pair, 42 questions
+asked for each pair. Each question was read and judged strictly by the developer's side, not by an outside reviewer: a slip of
+grammar or spelling, or a second answer that can be defended, makes a question faulty.
+
+| Pair | Offered | Sound | Faulty |
+|---|---|---|---|
+| virtual memory and heart, before this round | 34 | 23 | 11 |
+| the same pair, after the first rules | 30 | 24 | 6 |
+| marketing and soil, seen for the first time, first rules | 35 | 26 | 9 |
+| the same pair, after the second rules | 34 | 30 | 4 |
+| **cloud and wounds, seen for the first time, all the rules frozen** | **35** | **31** | **4** |
+| cloud and wounds with the code from before this round | 34 | 29 | 5 |
+
+The last two lines are the fair comparison, and the gain there is small: 31 against 29 of 42, which one run cannot tell from
+chance. The gain was larger on the harder lectures, but those were used while changing the rules.
+
+New checks, all in the code and none asked of the model:
+
+- an option or a false statement that only moves a limit ("less than 50" beside "less than 60"), unless the limit is asked for;
+- two names of one size, when the lecture says that they are of the same size;
+- wrong options taken from a slide of definitions, names cut out of sentences, and titles of categories used as ideas;
+- a problem that tells its own formula, and the same problem twice;
+- a doubled word, a missing question mark, and "تعد رفع" for "يعد رفع";
+- a story in the first person, a line of a slide offered as a statement, and a false statement that is another sentence.
+
+Two more were added after the last measure, and were not measured on new lectures: a made-up option that repeats the word of the
+question ("Shared cloud" when the question asks which is shared), and "تعد سوء". On 281 earlier choice questions the first of
+them met two, one of them the fault itself.
+
+What stays: misspelt words in Arabic options, slips of grammar in Arabic stories, a pair of facts that do not match in a
+comparison, and a statement that needs the title of its slide to be understood. Nothing here finds these.
+
 ## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`

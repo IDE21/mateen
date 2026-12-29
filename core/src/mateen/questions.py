@@ -13,6 +13,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import date
+from difflib import SequenceMatcher
 from fractions import Fraction
 from functools import partial
 from pathlib import Path
@@ -173,6 +174,10 @@ def _one_fact(one: str, two: str) -> bool:
 def _alike(one: "Item", two: Written) -> bool:
     """One problem in other words, or with one of its numbers changed."""
     asked, again = numbers(one.question), numbers(two.question)
+    words, others = (re.sub(r"\d+", "", flat(x.question)).split() for x in (one, two))
+    value, other = (x.answer.rpartition("=")[2].split()[:1] for x in (one, two))
+    if value == other and SequenceMatcher(None, words, others, False).ratio() > 0.8:
+        return True  # the same story with the same answer at its end
     return numbers(one.answer) == numbers(two.answer) or len(asked) == len(again) > 1 and len(asked - again) < 2
 
 
