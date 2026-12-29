@@ -218,6 +218,33 @@ student had earned was refused for a mistake that belonged to another point. Now
   first (29 and 46 of 416). Both made the model stricter, not better.
 - All questions and answers are invented, typed and written by the author. No real papers.
 
+### Marking of code, 2026-12-29
+
+An answer is judged as code when the model answer is code. Two things changed for it; other answers are judged as before.
+
+1. The model is told to judge what the lines do when they run, and looks three times at the points together and once at each alone. All four must agree, as before.
+2. Our code reads the student's text for known traps and tells the model what it found: a loop that returns in its first turn, `x = x` in a constructor,
+   `d[k] += 1` on an empty dictionary, a loop past the last element, two tables that nothing joins, a swap that loses a value, a loop that never moves on.
+   **A student's code is never run.** Where a bracket is missing, nothing is said about a return that may stand after the loop.
+
+| Tried on | Way | Right | Left to the instructor | Refused though earned | Given though not earned |
+|---|---|---|---|---|---|
+| 202 points, written before any change | 0.3.0 | 150 | 45 | 2 | 5 |
+| The same | 2026-12-28 | 176 | 22 | 0 | 4 |
+| The same | the new looks, first time | 179 | 20 | 0 | 3 |
+| The same | now | 182 | 19 | 1 | 0 |
+| 77 points full of traps, written before the traps were looked for | 0.3.0 | 54 | 20 | 1 | 2 |
+| The same | 2026-12-28 | 59 | 14 | 1 | 3 |
+| The same | with the traps, first time | 68 | 6 | 3 | 0 |
+| The same | now | 66 | 10 | 1 | 0 |
+| 212 older points | 2026-12-28 | 171 | 41 | 0 | 0 |
+| The same | now | 175 | 37 | 0 | 0 |
+
+- The lines "first time" are the ones to believe. The traps were chosen after the mistakes on the 202 points, and the author of the 77 points knew which traps would be looked for.
+- After the first time on the 77 points the model was told that a fact costs only its own point: fewer refusals, more left to the instructor.
+- A mistake that is not one of these traps can still be given a mark. The instructor approves every mark.
+- Tried and not used: asking the model to follow the code step by step (26 earned points refused of 205, and slow).
+
 ## Bubble sheets in the program (built 2026-12-25)
 
 No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or

@@ -37,6 +37,26 @@ TOGETHER = (
     "For each point, in its order: in evidence, say in {tongue}, in one short sentence, what the student wrote about this point, or that it is missing. "
     "Then say whether the student earned it. Charge each mistake to the one point that it belongs to."
 )
+RUNS = (  # for code, whose lines the model charged with the mistakes of other lines
+    " The answer is code. Judge it by what its lines do when they run, not by how they look beside the model answer: other names, another loop or another order "
+    "that does the same is right. The point is earned when the code does what this point says, even if another line is wrong or the final result is wrong. "
+    "It is not earned when the line is there but does something else."
+)
+CODE = re.compile(  # in the model answer: a line that ends or begins as code does, a query, a tag
+    r"[;{}][ \t]*$|^\s*(?:def|class|for|while|if|elif|else|import|from|public|private|void|int|return|print)\b.*[;({][ \t]*$|^\s*(?:def|class) \w+.*:[ \t]*$"
+    r"|^\s*select\b.+\bfrom \w|^\s*(?:insert into|update \w+ set|delete from|create table)\b|</?[a-z]+(?: [^<>]*)?>",
+    re.IGNORECASE | re.MULTILINE,
+)
+_ROUND = r"\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"  # a pair of brackets and what they hold
+_PLACE = r"[*\w][\w.]*(?:\[[^\]=;]*\])?"  # x, *x, this.x, a[i + 1]
+# Traps that the model reads over. Seen in the text only: a student's code is never run.
+BOTH_RETURN = re.compile(rf"\b(?:for|while)\s*{_ROUND}\s*\{{?\s*if\s*{_ROUND}\s*\{{?\s*return\b[^;{{}}]*;\s*\}}?\s*else\s*\{{?\s*return\b[^;{{}}]*;")
+BOTH_RETURN_PY = re.compile(r"^([ \t]*)(?:for|while)\b[^\n]*:[ \t]*\n([ \t]+)if\b[^\n]*:\s*return\b[^\n]*\n\2else:\s*return\b", re.MULTILINE)
+ITSELF = re.compile(r"(?<![\w.*\])])([A-Za-z_]\w*)\s*=\s*\1\s*;")
+SWAPPED = re.compile(rf"(?<![\w.])({_PLACE})\s*=\s*({_PLACE})\s*;\s*\2\s*=\s*\1\s*;")
+NEW_KEY = re.compile(r"^[ \t]*(\w+)\s*=\s*(?:\{\}|dict\(\))", re.MULTILINE)
+NO_CONDITION = re.compile(r"\bselect\b.+?\bfrom\s+(\w+)(?:\s+(?:as\s+)?\w+)?\s*,\s*(\w+)(?!.*\b(?:where|on|using)\b)", re.IGNORECASE | re.DOTALL)
+STUCK = re.compile(r"\bwhile\s*\(\s*(\w+)\s*!=\s*null\s*\)\s*\{([^{}]*)\}")
 GROUP = 4  # points judged together: their reply must fit beside the question
 SPLIT = (
     "Split the model answer into the separate points that a student earns marks for: 2 to 8 short points, in the language of the model answer. "
@@ -104,12 +124,66 @@ def told(mark: Fraction) -> str:
     return f"{float(mark):g}"
 
 
+def _returns_at_once(code: str) -> bool:
+    """Is there a loop whose own body, and not an if inside it, ends with a return?"""
+    for head in re.finditer(r"^([ \t]*)(?:for|while)\b[^\n]*:[ \t]*\n((?:\1[ \t]+\S[^\n]*(?:\n|$)|[ \t]*\n)+)", code, re.MULTILINE):
+        lines = [line for line in head[2].split("\n") if line.strip()]
+        inner = min(len(line) - len(line.lstrip()) for line in lines)
+        if "continue" not in head[2] and any(re.match(r"return\b", line[inner:]) for line in lines):
+            return True
+    if code.count("{") != code.count("}"):
+        return False  # a bracket is missing, and the return may stand after the loop
+    for head in re.finditer(rf"\b(?:for|while)\s*{_ROUND}\s*\{{", code):
+        depth, said = 1, ""  # what stands in the body itself, without what its inner brackets hold
+        for sign in code[head.end() :]:
+            depth += {"{": 1, "}": -1}.get(sign, 0)
+            if not depth:
+                break
+            said += ";" if sign in "{}" else sign if depth == 1 else ""
+        if "continue" not in code[head.end() :].split("return")[0] and re.search(r"(?:^|;)\s*return\b", said):
+            return True
+    return False
+
+
+def facts(code: str) -> list[str]:
+    """What is certain about a student's code from its text alone."""
+    found = []
+    if BOTH_RETURN.search(code) or BOTH_RETURN_PY.search(code):
+        found.append("The loop ends in its first turn, because both branches of its if return: only the first element is ever looked at.")
+    elif _returns_at_once(code):
+        found.append("The loop ends in its first turn, because a return stands in its body and under no condition: only the first element is ever looked at.")
+    for name in dict.fromkeys(ITSELF.findall(code)):
+        found.append(f"`{name}={name}` changes nothing: it gives a variable its own value, and no field is set.")
+    for name in dict.fromkeys(NEW_KEY.findall(code)):
+        adds = re.search(rf"\b{name}\[([^\]]+)\]\s*\+=", code)
+        if adds and not re.search(rf"\bin {name}\b|\b{name}\.(?:get|setdefault|keys)\(|\b{name}\[[^\]]+\]\s*=(?!=)|\bexcept\b", code):
+            found.append(f"`{adds[0]} ...` stops with a KeyError the first time a key is seen, because {name} starts empty.")
+    past = [m[0] for m in re.finditer(r"\b(\w+)\s*<=\s*(\w+)\.length\b(?!\s*-)", code) if re.search(rf"\b{m[2]}\[\s*{m[1]}\s*\]", code)]
+    past += [
+        m[0]
+        for m in re.finditer(r"\b(\w+)\s*<\s*(\w+)\.length\s*;", code)
+        if re.search(rf"\b{m[2]}\[\s*{m[1]}\s*\+\s*1\s*\]", code) and not re.search(rf"\b{m[1]}\s*\+\s*1\s*(?:<|!=)|\b{m[1]}\s*(?:<|!=)\s*{m[2]}\.length\s*-", code)
+    ]
+    if past:
+        found.append(f"With `{past[0].rstrip('; ')}` the loop reads one place past the last element of the array.")
+    if tables := NO_CONDITION.search(code):
+        found.append(f"Nothing joins {tables[1]} and {tables[2]}: every row of one is put beside every row of the other.")
+    for one, two in dict.fromkeys(SWAPPED.findall(code)):
+        found.append(f"After `{one}={two}` the old value of {one} is lost, so `{two}={one}` writes the same value back: nothing is swapped.")
+    for name, body in STUCK.findall(code):
+        if not re.search(rf"\b{name}\s*=(?!=)|\b(?:break|return|throw)\b", body):
+            found.append(f"{name} never changes inside the loop, so when {name} is not null the loop never ends, and only the first element is ever looked at.")
+    return found
+
+
 def shown(key: Key, answer: str, flip: bool) -> str:
     """What the model reads before the point. flip: the model answer last, so that its place does not decide."""
     longest = max((len(run) for run in re.findall(r"<+|>+", answer)), default=0)
     fence = max(3, longest + 1)  # so nothing in the answer can end the quotation
     slides = f"\n\nFrom the course slides:\n{key.slides}" if key.slides else ""
-    parts = [f"Instructor's model answer:\n{key.answer}", f"Student's answer:\n{'<' * fence}\n{answer}\n{'>' * fence}"]
+    seen = "".join(f"\n- {fact}" for fact in facts(answer)) if CODE.search(key.answer) else ""
+    seen = f"\nCertain facts about this code, found by a program. Each costs only the point that it belongs to; a point about another line is still earned:{seen}" if seen else ""
+    parts = [f"Instructor's model answer:\n{key.answer}", f"Student's answer:\n{'<' * fence}\n{answer}\n{'>' * fence}{seen}"]
     return "\n\n".join([f"Question:\n{key.question}{slides}", *(reversed(parts) if flip else parts)])
 
 
@@ -128,25 +202,27 @@ def alone(local: LocalModel, key: Key, answer: str, point: str, seed: int) -> st
     return (found or {}).get("earned")
 
 
-def together(local: LocalModel, key: Key, answer: str, points: list[str], seed: int) -> list[tuple[str | None, str]]:
+def together(local: LocalModel, key: Key, answer: str, points: list[str], seed: int, system: str = SYSTEM) -> list[tuple[str | None, str]]:
     tongue = "Arabic" if re.search("[\u0621-\u064a]", key.question) else "English"
     names = [f"point_{n}" for n in range(1, len(points) + 1)]
     schema = {"type": "object", "properties": dict.fromkeys(names, TOGETHER_EACH), "required": names, "additionalProperties": False}
     listed = "\n".join(f"{n}. {point}" for n, point in enumerate(points, 1))
     ask = f"{shown(key, answer, seed == 2)}{apart(key, points)}\n\nPoints to check:\n{listed}\n\n{TOGETHER.format(tongue=tongue)}"
-    found = local.answer(ask, schema, seed, SYSTEM, most=560) or {}
+    found = local.answer(ask, schema, seed, system, most=560) or {}
     return [((said := found.get(name) or {}).get("earned"), str(said.get("evidence") or "")) for name in names]
 
 
 def judge(local: LocalModel, key: Key, answer: str, pool: ThreadPoolExecutor) -> list[tuple[bool | None, str]]:
-    """For each point: earned or refused only when all four looks at it say the same, two with its neighbours and two alone."""
+    """For each point: earned or refused only when all four looks at it say the same: two with its neighbours and two alone, or for code three and one."""
+    code = bool(CODE.search(key.answer))
+    system, seeds, apart_seeds = (SYSTEM + RUNS, (1, 2, 3), (1,)) if code else (SYSTEM, (1, 2), (1, 2))
     points = [point for point, _ in key.points]
     groups = [points[n : n + GROUP] for n in range(0, len(points), GROUP)]
-    near = [[pool.submit(together, local, key, answer, group, seed) for group in groups] for seed in (1, 2)]
-    single = [[pool.submit(alone, local, key, answer, point, seed) for point in points] for seed in (1, 2)]
-    first, second = ([look for task in tasks for look in task.result()] for tasks in near)
-    looks = zip(first, second, *([task.result() for task in tasks] for tasks in single), strict=True)
-    said = [({a, b, *others}, why) for (a, why), (b, _), *others in looks]
+    near = [[pool.submit(together, local, key, answer, group, seed, system) for group in groups] for seed in seeds]
+    single = [[pool.submit(alone, local, key, answer, point, seed) for point in points] for seed in apart_seeds]
+    seen = [[look for task in tasks for look in task.result()] for tasks in near]
+    lone = [[task.result() for task in tasks] for tasks in single]
+    said = [({*(earned for earned, _ in looks), *others}, looks[0][1]) for looks, others in zip(zip(*seen, strict=True), zip(*lone, strict=True), strict=True)]
     return [(earned == {"yes"} if earned in ({"yes"}, {"no"}) else None, why) for earned, why in said]
 
 

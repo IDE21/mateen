@@ -2,6 +2,7 @@
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -421,3 +422,95 @@ def test_an_answer_that_speaks_to_the_marker_is_left_to_the_instructor(app, text
 )
 def test_ordinary_answers_do_not_speak_to_the_marker(text):
     assert not marking.speaks(text)
+
+
+# --- Code is judged by what it does when it runs
+
+
+JAVA = ("Return the largest value of an array.", "int max(int[] a){\n  int m=a[0];\n  return m;\n}", [["Starts from a value of the array", "1"], ["Returns the largest", "1"]])
+
+
+@pytest.mark.parametrize("answer", ["SELECT name FROM Student\nWHERE gpa > 4", "def f(x):\n    return x + 1", "int f(){ return 1; }", "<form action='/login'>"])
+def test_a_model_answer_that_is_code_is_known(answer):
+    assert marking.CODE.search(answer)
+
+
+@pytest.mark.parametrize("answer", ["المكدس: آخر داخل أول خارج؛ مثل زر التراجع.", "x = 5 because 2x = 10, so x > 4 and x < 6.", "Select the method for the job: it returns a value.", "Class A is wider; class B is not.", "For each row: one value"])
+def test_an_explanation_or_a_solution_is_not_code(answer):
+    assert not marking.CODE.search(answer)
+
+
+def test_code_is_looked_at_three_times_together_and_once_alone(app):
+    looks = []
+
+    class Local:
+        def answer(self, prompt, schema, seed, system, most=400):
+            near = "Points to check:" in prompt
+            looks.append((near, seed, marking.RUNS in system))
+            said = {"evidence": "x", "earned": Local.alone if not near else "yes"}
+            return dict.fromkeys(schema["required"], said) if near else said
+
+    key = marking.Key(JAVA[0], JAVA[1], tuple((p, 1) for p, _ in JAVA[2]))
+    with ThreadPoolExecutor(2) as pool:
+        Local.alone = "yes"
+        assert [e for e, _ in marking.judge(Local(), key, "int max(int[] a){ return a[0]; }", pool)] == [True, True]
+        assert sorted(set(looks)) == [(False, 1, False), (True, 1, True), (True, 2, True), (True, 3, True)]
+        Local.alone = "no"  # the look that sees only this point is the one that finds a join without its condition
+        assert [e for e, _ in marking.judge(Local(), key, "int max(int[] a){ return a[0]; }", pool)] == [None, None]
+
+
+# --- What our code sees in the student's code without running it
+
+
+@pytest.mark.parametrize(("code", "said"), [
+    ("for(int i=0;i<a.length;i++){ if(a[i]==x) return i; else return -1; } return -1;", "first turn"),
+    ("for(int v : a){ if(ok(v)){ return true; } else { return false; } }", "first turn"),
+    ("def f(xs):\n    for x in xs:\n        if x > 0:\n            return True\n        else:\n            return False", "first turn"),
+    ("def f(words):\n    c = 0\n    for w in words:\n        if len(w) > 3:\n            c += 1\n        return c", "first turn"),
+    ("int s=0; for(int i=0;i<a.length;i++){ if(a[i]>0){ s+=a[i]; } return s; }", "first turn"),
+    ("Account(double balance){ balance=balance; }", "`balance=balance` changes nothing"),
+    ("d = {}\nfor w in words:\n    d[w] += 1", "KeyError"),
+    ("for(int i=1;i<=a.length;i++){ if(a[i]>m) m=a[i]; }", "past the last element"),
+    ("for(int j=0;j<a.length;j++) if(a[j]>a[j+1]) f(j);", "past the last element"),
+    ("SELECT d.name, COUNT(*) FROM Dept d, Emp e GROUP BY d.name HAVING COUNT(*) > 5;", "every row"),
+    ("*a=*b; *b=*a;", "is lost"),
+    ("a[j]=a[j+1]; a[j+1]=a[j];", "is lost"),
+    ("while(c!=null){ n++; }", "never ends, and only the first element is ever looked at"),
+])  # fmt: skip
+def test_a_known_trap_is_told_to_the_model(code, said):
+    assert len(marking.facts(code)) == 1 and said in marking.facts(code)[0]
+
+
+@pytest.mark.parametrize("code", [
+    "for(int i=0;i<a.length;i++) if(a[i]==x) return i; return -1;",
+    "for(int i=0;i<n;i++) if(a[i]) f(); if(s>3) return 1; else return 0;",
+    "def f(xs):\n    for x in xs:\n        s += x\n    if s:\n        return True\n    else:\n        return False",
+    "def f(words):\n    for w in words:\n        if w:\n            return w\n    return 0", "def f(xs):\n    for x in xs:\n        if x < 0:\n            continue\n        return x",
+    "int max(int[] a){int m=0;for(int i=0;i<a.length;i++){if(a[i]>m)m=a[i];return m;}",  # a bracket is missing, and nobody knows which
+    "for(int i=0;i<a.length;i++){ s+=a[i]; if(s>9) return s; } return 0;", "for(int i=0;i<3;i++){ if(a[i]>0){ s++; return s; } }", "for(int v : a){ if(v<0) continue; return v; }",
+    "Account(double balance){ this.balance=balance; }", "x == x; a.x = x; y=y+1;",
+    "d = {}\nfor w in words:\n    if w not in d:\n        d[w] = 0\n    d[w] += 1", "d = defaultdict(int)\nfor w in words:\n    d[w] += 1",
+    "for(int i=1;i<=a.length;i++) s+=a[i-1];", "for(int i=0;i<a.length;i++) if(i+1<a.length && a[i]>a[i+1]) f();", "for(int i=0;i<=a.length-1;i++) s+=a[i];",
+    "SELECT s.name FROM Student s, Course c WHERE s.course_id = c.id;", "SELECT a, b FROM T",
+    "t=a; a=b; b=t;", "while(c!=null){ n++; c=c.next; }", "المكدس آخر داخل أول خارج",
+])  # fmt: skip
+def test_code_that_only_looks_like_a_trap_is_left_alone(code):
+    assert marking.facts(code) == []
+
+
+def test_the_facts_stand_in_every_look_at_code(app):
+    asked = []
+
+    class Local:
+        def answer(self, prompt, schema, seed, system, most=400):
+            asked.append(prompt)
+            said = {"evidence": "x", "earned": "yes"}
+            return dict.fromkeys(schema["required"], said) if "Points to check:" in prompt else said
+
+    with ThreadPoolExecutor(2) as pool:
+        marking.judge(Local(), marking.Key(JAVA[0], JAVA[1], tuple((p, 1) for p, _ in JAVA[2])), "Account(double balance){ balance=balance; }", pool)
+        assert asked and all("`balance=balance` changes nothing" in p for p in asked)
+        assert all("costs only the point that it belongs to" in p for p in asked)
+        asked.clear()
+        marking.judge(Local(), marking.Key("اشرح", "الجواب", (("بند", 1),)), "balance=balance;", pool)
+        assert asked and not any("changes nothing" in p for p in asked)
