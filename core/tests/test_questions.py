@@ -9,13 +9,14 @@ import pytest
 from docx import Document
 
 import mateen.questions as q
+import mateen.writer as w
 from mateen.app import App
 from mateen.bubbles import read
 from mateen.intake import read_questions
 from mateen.model import InputError
 from mateen.sheets import _page
 from mateen.questions import outlined
-from mateen.writer import _named, SOLVES, Refused, Writer, Written, compute, kinds, language, numbers, passages, plain, sentences
+from mateen.writer import _named, SOLVES, Refused, Writer, Written, compute, flat, kinds, language, numbers, passages, plain, sentences
 
 LECTURE = "Work and energy\nWork = force × distance, and it is measured in joules. A force of 20 N that moves a box 3 m does 60 J of work."
 FACT = "Power is the rate of doing work, in watts."
@@ -158,6 +159,21 @@ def test_what_a_story_names_is_not_among_its_wrong_options():
 
     made = situation(More(f"{STORY} Her unit testing was done before that."), passage=five)
     assert made.answer == "Load testing" and "Unit testing" not in made.options and "Smoke testing" in made.options
+
+
+def test_the_wrong_options_of_a_situation_come_from_the_slide_of_its_idea_first():
+    slides = "\n".join([*(f"Tests: {n}: {w}" for n, w in (("Unit", "checks one function"), ("Load", "measures many users"), ("Regression", "repeats old tests"))),
+                        *(f"Pricing: {n}: {w}" for n, w in (("Skimming", "high price at first"), ("Bundling", "several products together"), ("Discount", "more for busy hours")))])  # fmt: skip
+
+    class Slides(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": ["Unit", "Load", "Regression", "Skimming", "Bundling", "Discount"]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    for seed in range(1, 9):
+        made = Writer(Slides(idea="Load")).write(slides, "case", "Tests: Load: measures many users", seed)
+        assert {"Unit", "Regression"} < set(made.options)
 
 
 def test_the_meaning_of_a_slide_is_not_asked_when_the_slide_tells_something_else():
@@ -388,7 +404,7 @@ class Fake:
         if kind in ("case", "compare"):
             kind, about, deep = {"case": "true", "compare": "essay"}[kind], f"deep {about}", True
             return Written(kind, about, "", points=["One"], source=about, deep=deep)
-        return Written(kind, f"{kind} {about}", {"false": "The truth", "problem": "2 * 3 = 6"}.get(kind, ""), points=["One", "Two"] if kind == "essay" else [], source=about)
+        return Written(kind, f"{kind} {about}", {"false": f"The truth of {about}", "problem": "2 * 3 = 6"}.get(kind, ""), points=["One", "Two"] if kind == "essay" else [], source=about)
 
 
 @pytest.fixture
@@ -418,6 +434,7 @@ def test_one_problem_in_other_words_is_not_a_second_one(exam):
     one = Written("problem", "A force of 15 N pushes a box 4 m. How much work?", "15 * 4 = 60")
     assert exam._add(one) and not exam._add(Written("problem", "A force of 15 N moves a box 4 m. Find the work.", "4 * 15 = 60 J"))
     assert exam._add(Written("problem", "A force of 12 N moves a box 5 m. Find the work.", "12 * 5 = 60 J"))
+    assert not exam._add(Written("problem", "A force of 12 N moves a box 7 m. Find the work.", "12 * 7 = 84 J"))  # one number changed
 
 
 def test_the_exam_covers_every_lecture_and_no_fact_twice(exam):
@@ -842,3 +859,63 @@ def test_a_wrong_option_does_not_hold_the_right_one():
     assert refused("choice", asks, true=[asks["correct"]]) == "two right answers"
     asks["wrong1"] = "Never what the learner does with help"
     assert write("choice", asks, true=[asks["correct"]]).answer == asks["correct"]
+
+
+def test_a_line_of_a_slide_is_not_a_statement():
+    slide = "High sugar\nHigh sugar: strong thirst and much urine\nHigh sugar: a smell of fruit"
+    right, wrong = "High sugar: strong thirst and much urine", "High sugar: strong hunger and much urine"
+    with pytest.raises(Refused, match="not a statement"):
+        Writer(Model({"correct_statement": right, "wrong_statement": wrong}, true=[right])).write(slide, "false", right, 1)
+    with pytest.raises(Refused, match="not a statement"):
+        Writer(Model({"statement": right}, true=[right])).write(slide, "true", right, 1)
+    said = "High sugar has two signs: strong thirst and much urine"
+    assert Writer(Model({"statement": said}, true=[said])).write(slide, "true", said, 1).question.startswith("High sugar has")
+
+
+@pytest.mark.parametrize(("title", "asked"), [("النوع الأول", "ما النوع الأول؟"), ("المرحلة الثانية", "اشرح المرحلة الثانية."), ("Type 1", "What is type 1?"), ("Second stage", "Describe the second stage.")])
+def test_a_question_says_of_what_it_asks(title, asked):
+    line = "يتوقف البنكرياس عن إفراز الأنسولين" if "؀" < title[0] < "ۿ" else "The pancreas makes no insulin"
+    slide = f"{title}\n{title}: {line}\n{title}: {line} غدا" if "؀" < title[0] < "ۿ" else f"{title}\n{title}: {line}\n{title}: {line} later"
+    with pytest.raises(Refused, match="not a question"):
+        Writer(Model({"question": asked})).write(slide, "essay", f"{title}: {line}", 1)
+
+
+def test_the_place_in_a_list_is_not_asked_in_any_words():
+    assert refused("choice", {**CHOICE, "question": "What is the second pillar of power?"}) == "a place in a list"
+    for asked in ("ما الركن الثاني من أركان القرار؟", "ما المبدا الاول؟", "ما السبب الثالث؟"):
+        assert w.RANKED.search(flat(asked))
+    for asked in ("What is the second step?", "ما الخطوة الثانية؟", "ما المرحلة الاولى؟"):  # these have an order
+        assert not w.RANKED.search(flat(asked))
+
+
+@pytest.mark.parametrize("option", ["between the two", "the latter", "both of them", "ما بين الاثنين", "بينهما"])
+def test_an_option_does_not_point_to_words_that_the_student_does_not_see(option):
+    assert w.POINTS_BACK.fullmatch(flat(option)) and not w.POINTS_BACK.fullmatch(flat("between the two plates"))
+
+
+def test_a_question_with_such_an_option_is_refused():
+    assert refused("choice", {**CHOICE, "correct": "Between the two"}) == "options"
+
+
+def test_a_title_over_two_ideas_is_not_an_idea():
+    passage = f"{IDEAS}\nUnit and load testing are compared here."
+
+    class Two(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            found = super().answer(prompt, schema, seed, system, most)
+            return {"names": [*found["names"], "Unit and load testing"]} if "names" in schema["properties"] else found
+
+    assert "Unit and load testing" not in Writer(Two()).names(passage)
+    assert w.JOINED.search("القرار الفردي والقرار التنظيمي") and not w.JOINED.search("الوحدة الواحدة")
+
+
+def test_a_true_and_a_false_statement_are_not_about_one_fact(exam):
+    assert exam._add(Written("true", "An index does not help when the table is small.", ""))
+    assert not exam._add(Written("false", "An index does not help when a table is large.", "An index does not help when a table is small."))
+    assert exam._add(Written("false", "A hash index can answer a range query.", "A hash index cannot answer a range query."))
+
+
+def test_what_every_option_begins_with_is_left_out():
+    said = {k: f"Power: {v}" if k != "question" else v for k, v in CHOICE.items()}
+    made = write("choice", said, true=[CHOICE["correct"]], close=["Another thing"])
+    assert not any(o.startswith("Power:") for o in made.options) and made.answer == CHOICE["correct"]

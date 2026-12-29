@@ -3,12 +3,15 @@
 The model never sees who wrote an answer, and never gives a total. Measured in docs/superpowers/specs/2026-12-25-exams-design.md.
 """
 
+import io
 import re
 import threading
+import tokenize
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from fractions import Fraction
+from math import log
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -177,25 +180,29 @@ _NUMBER = r"\d+(?:\.\d+)?"
 _RUNG = re.compile(rf"(?:(else\s+if|elif|if)\s*\(?\s*(\w+)\s*([<>]=?)\s*({_NUMBER})\s*\)?\s*:?|(else)\s*:?|)\s*\{{?\s*return\s+('[^']*'|\"[^\"]*\"|-?{_NUMBER})\s*;?\s*\}}?\s*")
 
 
-def _ladder(code: str) -> str:
-    """What a function of nothing but conditions on one number gives for each part of the numbers. Worked out from the text, not run."""
+def _rungs(code: str) -> tuple[str, list[Fraction], Callable[[Fraction], str]] | None:
+    """A function of nothing but conditions on one number: its head, the numbers where it can change, and what it gives for a number. Worked out from the text, not run."""
     head = re.match(r"\s*(?:def \w+\((\w+)\)\s*:|(?:public |static |private )*\w+\s+\w+\s*\(\s*\w+\s+(\w+)\s*\)\s*\{)\s*", code)
     if not head:
-        return ""
+        return None
     name, at, rungs = head[1] or head[2], head.end(), []
     while (rung := _RUNG.match(code, at)) and rung.end() > at:
         if rung[1] and rung[2] != name:
-            return ""
+            return None
         rungs.append((rung[3], Fraction(rung[4]) if rung[4] else None, rung[6]))
         at = rung.end()
     if code[at:].strip(" \n\t}") or len(rungs) < 2 or rungs[-1][0]:
-        return ""
+        return None
 
     def gives(x: Fraction) -> str:
         meets = {"<": lambda n: x < n, "<=": lambda n: x <= n, ">": lambda n: x > n, ">=": lambda n: x >= n, None: lambda n: True}
         return next(said for sign, n, said in rungs if meets[sign](n))
 
-    edges = sorted({n for _, n, _ in rungs if n is not None})
+    return " ".join(re.sub(rf"\b{name}\b", "it", head[0]).split()), sorted({n for _, n, _ in rungs if n is not None}), gives
+
+
+def _table(edges: list[Fraction], gives: Callable[[Fraction], str]) -> list[tuple[str, str]]:
+    """Each part of the numbers in words, and what is given there. Parts beside each other that give the same are one."""
     between = [edges[0] - 1, *((a + b) / 2 for a, b in zip(edges, edges[1:], strict=False)), edges[-1] + 1]
     parts: list[list] = []  # what is given, from where, whether that edge belongs to it, to where, whether that one does
     for n, middle in enumerate(between):
@@ -206,7 +213,7 @@ def _ladder(code: str) -> str:
             else:
                 parts.append([said, *part])
 
-    def told_(low, with_low, high, with_high) -> str:
+    def words(low, with_low, high, with_high) -> str:
         if low is None:
             return "every number" if high is None else f"{'up to' if with_high else 'below'} {told(high)}"
         if high is None:
@@ -215,7 +222,197 @@ def _ladder(code: str) -> str:
             return told(low)
         return f"{'' if with_low else 'above '}{told(low)} to {'' if with_high else 'below '}{told(high)}"
 
-    return "; ".join(f"{told_(*part)}: {said}" for said, *part in parts)
+    return [(words(*part), said) for said, *part in parts]
+
+
+def _ladder(code: str) -> str:
+    found = _rungs(code)
+    return "; ".join(f"{where}: {said}" for where, said in _table(*found[1:])) if found else ""
+
+
+def _beside(model: str, code: str) -> str:
+    """Where two ladders of conditions give different things, or that they never do."""
+    ours, theirs = _rungs(model), _rungs(code)
+    if not ours or not theirs:
+        return ""
+
+    def both(x: Fraction) -> str:
+        right, given = (gives(x).replace('"', "'") for gives in (ours[2], theirs[2]))
+        return "" if right == given else f"{given} instead of {right}"
+
+    apart_ = [f"{where}: {said}" for where, said in _table(sorted({*ours[1], *theirs[1]}), both) if said]
+    return f"Only here it differs from the model answer: {'; '.join(apart_)}." if apart_ else "For every number the function gives what the model answer gives."
+
+
+def _spoken(model: str, point: str) -> str:
+    """The one value of the model's ladder that a point speaks of."""
+    ours = _rungs(model)
+    if not ours or _WAY.search(point):
+        return ""
+    values = {said for _, said in _table(*ours[1:])}
+    found = [v for v in values if re.search(rf"(?<![\w.]){re.escape(v.strip(chr(34) + chr(39)))}(?![\w]|\.\d)", point)]
+    if len(found) != 1 or found[0] in {told(n) for n in ours[1]} or point.startswith("A "):
+        return ""
+    return found[0]
+
+
+def worked_out(model: str, code: str, point: str) -> bool | None:
+    """Whether a ladder of conditions gives a value wherever the model answer gives it, for a point that speaks of that value alone."""
+    value, theirs = _spoken(model, point), _rungs(code)
+    if not value or not theirs:
+        return None
+    ours = _rungs(model)
+    edges = sorted({*ours[1], *theirs[1]})
+    ends = [edges[0] - 2, *edges, edges[-1] + 2]
+    places = [(n, True) for n in edges] + [((a + b) / 2, a // 1 + 1 < b) for a, b in zip(ends, ends[1:], strict=False)]  # and whether a whole number stands there
+    only = re.search(r"\bonly\b|فقط", point)
+    differs = {whole for x, whole in places if (here := ours[2](x) == value) != (theirs[2](x).replace('"', "'") == value.replace('"', "'")) and (here or only)}
+    return True if not differs else False if True in differs else None
+
+
+# --- The model answer in other names
+
+_TOKEN = re.compile(r"""\s+|//[^\n]*|/\*.*?\*/|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\d[\w.]*|[^\W\d]\w*|\+\+|--|<<|>>|[-+*/%&|^=!<>]=|&&|\|\||->|::|.)""", re.DOTALL)
+_QUERY = re.compile(r"\s*(?:select|insert|update|delete|create|alter|drop|with)\b", re.IGNORECASE)
+_NO_TYPE = {"return", "new", "else", "throw", "case", "import", "package", "instanceof", "extends", "implements", "goto", "do", "in", "delete", "class", "enum", "interface", "break", "continue"}
+_STYLE = re.compile(r"\b(?:comment|name|indent|style|readab)|تعليق|تسمي|أسماء|اسم المتغير|ترتيب الكود", re.IGNORECASE)
+_WAY = re.compile(r"\b(?:us(?:es?|ing)|if|elif|else|switch|nested|condition)\b|ستخدم|ستخدام|شرط|متداخل", re.IGNORECASE)
+
+
+def _renamed(tokens: list[str], own: set[str]) -> list[str]:
+    """The names that the code gives itself become numbers in the order they come. One that is also a field of something keeps its name."""
+    own = own - {b for a, b in zip(tokens, tokens[1:], strict=False) if a in (".", "->")}
+    order: dict[str, str] = {}
+    return [order.setdefault(x, f"\0{len(order)}") if x in own else x for x in tokens]
+
+
+def _braced(code: str) -> list[str]:
+    """Java, C and their like: without comments, and with one way to write each of a few things that mean the same."""
+    tokens = [m[1] for m in _TOKEN.finditer(code) if m[1]]
+    kinds: dict[str, str] = {}
+    for n in range(1, len(tokens) - 1):
+        kind = tokens[n - 2] if n > 1 and tokens[n - 2 : n] == ["[", "]"] else tokens[n - 1]
+        if tokens[n].isidentifier() and tokens[n + 1] in ("=", ";", ",", ")", ":", "[") and (kind == "[" and tokens[n - 1] == "]" or kind.isidentifier() and kind not in _NO_TYPE):
+            kinds[tokens[n]] = kind
+    small = {"byte", "short", "char"} & set(tokens)
+    out: list[str] = []
+    n = 0
+    while n < len(tokens):
+        x, after = tokens[n], tokens[n + 1 : n + 5]
+        if out and out[-1] in (";", "{", "}", ")"):
+            if x == "++" and len(after) > 1 and after[1] in (";", ")"):
+                out += [after[0], "+=", "1"]
+                n += 2
+                continue
+            if after[:1] == ["++"] and after[1:2] in ([";"], [")"]):
+                out += [x, "+=", "1"]
+                n += 2
+                continue
+            if after[:3] == ["=", x, "+"] and not small:
+                end = next((k for k in range(n + 4, len(tokens)) if tokens[k] == ";"), None)
+                end = n + 5 if after[3:] and tokens[n + 5 : n + 6] == [")"] else end
+                added = tokens[n + 4 : end] if end else []
+                plain = added and not set(added) & {"+", "-", "<", ">", "=", "?", "!", "&", "|", "&&", "||", "==", "<=", ">=", "!=", '"', ","} and not any(a[0] in "\"'" for a in added)
+                if plain and (added == ["1"] or kinds.get(x) == "double" or not {"double", "float", "long"} & set(tokens)):
+                    out += [x, "+=", *added]
+                    n = end
+                    continue
+        out.append(x)
+        n += 1
+    return _renamed(_unbraced(out), set(kinds))
+
+
+def _after_head(tokens: list[str], at: int) -> bool:
+    """Whether what stands at this place belongs to an if, for, while or else."""
+    if tokens[at - 1] == "else":
+        return True
+    if tokens[at - 1] != ")":
+        return False
+    depth = 0
+    for n in range(at - 1, 0, -1):
+        depth += (tokens[n] == ")") - (tokens[n] == "(")
+        if not depth:
+            return tokens[n - 1] in ("if", "for", "while")
+    return False
+
+
+def _unbraced(tokens: list[str]) -> list[str]:
+    """Without the braces that hold one statement after if, for, while and else. From the last to the first, so the inner ones are gone before the outer are looked at."""
+    for n in range(len(tokens) - 1, 0, -1):
+        if tokens[n] != "{" or not _after_head(tokens, n):
+            continue
+        end = next((k for k in range(n + 1, len(tokens)) if tokens[k] in "{}"), 0)
+        if not end or tokens[end] == "{" or tokens[end + 1 : end + 2] == ["else"]:
+            continue
+        depth, ends = 0, []
+        for k in range(n + 1, end):
+            depth += (tokens[k] == "(") - (tokens[k] == ")")
+            if tokens[k] == ";" and not depth:
+                ends.append(k)
+        if ends == [end - 1] and "else" not in tokens[n:end]:
+            tokens = [*tokens[:n], *tokens[n + 1 : end], *tokens[end + 1 :]]
+    return tokens
+
+
+def _python(code: str) -> list[str] | None:
+    try:
+        read = [x for x in tokenize.generate_tokens(io.StringIO(code.strip() + "\n").readline) if x.type not in (tokenize.COMMENT, tokenize.NL)]
+    except (tokenize.TokenError, SyntaxError, ValueError):
+        return None
+    marks = {tokenize.INDENT: "\0in", tokenize.DEDENT: "\0out", tokenize.NEWLINE: "\0line", tokenize.ENDMARKER: "\0end"}
+    tokens = [marks.get(x.type, x.string) for x in read]
+    own, passed, depth, head = set(), set(), 0, False
+    for n, x in enumerate(tokens):
+        before, after = tokens[n - 1] if n else "\0line", tokens[n + 1] if n + 1 < len(tokens) else ""
+        head = before == "def" or head and before != "\0line" and not (before == ":" and not depth)
+        depth += (x in ("(", "[", "{")) - (x in (")", "]", "}"))
+        if not x.isidentifier():
+            continue
+        if head and depth == 1 and before in ("(", ","):
+            own.add(x)
+        elif depth and after == "=":
+            passed.add(x)
+        elif before in ("\0line", "\0in", "\0out") and after == "=" or before == "for" and after == "in":
+            own.add(x)
+    if {"global", "nonlocal"} & set(tokens):
+        own = set()
+    out: list[str] = []
+    n = 0
+    while n < len(tokens):  # x = x + 1 is x += 1; with a list the two would differ
+        x = tokens[n]
+        if tokens[n + 1 : n + 4] == ["=", x, "+"] and tokens[n + 4 : n + 5] and tokens[n + 4].isdigit() and tokens[n + 5 : n + 6] == ["\0line"] and x.isidentifier():
+            out += [x, "+=", tokens[n + 4]]
+            n += 5
+            continue
+        out.append(x)
+        n += 1
+    return _renamed(out, own - passed)
+
+
+def _plain(code: str) -> list[str] | None:
+    """The code as it is compared: nothing of its look, its comments or the names of its own variables."""
+    if _QUERY.match(code):
+        found = [m[1] for m in _TOKEN.finditer(re.sub(r"--[^\n]*", "", code)) if m[1]]
+        while found and found[-1] == ";":
+            found.pop()
+        return [x if x[0] in "\"'" else x.lower() for x in found]
+    if re.search(r"^[ \t]*(?:def|class|for|while|if|with)\b[^\n{;]*:", code, re.MULTILINE):
+        return _python(code)
+    return _braced(code)
+
+
+def same(model: str, answer: str) -> bool:
+    """Whether the answer is the model answer in other names and another look. Never a guess: whatever differs in anything else is judged."""
+    if not CODE.search(model):
+        return False
+    one, two = _plain(model), _plain(answer)
+    return bool(one) and one == two or _alike(model, answer)
+
+
+def _alike(model: str, answer: str) -> bool:
+    """Two ladders of conditions under one head that give the same for every number."""
+    ours, theirs = _rungs(model), _rungs(answer)
+    return bool(ours and theirs and ours[0] == theirs[0] and not _beside(model, answer).startswith("Only"))
 
 
 def _of_values(code: str) -> list[str]:
@@ -334,6 +531,15 @@ def facts(code: str) -> list[str]:
     ]
     if past:
         found.append(f"With `{past[0].rstrip('; ')}` the loop reads one place past the last element of the array.")
+    for name, a in re.findall(r"^[ \t]*for\s+(\w+)\s+in\s+range\(\s*(?:0\s*,\s*)?len\((\w+)\)\s*\)", code, re.MULTILINE):
+        ahead = re.search(rf"\b{a}\[\s*{name}\s*\+\s*1\s*\]", code) and not re.search(rf"\b{name}\s*(?:\+\s*1\s*)?(?:<|!=|==)|\bbreak\b|\bexcept\b", code)
+        if ahead or re.search(rf"\b{a}\[\s*len\({a}\)\s*-\s*{name}\s*\]", code):
+            found.append(f"With `range(len({a}))` the loop reads one place past the last element of {a}, and stops with an IndexError.")
+    for name, a in re.findall(r"\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*(\w+)\.length\s*;", code):
+        if re.search(rf"\b{a}\[\s*{a}\.length\s*-\s*{name}\s*\]", code):
+            found.append(f"With {name} = 0, `{a}[{a}.length-{name}]` reads one place past the last element of the array.")
+    for one, two in re.findall(r"(?<![\w.])(\w+)\s*=\s*(\w+)\s*(?:;|\n)\s*\2\.next\s*=\s*\1\s*(?:;|\n|$)", code):
+        found.append(f"After `{one}={two}` both are the same node, so `{two}.next={one}` makes the node point to itself: the old nodes are lost.")
     if tables := NO_CONDITION.search(code):
         found.append(f"Nothing joins {tables[1]} and {tables[2]}: every row of one is put beside every row of the other.")
     for one, two in dict.fromkeys(SWAPPED.findall(code)):
@@ -349,7 +555,8 @@ def shown(key: Key, answer: str, flip: bool) -> str:
     longest = max((len(run) for run in re.findall(r"<+|>+", answer)), default=0)
     fence = max(3, longest + 1)  # so nothing in the answer can end the quotation
     slides = f"\n\nFrom the course slides:\n{key.slides}" if key.slides else ""
-    seen = "".join(f"\n- {fact}" for fact in facts(answer)) if CODE.search(key.answer) else ""
+    certain = [*facts(answer), *filter(None, [_beside(key.answer, answer)])] if CODE.search(key.answer) else []
+    seen = "".join(f"\n- {fact}" for fact in certain)
     seen = f"\nCertain facts about this code, found by a program. Each costs only the point that it belongs to; a point about another line is still earned:{seen}" if seen else ""
     parts = [f"Instructor's model answer:\n{key.answer}", f"Student's answer:\n{'<' * fence}\n{answer}\n{'>' * fence}{seen}"]
     return "\n\n".join([f"Question:\n{key.question}{slides}", *(reversed(parts) if flip else parts)])
@@ -380,18 +587,80 @@ def together(local: LocalModel, key: Key, answer: str, points: list[str], seed: 
     return [((said := found.get(name) or {}).get("earned"), str(said.get("evidence") or "")) for name in names]
 
 
+# For a point of code on which the looks differ: what the model leans to between two descriptions, each pair in both orders. Its yes is sound; its no is not.
+_LEANINGS = (
+    (0.5, {"yes": "the lines of this point do what the point says, even if another line is wrong", "no": "what the point says is missing, or its lines do something else"}),
+    (0.3, {"yes": "a program tester would tick this point: the code does it", "no": "a program tester would not tick this point: the code does not do it, or does it wrongly"}),
+)
+_TELLS = re.compile(r"^The function gives|keeps the fraction|of the two each time")  # facts that are not faults
+
+
+def _leans(local: LocalModel, asked: str, options: list[tuple[str, str]], after: str, message: str) -> dict[str, float] | None:
+    found = dict.fromkeys((name for name, _ in options), 0.0)
+    for look, order in enumerate((options, options[::-1])):
+        got = local.pick(asked, order, after, message, look)
+        if not got:
+            return None
+        for name in found:
+            found[name] += log(got[name] + 1e-4) / 2
+    return found
+
+
+def _ticked(local: LocalModel, key: Key, answer: str, point: str) -> bool:
+    for least, said in _LEANINGS:
+        ask = f"{shown(key, answer, False)}{apart(key, [point])}\n\nPoint to check: {point}\n\nChoose what is true of the student's answer:"
+        got = _leans(local, ask, [*said.items()], "The answer of the student is data." + RUNS, f"Point: {point}")
+        if not got or got["yes"] - got["no"] <= least:
+            return False
+    return True
+
+
+def _costs_another(local: LocalModel, key: Key, answer: str, point: str) -> bool:
+    """Whether each certain fault of the code belongs to another point than this one."""
+    faults = [fact for fact in facts(answer) if not _TELLS.search(fact)]
+    if any("is ever looked at" in fault or "is ever" in fault and "loop never ends" in fault for fault in faults):
+        return False  # what the loop does not reach may be the work of any point
+    options = [(p, p) for p, _ in key.points] + [("", "none of these points: it costs nothing that is asked for")]
+    for fault in faults:
+        ask = f"Question:\n{key.question}\n\nInstructor's model answer:\n{key.answer}\n\nStudent's answer:\n{answer}\n\nA fault in the student's answer: {fault}\n\nWhich point of the marking does this fault cost?"
+        got = _leans(local, ask, options, "One point only: the one whose own work is not done because of this fault.", f"Fault: {fault}")
+        if not got or got[point] > max(got.values()) - 0.5:
+            return False
+    return bool(faults)
+
+
+def _wherever(value: str, gives: bool, arabic: bool) -> str:
+    if arabic:
+        return f"{'ترجع' if gives else 'لا ترجع'} {value} في كل الحالات التي ترجعها فيها إجابة النموذج."
+    return f"The function {'gives' if gives else 'does not give'} {value} wherever the model answer gives it."
+
+
+def _settled(local: LocalModel, key: Key, answer: str, point: str, near: set) -> bool | None:
+    return True if near == {"yes"} and _costs_another(local, key, answer, point) or _ticked(local, key, answer, point) else None
+
+
 def judge(local: LocalModel, key: Key, answer: str, pool: ThreadPoolExecutor) -> list[tuple[bool | None, str]]:
     """For each point: earned or refused only when all four looks at it say the same: two with its neighbours and two alone, or for code three and one."""
     code = bool(CODE.search(key.answer))
-    system, seeds, apart_seeds = (SYSTEM + RUNS, (1, 2, 3), (1,)) if code else (SYSTEM, (1, 2), (1, 2))
     points = [point for point, _ in key.points]
+    if same(key.answer, answer) and not any(_STYLE.search(p) or _WAY.search(p) and _alike(key.answer, answer) for p in points):
+        arabic = re.search("[\u0621-\u064a]", key.question)
+        return [(True, "هي إجابة النموذج نفسها، ولو اختلفت أسماء المتغيرات أو الشكل." if arabic else "It is the model answer, whatever its names and its look.")] * len(points)
+    system, seeds, apart_seeds = (SYSTEM + RUNS, (1, 2, 3), (1,)) if code else (SYSTEM, (1, 2), (1, 2))
     groups = [points[n : n + GROUP] for n in range(0, len(points), GROUP)]
     near = [[pool.submit(together, local, key, answer, group, seed, system) for group in groups] for seed in seeds]
     single = [[pool.submit(alone, local, key, answer, point, seed) for point in points] for seed in apart_seeds]
     seen = [[look for task in tasks for look in task.result()] for tasks in near]
     lone = [[task.result() for task in tasks] for tasks in single]
     said = [({*(earned for earned, _ in looks), *others}, looks[0][1]) for looks, others in zip(zip(*seen, strict=True), zip(*lone, strict=True), strict=True)]
-    return [(earned == {"yes"} if earned in ({"yes"}, {"no"}) else None, why) for earned, why in said]
+    found = [(earned == {"yes"} if earned in ({"yes"}, {"no"}) else None, why) for earned, why in said]
+    if not code:
+        return found
+    for n, point in enumerate(points):
+        if (sure := worked_out(key.answer, answer, point)) is not None:
+            found[n] = (sure, _wherever(_spoken(key.answer, point), sure, bool(re.search("[\u0621-\u064a]", key.question))))
+    again = {n: pool.submit(_settled, local, key, answer, points[n], {earned for earned, _ in looks}) for n, looks in enumerate(zip(*seen, strict=True)) if found[n][0] is None}
+    return [(again[n].result() if n in again else earned, why) for n, (earned, why) in enumerate(found)]
 
 
 class Marker:

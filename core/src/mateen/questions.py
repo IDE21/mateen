@@ -166,6 +166,16 @@ def _listed(fact: tuple[str, str, str]) -> bool:
     return not any(about.startswith(f"{title}: {name}: ") for title, names in kinds(passage).items() for name in names)
 
 
+def _one_fact(one: str, two: str) -> bool:
+    return set(flat(one).split()) - {"a", "an", "the"} == set(flat(two).split()) - {"a", "an", "the"}
+
+
+def _alike(one: "Item", two: Written) -> bool:
+    """One problem in other words, or with one of its numbers changed."""
+    asked, again = numbers(one.question), numbers(two.question)
+    return numbers(one.answer) == numbers(two.answer) or len(asked) == len(again) > 1 and len(asked - again) < 2
+
+
 class Exam:
     def __init__(self, engine: str, kept: Path | None = None):
         self.engine, self.kept = engine, kept  # kept: where the questions stay when Mateen closes
@@ -393,8 +403,10 @@ class Exam:
             same = {flat(i.question) for i in self.items} | {flat(i.options[i.right]) for i in self.items if i.options}
             if flat(w.question) in same or w.options and len(flat(w.answer).split()) > 1 and flat(w.answer) in same:
                 return False
-            if w.kind == "problem" and any(i.kind == "problem" and numbers(i.answer) == numbers(w.answer) for i in self.items):
-                return False  # the same numbers and the same value, in other words
+            if w.kind == "problem" and any(i.kind == "problem" and _alike(i, w) for i in self.items):
+                return False
+            if w.kind in ("true", "false") and any(i.kind in ("true", "false") and _one_fact(i.answer or i.question, w.answer or w.question) for i in self.items):
+                return False  # one of the two would tell the other
             if w.pair and w.pair in self._pairs:
                 return False
             self._pairs.add(w.pair)

@@ -115,12 +115,19 @@ DEFINES = re.compile(r"مثال|امثل[هة]|\bexample|تعريف|مفهوم|�
 TOLD = re.compile(r"\b(?:name|state|identify) the (?:subject|topic|title)\b|\bsubject \w+(?: \w+){0,4} answer\b|سم الموضوع|عنوان الشريح[هة]")  # the words of the task itself
 UNTOLD = re.compile(r"\b(?:not|never) (?:\w+ )?(?:mentioned|stated|said|specified|given|described)\b|\b(?:لم|لا) (?:ي|ت)ذكر|غير (?:مذكور|محدد)|unknown")
 ASKS = re.compile(r"^(?:where|when|why|how|what|which|who|متى|اين|لماذا|كيف|ما|ماذا)\b")  # a title such as "Where UDP fits" names nothing
-RANKED = re.compile(r"\b(?:first|second|third|fourth|last) (?:\w+ )?(?:element|item|type|kind|factor|point|component|condition|category)\b|\b(?:ال)?(?:عنصر|نوع|بند|نقط[هة]|عامل|شرط|مكون|فئ[هة]) (ال(?:اول|ثان|ثالث|رابع|اخير)\w*)")
+RANKED = re.compile(r"\b(?:first|second|third|fourth|last) (?:\w+ )?(?:element|item|type|kind|factor|point|component|condition|category|pillar|principle|rule|reason|benefit|advantage|feature|property|part)\b|\b(?:ال)?(?:عنصر|نوع|بند|نقط[هة]|عامل|شرط|مكون|فئ[هة]|ركن|مبدا|قاعد[هة]|سبب|فائد[هة]|ميز[هة]|خاصي[هة]|وظيف[هة]) (ال(?:اول|ثان|ثالث|رابع|اخير)\w*)")
 ORDER = re.compile(r"\b(?:first|second|third|fourth|last)\b")
+POINTS_BACK = re.compile(r"(?:the |in |ما |في )?(?:between (?:the|these|those) two|between them|both(?: of them)?|the (?:former|latter)|former|latter|the same|بينهما|بين (?:الاثنين|النوعين|السابقين)|الاثنان|الاثنين|كلاهما|كليهما|السابق|نفسه)")
+JOINED = re.compile(r"\w\s+(?:and|or|vs|versus|&)\s+\w|\w\s+وال\w+", re.IGNORECASE)  # a title over two ideas
 SOUGHT = re.compile(r"\b(?:calculate|compute|find|determine|what (?:is|are|was|will)|how (?:much|many))\b|(?<!\w)(?:ثم |و)?(?:احسب|اوجد|حدد|كم|ما ه[يو])(?!\w)")
 SEVERAL = re.compile(  # "the mean, the median and the mode", "the work and the power"
     r"\b(?:calculate|compute|find|determine) (?:the )?\w+(?:, (?:the )?\w+)*,? and (?:the )?\w+\b"
     r"|(?:احسب|اوجد|حدد) \w+(?: \w+)?(?:،|,) (?:و ?)?ال\w+(?: \w+)?(?:،|,)? و ?ال\w+|(?:احسب|اوجد|حدد) ال\w+ وال\w+"
+)
+NAMELESS = re.compile(  # words that ask, and names that are a place in a list and no more
+    r"ما|هو|هي|هما|من|في|the|of|is|are|what|explain|describe|define|and|in|\d+"
+    r"|(?:ال)?(?:نوع|مرحل[هة]|خطو[هة]|طريق[هة]|درج[هة]|جزء|قسم|مستوى|مستوي|اول|اولى|اولي|ثاني|ثاني[هة]|ثالث|ثالث[هة]|رابع|رابع[هة]|خامس|خامس[هة])"
+    r"|types?|kinds?|stages?|phases?|steps?|methods?|parts?|levels?|first|second|third|fourth|fifth|one|two|three|i{1,3}|iv"
 )
 MEANING = re.compile(r"^(?:ما معني|ما معنى|ما تعريف|ما المقصود|عرف|define|what is the (?:meaning|definition))\b")
 STRANGE = re.compile(r"[\u0400-\u04ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]")
@@ -177,6 +184,11 @@ def kinds(passage: str) -> dict[str, list[str]]:
         if len(said.split()) > 1 and 0 < len(name.split()) <= 5 and not LABEL.fullmatch(flat(name)):
             found.setdefault(title, []).append(name)
     return {title: names for title, names in found.items() if len({flat(n) for n in names}) == len(names) > 3}
+
+
+def _slide_of(name: str, passage: str) -> str:
+    """The title of the slide that explains an idea, or nothing."""
+    return next((title for title, _, rest in (line.partition(": ") for line in passage.split("\n")) if rest and _starts(name, rest)), "")
 
 
 def language(text: str) -> str:
@@ -363,8 +375,11 @@ class Writer:
 
     def _choice(self, passage: str, tongue: str, a: dict, about: str, seed: int) -> Written:
         options = [re.sub(r"^\(?[A-Da-dأبجده][.):-]\)?\s+", "", a[k]) for k in ("correct", "wrong1", "wrong2", "wrong3")]  # the paper writes the letters
+        begun = {o.partition(": ")[0] for o in options}
+        if len(begun) == 1 and all(": " in o for o in options):  # "Type 2: ..." four times
+            options = [o.partition(": ")[2].strip() for o in options]
         a["correct"] = options[0]
-        if len({_plainly(o) for o in options}) < 4 or not all(flat(o) for o in options):
+        if len({_plainly(o) for o in options}) < 4 or not all(flat(o) and not POINTS_BACK.fullmatch(flat(o)) for o in options):
             raise Refused("options")
         rank = RANKED.search(a["question"].lower().translate(DIGITS))
         if rank and (rank[1] or ORDER.search(rank[0])[0]) not in flat(passage).split():
@@ -417,7 +432,7 @@ class Writer:
             names = {}
             for name, line in zip(found.get("names", []), lines, strict=False):  # an idea stands at the beginning of its line
                 name = untitled(" ".join(name.split()), passage)
-                if 0 < len(flat(name).split()) <= 5 and _starts(name, line) and not LABEL.fullmatch(flat(name.split(":")[0])) and not ASKS.search(flat(name)) and name not in kinds(passage):
+                if 0 < len(flat(name).split()) <= 5 and _starts(name, line) and not LABEL.fullmatch(flat(name.split(":")[0])) and not ASKS.search(flat(name)) and name not in kinds(passage) and not JOINED.search(name):
                     name = " ".join(name.split()).strip(" .:،")
                     names.setdefault(flat(name), name[:1].upper() + name[1:])
             self._names[passage] = list(names.values())
@@ -460,9 +475,9 @@ class Writer:
         if self._yes(passage, f"Situation: {situation}\nExplanation: {about}\nDoes anything in the situation go against this explanation?") != {"no"}:
             raise Refused("another idea fits")
         own = set(_bare(idea))  # "inflation" is also right where "imported inflation" is
-        others = sorted((n for n in names if not set(_bare(n)) <= own), key=lambda n: (-shared(n, idea), random.Random(f"{about} {seed} {n}").random()))
+        others = sorted((n for n in names if not set(_bare(n)) <= own), key=lambda n: (_slide_of(n, passage) != _slide_of(idea, passage), -shared(n, idea), random.Random(f"{about} {seed} {n}").random()))
         wrong = []
-        for other in others:  # those that share a word with the right one first: "unit testing" beside "load testing"
+        for other in others:  # those of the same slide first, then those that share a word with the right one: "unit testing" beside "load testing"
             if len(wrong) < 3 and not _named(other, situation) and self._yes(passage, f"Situation: {situation}\nCould a student defend that this is an example of: {other}?") == {"no"}:
                 wrong.append(other)
         if len(wrong) < 3:
@@ -515,14 +530,14 @@ class Writer:
         return Written("essay", question, "", points=points, source=about, deep=True, pair=tuple(sorted((one, two))))
 
     def _true(self, passage: str, tongue: str, a: dict, about: str, seed: int) -> Written:
-        self._statement(a["statement"], about)
+        self._statement(a["statement"], about, passage)
         if self._states(passage, a["statement"]) != {"yes"}:
             raise Refused("not proved")
         return Written("true", a["statement"], "", source=about)
 
     def _false(self, passage: str, tongue: str, a: dict, about: str, seed: int) -> Written:
         right, wrong = a["correct_statement"], a["wrong_statement"]
-        self._statement(wrong, about)
+        self._statement(wrong, about, passage)
         one, two = flat(right).split(), flat(wrong).split()
         changed = sum(max(i2 - i1, j2 - j1) for what, i1, i2, j1, j2 in SequenceMatcher(None, one, two, False).get_opcodes() if what != "equal")
         if not 1 <= changed <= 4 or set(re.findall(r"\b(?:not|no|never|لا|ليس|ليست|لم|لن|غير)\b", " ".join(two))) - set(one):
@@ -538,7 +553,10 @@ class Writer:
         return Written("false", wrong, right, source=about)
 
     @staticmethod
-    def _statement(text: str, about: str) -> None:
+    def _statement(text: str, about: str, passage: str) -> None:
+        begins, colon, _ = text.partition(":")
+        if colon and any(flat(line.partition(":")[0]) == flat(begins) for line in passage.split("\n") if ":" in line):
+            raise Refused("not a statement")  # a line of a slide with its title
         if re.search(r"[?؟]|\([^)]*(?:true|false|صح|صواب|خط[أا]|t/f)", text.lower()) or re.match(r"هل\b", text):
             raise Refused("not a statement")
         # Facts put together are where a statement goes wrong, and half true is not a fair question.
@@ -559,6 +577,8 @@ class Writer:
         question = trimmed(question, title, passage)
         if TOLD.search(flat(question)) or question.endswith(":") or shared(title, question) < 0.5:
             raise Refused("not a question")  # what was asked of the model, or a question about nothing
+        if all(ASKING.fullmatch(w) or NAMELESS.fullmatch(w) for w in flat(question).translate(DIGITS).split()):
+            raise Refused("not a question")  # "what is type 1?": of what?
         short = question.split("،")[0]
         if tongue == "ar" and len(short.split()) <= 6 and shared(" ".join(w for w in _bare(short) if not ASKING.fullmatch(w)), passage) < 1:
             raise Refused("not a question")  # "تطبيقات الإدارة الحديثة" of a slide that says nothing of "modern"

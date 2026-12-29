@@ -55,6 +55,9 @@ class Judge:
         found = {f"point_{n}": Judge.said("together", line.split(". ", 1)[1], seed) for n, line in enumerate(lines, 1)}
         return found if list(found) == schema["required"] else None
 
+    def pick(self, asked, options, after, message, look):
+        return None
+
     @staticmethod
     def said(kind, point, seed):
         said = Judge.says[point]
@@ -444,6 +447,9 @@ def test_code_is_looked_at_three_times_together_and_once_alone(app):
     looks = []
 
     class Local:
+        def pick(self, *a):
+            return None
+
         def answer(self, prompt, schema, seed, system, most=400):
             near = "Points to check:" in prompt
             looks.append((near, seed, marking.RUNS in system))
@@ -492,6 +498,9 @@ def test_code_is_looked_at_three_times_together_and_once_alone(app):
     ("SELECT d, COUNT(*) FROM E WHERE COUNT(*) > 5 GROUP BY d;", "HAVING"),
     ("SELECT d, COUNT(*) FROM E HAVING COUNT(*) > 5;", "no GROUP BY"),
     ("s[top++]=x;", "before top moves"),
+    ("Node n=new Node(x); head=n; n.next=head;", "point to itself"), ("head = n\nn.next = head", "point to itself"),
+    ("for i in range(len(s)):\n    if s[i] != s[len(s) - i]:\n        return False", "one place past the last"), ("for(int i=0;i<a.length;i++) t+=a[a.length-i];", "one place past the last"),
+    ("for i in range(len(xs)):\n    if xs[i] > xs[i + 1]:\n        return False", "one place past the last"),
     ("double avg(int[] a){ double s=0; for(int v : a) s+=v; return s/a.length; }", "keeps the fraction"),
     ("int m=a[0]; for(int v : a){ if(v<m) m=v; } return m;", "the smaller of the two"),
     ("int m=a[0]; for(int v : a){ if(v>m) m=v; } return m;", "the larger of the two"),
@@ -524,6 +533,12 @@ def test_a_ladder_with_anything_else_in_it_is_not_worked_out(code):
     assert not any("gives" in fact for fact in marking.facts(code))
 
 
+@pytest.mark.parametrize("code", ["n.next=head; head=n;", "a=b; b.next=c;", "head=n; n.next=head.next;", "for i in range(1, len(s)):\n    f(s[len(s) - i])", "for i in range(len(s)):\n    f(s[len(s) - i - 1])", "for i in range(len(s) - 1):\n    f(s[i + 1])",
+                                  "for(int i=1;i<a.length;i++) t+=a[a.length-i];", "for i in range(len(s)):\n    if i + 1 < len(s) and s[i + 1] == 'x':\n        n += 1"])  # fmt: skip
+def test_what_only_looks_like_a_wrong_place_is_not_told(code):
+    assert not [fact for fact in marking.facts(code) if "itself" in fact or "past" in fact]
+
+
 @pytest.mark.parametrize("code", [
     "for(int i=0;i<a.length;i++) if(a[i]==x) return i; return -1;",
     "for(int i=0;i<n;i++) if(a[i]) f(); if(s>3) return 1; else return 0;",
@@ -554,6 +569,9 @@ def test_the_facts_stand_in_every_look_at_code(app):
     asked = []
 
     class Local:
+        def pick(self, *a):
+            return None
+
         def answer(self, prompt, schema, seed, system, most=400):
             asked.append(prompt)
             said = {"evidence": "x", "earned": "yes"}
@@ -566,3 +584,132 @@ def test_the_facts_stand_in_every_look_at_code(app):
         asked.clear()
         marking.judge(Local(), marking.Key("اشرح", "الجواب", (("بند", 1),)), "balance=balance;", pool)
         assert asked and not any("changes nothing" in p for p in asked)
+
+
+# --- An answer that is the model answer, or gives the same everywhere
+
+SUM = "int total(int[] a){\n  int s=0;\n  for(int i=0;i<a.length;i++) s+=a[i];\n  return s;\n}"
+PY = "def letter(g):\n    if g >= 90:\n        return 'A'\n    elif g >= 80:\n        return 'B'\n    else:\n        return 'F'"
+
+
+@pytest.mark.parametrize("key, answer", [
+    (SUM, "int total(int[] numbers) { int sum = 0; for (int k = 0; k < numbers.length; ++k) { sum = sum + numbers[k]; } return sum; }"),
+    (SUM, "int total(int[] a){ // adds them\n int s=0; /* all */ for(int i=0;i<a.length;i=i+1) s+=a[i]; return s; }"),
+    ("def f(xs):\n    n = 0\n    for x in xs:\n        n += 1\n    return n", "def f(items):\n  count = 0\n  for item in items:\n    count = count + 1  # one more\n\n  return count"),
+    ("SELECT name FROM Student WHERE age > 20;", "select name\nfrom student\nwhere age > 20"),
+    (PY, "def letter(g):\n    if g < 80:\n        return 'F'\n    if g < 90:\n        return 'B'\n    return 'A'"),
+])  # fmt: skip
+def test_the_model_answer_in_other_names_is_right(key, answer):
+    assert marking.same(key, answer)
+
+
+@pytest.mark.parametrize("key, answer", [
+    (SUM, "int total(int[] a){ int s=0; for(int i=1;i<a.length;i++) s+=a[i]; return s; }"),
+    (SUM, "int total(int[] a){ int s=0; for(int i=0;i<a.length;i++) s+=a[i]; return i; }"),
+    (SUM, "int total(int[] a){ int s=0; for(int i=0;i<a.length;i++); s+=a[i]; return s; }"),
+    (SUM, "int total(int[] a){ int a=0; for(int a=0;a<a.length;a++) a+=a[a]; return a; }"),  # two names became one
+    (SUM, "long total(int[] a){ int s=0; for(int i=0;i<a.length;i++) s+=a[i]; return s; }"),
+    ("SELECT name FROM Student WHERE age > 20;", "SELECT phone FROM Student WHERE age > 20;"), ("SELECT name FROM Student WHERE city = 'Taif';", "SELECT name FROM Student WHERE city = 'taif';"),
+    ("void f(){ front=front.next; if(front==null) rear=null; }", "void f(){ rear=rear.next; if(rear==null) front=null; }"),  # fields, not names of its own
+    ("Account(double balance){ this.balance=balance; }", "Account(double balance){ balance=balance; }"),
+    ("def f(xs):\n    for x in xs:\n        g(x)\n        h()", "def f(xs):\n    for x in xs:\n        g(x)\n    h()"),
+    ("def f(d):\n    n = 0\n    print('n is', n)", "def f(d):\n    m = 0\n    print('m is', m)"),
+    (PY, "def letter(g):\n    if g > 90:\n        return 'A'\n    elif g >= 80:\n        return 'B'\n    else:\n        return 'F'"),
+    ("A stack is last in, first out.", "A stack is last in, first out."), (SUM, ""), (SUM, "// the same"),
+])  # fmt: skip
+def test_what_differs_in_anything_else_is_judged(key, answer):
+    assert not marking.same(key, answer)
+
+
+def test_the_model_answer_itself_needs_no_model():
+    key = marking.Key("Add them.", SUM, (("Adds all", 1), ("Returns it", 1)))
+    with ThreadPoolExecutor(1) as pool:
+        found = marking.judge(None, key, SUM.replace("s", "s"), pool)
+    assert [earned for earned, _ in found] == [True, True] and all("model answer" in why for _, why in found)
+    arabic = marking.Key("اجمع العناصر", SUM, (("يجمع الكل", 1),))
+    with ThreadPoolExecutor(1) as pool:
+        assert "إجابة النموذج" in marking.judge(None, arabic, SUM, pool)[0][1]
+
+
+def test_where_a_ladder_differs_from_the_model_answer_is_told():
+    key = marking.Key("Grades", PY, (("A from 90", 1),))
+    shown = marking.shown(key, "def letter(g):\n    if g > 90:\n        return 'A'\n    elif g >= 80:\n        return 'B'\n    else:\n        return 'F'", False)
+    assert "Only here it differs from the model answer: 90: 'B' instead of 'A'." in shown
+    assert "differs from the model answer" not in marking.shown(key, PY.replace("g", "x"), False)
+
+
+# --- Points of code on which the looks differ
+
+
+class Torn:
+    """Its looks together say near, its look alone says lone. Between descriptions it leans to yes, and it gives a fault to the point called costs."""
+
+    def __init__(self, near="yes", lone="no", yes=0.5, costs=""):
+        self.near, self.lone, self.yes, self.costs, self.picked = near, lone, yes, costs, 0
+
+    def answer(self, prompt, schema, seed, system, most=400):
+        if "earned" in schema["properties"]:
+            return {"earned": self.lone}
+        said = self.near(seed) if callable(self.near) else self.near
+        return {name: {"evidence": "e", "earned": said} for name in schema["required"]}
+
+    def pick(self, asked, options, after, message, look):
+        self.picked += 1
+        names = [name for name, _ in options]
+        if "yes" in names:
+            return {"yes": self.yes, "no": 1 - self.yes}
+        return {name: 0.9 if self.costs and what == self.costs else 0.02 for name, what in options}
+
+
+COUNTS = marking.Key("Print how many", "def f(xs):\n    n = 0\n    for x in xs:\n        n += 1\n    return n", (("Counts all", 1), ("Returns the count", 1)))
+PRINTS = "def f(xs):\n    n = 0\n    for x in xs:\n        n += 1\n    print(n)"
+
+
+def torn(local, answer=PRINTS, key=COUNTS):
+    with ThreadPoolExecutor(2) as pool:
+        return [earned for earned, _ in marking.judge(local, key, answer, pool)]
+
+
+def test_a_point_is_earned_when_both_descriptions_lean_to_it_clearly():
+    assert torn(Torn(yes=0.9)) == [True, True]
+    assert torn(Torn(yes=0.55)) == torn(Torn(yes=0.1)) == [None, None]
+
+
+def test_the_fault_of_another_point_does_not_cost_this_one():
+    assert torn(Torn(costs="Returns the count")) == [True, None]
+    assert torn(Torn(near=lambda seed: "yes" if seed < 3 else "no", costs="Returns the count")) == [None, None]  # only when no look beside the others doubts it
+    assert torn(Torn(costs="Returns the count"), answer=PRINTS.replace("print", "return ")) == [None, None]  # no fault is certain
+
+
+def test_a_fault_that_keeps_the_loop_from_the_rest_may_cost_any_point():
+    stuck = "int sum(Node head){ int s=0; Node c=head; while(c!=null){ s+=c.value; } return s; }"
+    key = marking.Key("Sum", stuck.replace("s+=c.value;", "s+=c.value; c=c.next;"), (("Counts all", 1), ("Moves on", 1)))
+    assert torn(Torn(costs="Moves on"), stuck, key) == [None, None]
+
+
+def test_points_that_are_agreed_on_and_answers_in_words_are_not_asked_again():
+    agreed, words = Torn(lone="yes"), Torn(yes=0.9)
+    assert torn(agreed) == [True, True] and not agreed.picked
+    assert torn(words, "They are counted.", marking.Key("Explain", "Counting", (("Counts all", 1),))) == [None] and not words.picked
+
+
+FEE = "def fee(age):\n    if age < 6:\n        return 0\n    elif age < 18:\n        return 10\n    else:\n        return 20"
+
+
+@pytest.mark.parametrize("code, point, earned", [
+    (FEE.replace("< 6", "<= 6"), "ترجع 10 من 6 إلى 17", False), (FEE.replace("< 6", "<= 6"), "ترجع 0 لمن هو أقل من 6", True), (FEE.replace("< 6", "<= 6"), "ترجع 0 فقط لمن هو أقل من 6", False),
+    ("def fee(a):\n    if a < 18:\n        return 10\n    elif a < 6:\n        return 0\n    else:\n        return 20", "Returns 0 below 6", False),
+    ("def fee(a):\n    if a >= 18:\n        return 20\n    if a >= 6:\n        return 10\n    return 0", "Returns 10 from 6 to 17", True),
+    (FEE.replace("< 18", "<= 17"), "Returns 10 from 6 to 17", None),  # apart only between 17 and 18: whole years are the same
+    (FEE, "Uses else for 20", None), (FEE, "Returns 0 below 6 and 10 after it", None), (FEE, "Returns the fee", None), (FEE, "Returns a fee from 6", None),
+    ("def fee(age):\n    return 10", "Returns 10 from 6 to 17", None),
+])  # fmt: skip
+def test_what_a_point_says_of_a_ladder_is_worked_out(code, point, earned):
+    assert marking.worked_out(FEE, code, point) is earned
+
+
+def test_what_is_worked_out_goes_before_what_the_model_says():
+    key = marking.Key("Fees", FEE, (("Returns 10 from 6 to 17", 1), ("Returns 0 below 6", 1)))
+    with ThreadPoolExecutor(2) as pool:
+        found = marking.judge(Torn(lone="yes"), key, FEE.replace("< 6", "<= 6"), pool)
+    assert [earned for earned, _ in found] == [False, True] and "10" in found[0][1]

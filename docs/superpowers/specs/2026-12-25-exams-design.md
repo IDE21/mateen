@@ -265,6 +265,27 @@ and a Python function that prints and returns nothing. What a ladder of conditio
 - On tasks that the rules were not written for the gain is small: 47 right where it was 45. The rules help with the mistakes they know, and only with those.
 - What stays: a condition that is off by one (`age <= 6` for `age < 6`), and a point that is right in lines beside a mistake is often left to the instructor.
 
+### Points of code on which the looks differ, 2026-12-29, third round
+
+- **The model answer in other names** is right without asking the model: names of the code's own variables, look, comments, `i++` for `i=i+1`, braces around one statement.
+  Whatever differs in anything else is judged. In 8 sets it met this 3 times, never wrongly.
+- **A ladder of conditions** is compared with the one of the model answer. A point that speaks of one value ("returns B from 80 to 90") is worked out: 18 of 18 right on the two sets that have such points.
+- **When the looks differ**, the model chooses between two descriptions, two pairs, each in both orders. A clear yes to both earns the point. Its no means nothing: it is left to the instructor.
+- **A certain fault costs its own point.** When the looks together say yes and the look alone says no, the model says to which point the fault belongs. Not used when the loop never reaches the other elements.
+- Two more facts: a node that points to itself (`head=n; n.next=head`), and `s[len(s) - i]` from 0.
+
+| Tried on | Way | Right | Left to the instructor | Refused though earned | Given though not earned |
+|---|---|---|---|---|---|
+| 186 points, developed on | before | 146 | 36 | 3 | 1 |
+| The same | now | 160 | 24 | 2 | 0 |
+| 77 points of new tasks, written before this round | before | 64 | 9 | 1 | 3 |
+| The same | first time | 65 | 8 | 1 | 3 |
+| The same | after the last corrections | 64 | 10 | 1 | 2 |
+| 491 older points | before | 423 | 66 | 2 | 0 |
+| The same | now | 422 | 67 | 2 | 0 |
+
+On tasks it was not developed on, this round changed nearly nothing. More rules of this kind will not bring marking of code much further: what is left needs a better reader of code than this model.
+
 ## Bubble sheets in the program (built 2026-12-25)
 
 No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or
@@ -382,6 +403,21 @@ Six lectures were written for this. The faults found in the first two, then in t
 | 4 older in full sentences | 39 of 84, 38 before | not counted again |
 
 Judged by the author; no real lecture. What stays: a situation that is simple or odd, options from other parts of the lecture, and an essay question as wide as the title of its slide.
+
+### Fourth round, 2026-12-29
+
+Refused now: a line of a slide with its title as a true or false statement, "what is type 1?", a true and a false statement about one fact, the second of things that have no order,
+an option such as "between the two", a title over two ideas as the idea of a situation, a problem with one number changed.
+The wrong options of a situation come first from the slide of its idea, and what all four options begin with is left out.
+
+| Lectures | Offered | Faulty |
+|---|---|---|
+| 2 new, before these rules | 34 of 42 | 5 |
+| 2 others, first time with the first of them | 32 of 42 | 4 |
+| The same 2, after the rest | 32 of 42 | 1 |
+| 4 older in the shape of slides | 67 of 84, 67 before | not counted again |
+
+The one that stays is a misspelt word in the wrong options. Judged by the author; no real lecture.
 
 ## Changed in 0.3.0
 
