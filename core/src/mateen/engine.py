@@ -197,21 +197,40 @@ class LocalModel:
 
     def link(self, outcomes: str, question: str, schema: dict, seed: int) -> dict | None:
         """One try at one question. A try always uses the same slot, which has its outcomes read already."""
+        if "examples" in schema.get("properties", {}):  # to write, not to choose
+            return self.answer(f"{outcomes}\n\n{question}", schema, seed, most=200)
         system = f"{LINKING}\n\n{outcomes}"
         if codes := schema.get("properties", {}).get("outcome", {}).get("enum"):
             letters = _letters(outcomes, codes)
             for code, letter in letters.items():
                 system = re.sub(rf"^{re.escape(code)}: ", f"{letter}: ", system, count=1, flags=re.MULTILINE)
-            found = self._choose(system, question, list(letters.values()), seed - 1)
+            found = self._choose(system, question, list(letters.values()), (seed - 1) % (SLOTS - 1))
             back = {letter: code for code, letter in letters.items()}
-            return found and {**found, "outcome": back[found["outcome"]]}
+            chances = {"chances": {back[letter]: chance for letter, chance in found["chances"].items()}} if found and "chances" in found else {}
+            return found and {**found, **chances, "outcome": back[found["outcome"]]}
         # Yes or no: with the codes, because with letters more questions of other courses passed. In a slot of its own,
         # or the engine would read all the outcomes again each time the question changes.
-        # Not shortened as the outcome is: that turned some doubtful "no" into "yes", and filled a wrong outcome.
-        return self.answer(question, schema, seed, system, slot=(seed - 1 + SLOTS // 2) % SLOTS)
+        return self._yes(system, question)
+
+    def _yes(self, system: str, question: str) -> dict | None:
+        """Yes or no, and how likely yes was against no."""
+        body = {
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": '{\n  "answer": "'},
+            ],
+            "temperature": 0, "id_slot": SLOTS - 1, "max_tokens": 1, "logprobs": True, "top_logprobs": 20,
+        }  # fmt: skip
+        try:
+            seen = {x["token"]: math.exp(x["logprob"]) for x in json.loads(self._reply(body))["choices"][0]["logprobs"]["content"][0]["top_logprobs"]}
+            yes, no = seen.get("yes", 0.0), seen.get("no", 0.0)
+            return {"answer": "yes" if yes >= no else "no", "chance": yes / (yes + no)}
+        except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError):
+            return None
 
     def _choose(self, system: str, question: str, codes: list[str], slot: int) -> dict | None:
-        """The outcome, and how likely the model found it. It writes the code only: the rest is written for it."""
+        """The outcome, and how likely the model found it and each of the others. It writes the code only: the rest is written for it."""
         begun = '{\n  "outcome": "'
         letters = all(len(c) == 1 for c in codes)  # then the first token is the whole choice
         body = {
@@ -224,6 +243,7 @@ class LocalModel:
             "id_slot": slot,
             "max_tokens": 1 if letters else 40,
             "logprobs": True,
+            "top_logprobs": 40,
             "grammar": "root ::= " + " | ".join(json.dumps(f'{c}"', ensure_ascii=False) for c in codes),
         }
         reply = self._reply(body)
@@ -239,7 +259,13 @@ class LocalModel:
                 if at < last:
                     chance += token["logprob"]
                 at += len(token["token"])
-            return {"outcome": code, "sure": math.exp(chance)}
+            found = {"outcome": code, "sure": math.exp(chance)}
+            if letters and (others := choice["logprobs"]["content"][0].get("top_logprobs")):
+                seen = {x["token"]: math.exp(x["logprob"]) for x in others}
+                whole = sum(seen.get(c, 0) for c in codes)
+                if whole > 0:
+                    found["chances"] = {c: seen.get(c, 0) / whole for c in codes}
+            return found
         except (ValueError, KeyError, IndexError, TypeError):
             return None
 

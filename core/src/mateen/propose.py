@@ -10,15 +10,33 @@ from dataclasses import replace
 
 from .intake import DIGITS, FoundClo, Question, key_words
 
-SLOTS = 5  # requests the engine answers side by side
-TRIES = 2  # at each question: the outcomes in one order, then from the end
-CLEAR = 0.8  # how likely two equal answers must be to need no second look: measured, see the design
-LIKELY = 0.55  # how likely two equal answers must be when the model chooses between its own earlier answers
+SLOTS = 5  # requests the engine answers side by side: four looks, and the question whether it belongs here
+LOOKS = 4  # at each question at once: the outcomes alone and with examples, each in one order and from the end
+ENOUGH = 1.0  # how far the first outcome must lead the next after four looks: the mean of ln(chance), measured, see the design
+SETTLED = 0.4  # the same after eight looks
+CLEAR = 0.8  # how likely an outcome must be in both looks without examples to need no question whether it belongs here
+HERE = 0.4  # a paper belongs to this course when its questions do, on the mean, with at least this chance
+STRANGE = 0.25  # a question under this chance gets a warning
 LONGEST = 3000  # characters of one question shown to the model
 
 
 ASK = "Which one outcome does this question measure? Choose the closest one."
-AGAIN = "Read the question again. Which outcome would the instructor write beside it?"
+SUBJECT = (
+    "Which one outcome does this question measure? Look first at the subject of the question and find the outcomes that speak of that subject. "
+    "If more than one does, look at what the student must do: say or explain what is known, work something out, build or write something, judge, or behave."
+)
+EXAMPLES = (
+    "Write three short exam questions that measure this outcome and no other one in the list, about three different things. "
+    "At most 12 words each. In the language of the outcome."
+)
+OTHERS = (  # for a question that is still close: they name other things than the first three do
+    "Write three short exam questions that measure this outcome and no other one in the list. Each asks about another specific thing that is taught under it, "
+    "and names that thing instead of repeating the words of the outcome. At most 12 words each. In the language of the outcome."
+)
+THREE = {
+    "type": "object", "properties": {"examples": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3}},
+    "required": ["examples"], "additionalProperties": False,
+}  # fmt: skip
 BELONGS = "Is this question about the subject of this course? Answer yes, or no when it comes from another field."
 
 
@@ -81,27 +99,22 @@ def propose(
     questions: list[Question], clos: list[FoundClo], ask: Callable[[str, str, dict, int], dict | None],
     done: Callable[[int], None] = lambda n: None,
 ) -> list[Question]:  # fmt: skip
-    """Ask twice, the second time with the outcomes from the end. Equal and likely answers fill the outcome.
+    """Look at each question four times, and add up how likely each outcome was every time.
 
-    When asked directly the model is always sure. Where it only guesses, its answer changes with the order
-    or had little chance ("sure"). Equal answers with little chance are asked for again in other words, and
-    all four must be the same. Different answers go to a last choice between those outcomes alone, in both
-    orders: it counts if both agree on the one that was likelier before. The model can still send a question from another course to one outcome, so
-    those are also asked about separately and settled for the whole paper: one doubtful question keeps its
-    outcome and gets a warning.
+    The model first writes three examples of questions for each outcome: two looks have them and two do not.
+    A question whose first outcome does not lead clearly gets four more looks with other examples,
+    and stays empty if two outcomes are still close. The model can send a question from another course
+    to one outcome, so a question that was not clear without the examples is also asked about separately,
+    and that is settled for the whole paper: one doubtful question keeps its outcome and gets a warning.
     """
     texts = {c.code: c.text for c in clos if c.code}
     asked = [n for n, q in enumerate(questions) if texts and not q.codes]
-    answers: dict[int, list[tuple]] = {n: [] for n in asked}  # (outcome or None, how likely it was)
-    belongs: dict[int, bool] = {}
-    unsure: list[int] = []
-    torn: dict[int, list[str]] = {}  # different answers: the outcomes named
-    last: dict[int, list[tuple]] = {}  # the choice between those
+    looks: dict[int, list[dict[str, float] | None]] = {n: [] for n in asked}  # how likely each outcome was
+    belongs: dict[int, float] = {}  # how likely it is a question of this course
+    waits: dict[int, int] = {}  # answers that a question still needs
     ready, lock, failed = len(questions) - len(asked), threading.Lock(), threading.Event()
     left = set(asked)
-
-    def agreed(n: int) -> bool:
-        return len({code for code, _ in answers[n]}) == 1 and answers[n][0][0] is not None
+    shown = {n: _for_a_student(questions[n].text, list(texts.values())) for n in asked}
 
     def count(n: int) -> None:
         nonlocal ready
@@ -109,78 +122,76 @@ def propose(
         left.discard(n)
         done(ready)
 
-    def chances(n: int) -> dict[str, float]:
-        """The outcomes named so far, the likeliest first."""
-        chance: dict[str, float] = {}
-        for code, sure in answers[n]:
-            if code:
-                chance[code] = chance.get(code, 0) + sure
-        return dict(sorted(chance.items(), key=lambda x: (-x[1], x[0])))
+    def ranked(n: int) -> list[tuple[str, float]]:
+        """The outcomes, the likeliest first, by the mean of ln(chance) in the looks that could be read."""
+        seen = [look for look in looks[n] if look]
+        means = {c: sum(math.log(look.get(c, 0) + 1e-4) for look in seen) / len(seen) for c in texts} if seen else {}
+        return sorted(means.items(), key=lambda x: (-x[1], x[0]))
 
-    def settle(n: int) -> None:
-        """After its last ordinary answer a question is finished, or goes to the choice between its answers."""
-        named = [c for c in texts if c in chances(n)]
-        if len(named) > 1 and not _for_a_student(questions[n].text, list(texts.values()))[1]:
-            torn[n], last[n] = named, []
-        else:
-            count(n)
+    def leads(n: int, limit: float) -> bool:
+        order = ranked(n)
+        return None not in looks[n] and bool(order) and (len(order) == 1 or order[0][1] - order[1][1] >= limit)
 
-    def outcomes(seed: int, among: list[str] | None = None) -> tuple[str, list[str]]:
-        order = among or list(texts)
-        if not among:
-            random.Random(1).shuffle(order)
-        order = order[::-1] if seed % 2 == 0 else order
-        return "Course learning outcomes:\n" + "\n".join(f"{code}: {texts[code]}" for code in order), order
+    def example(code: str, words: str) -> str:
+        found = ask(listed(list(texts), texts), f"Think of the outcome {code}: {texts[code]}\n{words}", THREE, 1)
+        found = found.get("examples") if isinstance(found, dict) else None
+        some = " / ".join(" ".join(str(x).split()) for x in found)[:300] if isinstance(found, list) else ""
+        return f"{texts[code]} (for example: {some})" if some else texts[code]
+
+    def examples(words: str) -> dict[str, str]:
+        with ThreadPoolExecutor(LOOKS) as pool:
+            return dict(zip(texts, pool.map(lambda code: example(code, words), texts), strict=True))
+
+    def listed(order: list[str], words: dict[str, str]) -> str:
+        return "Course learning outcomes:\n" + "\n".join(f"{code}: {words[code]}" for code in order)
 
     def show(n: int) -> str:
-        return f"Question:\n{_for_a_student(questions[n].text, list(texts.values()))[0][:LONGEST]}\n\n"
+        return f"Question:\n{shown[n][0][:LONGEST]}\n\n"
 
-    def choose(n: int, seed: int, words: str, to: list[tuple], among: list[str] | None = None) -> None:
-        text, order = outcomes(seed, among)
-        answer = ask(text, show(n) + words, _one_of("outcome", order), seed)
+    def look(n: int, seed: int) -> None:
+        order = list(texts)
+        random.Random(2 if seed > LOOKS + 2 else 1).shuffle(order)
+        order = order[::-1] if seed % 2 == 0 else order
+        words = wide if seed > 2 else texts
+        answer = ask(listed(order, words), show(n) + (SUBJECT if seed > 2 else ASK), _one_of("outcome", order), seed)
         code = answer.get("outcome") if isinstance(answer, dict) else None
+        chances = None
+        if code in texts:
+            sure = answer.get("sure", 1)
+            chances = answer.get("chances") or {c: sure if c == code else (1 - sure) / max(len(texts) - 1, 1) for c in texts}
         with lock:
-            to.append((code, answer.get("sure", 1)) if code in order else (None, 0))
+            looks[n].append(chances)
+            if seed <= 2:
+                alone[n].append(max(chances, key=chances.get) if chances and max(chances.values()) >= CLEAR else "")
+            finished(n)
 
     def fits(n: int, seed: int) -> None:
-        text, _ = outcomes(seed)
-        answer = ask(text, show(n) + BELONGS, _one_of("answer", ["yes", "no"]), seed)
-        belongs[n] = isinstance(answer, dict) and answer.get("answer") == "yes"
-
-    def first(n: int, seed: int) -> None:
-        choose(n, seed, ASK, answers[n])
+        answer = ask(listed(list(texts), texts), show(n) + BELONGS, _one_of("answer", ["yes", "no"]), seed)
         with lock:
-            if len(answers[n]) < TRIES:
+            belongs[n] = answer.get("chance", float(answer.get("answer") == "yes")) if isinstance(answer, dict) else 0.0
+            finished(n)
+
+    def finished(n: int) -> None:
+        """One answer more. After the first four looks a question is settled, or waits for the others."""
+        waits[n] -= 1
+        if waits[n]:
+            return
+        if n not in once:
+            once.add(n)
+            if not alone[n][0] or alone[n][0] != alone[n][1]:
+                doubtful.append(n)
+            more = not leads(n, ENOUGH) and None not in looks[n] and not shown[n][1]
+            waits[n] = LOOKS * more + (n in doubtful[-1:])
+            if more:
+                close.append(n)
+            if waits[n]:
                 return
-            if agreed(n) and math.prod(chance for _, chance in answers[n]) < CLEAR**TRIES:
-                unsure.append(n)
-                return
-            if agreed(n):
-                belongs[n] = True  # no clear answer was ever given for a question from another field
-                count(n)
-            else:
-                settle(n)
+        count(n)
 
-    def second(n: int, seed: int) -> None:
-        if unsure.index(n) % TRIES == seed - 1:  # the tries share this work equally
-            fits(n, seed)
-        choose(n, seed, AGAIN, answers[n])
-        with lock:
-            if len(answers[n]) == 2 * TRIES:
-                count(n) if agreed(n) else settle(n)
-
-    def third(n: int, seed: int) -> None:
-        if n not in known and list(torn).index(n) % TRIES == seed - 1:
-            fits(n, seed)
-        choose(n, seed, ASK, last[n], torn[n])
-        with lock:
-            if len(last[n]) == TRIES:
-                count(n)
-
-    def side_by_side(step: Callable[[int, int], None], numbers: list[int]) -> None:
+    def side_by_side(work: list[tuple[Callable[[int, int], None], list[int], int]]) -> None:
         """One order for all the questions: what the model read of the outcomes serves every one."""
 
-        def one(seed: int) -> None:
+        def one(step: Callable[[int, int], None], numbers: list[int], seed: int) -> None:
             for n in numbers:
                 if failed.is_set():
                     return
@@ -190,41 +201,49 @@ def propose(
                     failed.set()
                     raise
 
-        with ThreadPoolExecutor(TRIES) as pool:
-            list(pool.map(one, range(1, TRIES + 1)))
+        with ThreadPoolExecutor(len(work)) as pool:
+            for task in [pool.submit(one, *each) for each in work]:
+                task.result()
 
+    alone: dict[int, list[str]] = {n: [] for n in asked}  # what the looks without examples found clear
+    once: set[int] = set()  # had their first four looks
+    doubtful: list[int] = []
+    close: list[int] = []
     error = None
     try:
-        side_by_side(first, asked)
-        side_by_side(second, unsure)
-        known = set(belongs)
-        side_by_side(third, sorted(torn, key=torn.get))  # the same outcomes one after another are read once
+        if asked:
+            wide = examples(EXAMPLES)
+            waits = dict.fromkeys(asked, LOOKS)
+            side_by_side([(look, asked, seed) for seed in range(1, LOOKS + 1)])
+            again = sorted(close)
+            wide = examples(OTHERS) if again else wide
+            side_by_side([*((look, again, LOOKS + seed) for seed in range(1, LOOKS + 1)), (fits, sorted(doubtful), 1)])
     except Exception as e:
         error = e
-    papers: dict[str, list[bool]] = {}
-    for n, own in belongs.items():
-        papers.setdefault(_paper(questions[n]), []).append(own)
-    foreign = {name for name, own in papers.items() if 2 * sum(own) < len(own)}
+    papers: dict[str, list[float]] = {}
+    for n in asked:
+        if n not in left:
+            papers.setdefault(_paper(questions[n]), []).append(belongs.get(n, 1.0))
+    foreign = {name for name, own in papers.items() if sum(own) < HERE * len(own)}
     out = list(questions)
-    for n in answers:
+    for n in asked:
         if n in left:
             out[n] = replace(out[n], note=f"The model stopped before this question. {out[n].note}".strip())
             continue
-        named = list(chances(n))  # the likeliest first: often one press is enough
-        seen = ", ".join(named)
-        if n in torn and belongs[n] and _paper(out[n]) not in foreign and {code for code, _ in last[n]} == {named[0]} and math.prod(p for _, p in last[n]) >= LIKELY**TRIES:
-            out[n] = replace(out[n], outcome=named[0])
-        elif agreed(n) and _paper(out[n]) not in foreign:
-            note = "" if belongs[n] else "This may not be a question of this course."
-            out[n] = replace(out[n], outcome=seen, note=f"{note} {out[n].note}".strip())
+        order = ranked(n)
+        first = order[0][0] if order else ""
+        if leads(n, ENOUGH if len(looks[n]) == LOOKS else SETTLED):
+            if _paper(out[n]) in foreign:
+                note, first = f"This paper may not belong to this course. The closest outcome is {first}.", ""
+            else:
+                note = "" if belongs.get(n, 1.0) >= STRANGE else "This may not be a question of this course."
+            out[n] = replace(out[n], outcome=first)
         else:
-            note = f"Mateen's tries gave different outcomes: {seen}." if seen else "The model gave no answer."
-            if agreed(n):
-                note = f"This paper may not belong to this course. The closest outcome is {seen}."
-            out[n] = replace(out[n], note=f"{note} {out[n].note}".strip())
-    for n in asked:
-        if said := _for_a_student(questions[n].text, list(texts.values()))[1]:
-            out[n] = replace(out[n], note=f"{said} {out[n].note}".strip())
+            near = [c for c, mean in order if mean >= order[0][1] - 2][:3]  # often one press is enough
+            note = f"Mateen's tries gave different outcomes: {', '.join(near if len(near) > 1 else [c for c, _ in order[:2]])}." if order else "The model gave no answer."
+        out[n] = replace(out[n], note=f"{note} {out[n].note}".strip())
+        if shown[n][1]:
+            out[n] = replace(out[n], note=f"{shown[n][1]} {out[n].note}".strip())
     if error:
         raise Interrupted(error, out, sorted(left)) from error
     return out

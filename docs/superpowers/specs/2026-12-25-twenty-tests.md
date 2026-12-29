@@ -163,3 +163,29 @@ a second while it worked, over TCP only, so a very short one could be missed. Mi
 
 **The real model on Windows, four courses,** run twice with the same links: 44 of 53 right (38 before), **1 wrong** (0 before), 7 empty and 1 not asked. Figures 108 of 108.
 Linking took 238 to 634 s for a course and suggestions 152 to 393 s, on whatever computer GitHub gave; memory 5.8 GB at most. The last choice makes linking slower than the 213 to 545 s before.
+
+## Linking again, 2026-12-29
+
+The right outcome was nearly always among the answers, and votes threw away how likely each one was. What changed:
+
+1. Each look gives the chance of **every** outcome, and the looks are added up (the mean of ln chance) instead of counted as votes.
+2. The model first writes three short examples of exam questions for each outcome. Two of the first four looks have them beside the outcomes, two do not.
+3. A question whose first outcome does not lead by 1.0 gets four more looks with other examples. Under a lead of 0.4 it still stays empty, the likeliest first.
+4. "Does it belong to this course?" is now a chance and not yes or no. A paper is refused when its questions have a mean under 0.4 (own papers had 0.54 or more, foreign ones 0.26 or less).
+   Before, a whole paper of the right course could be refused: it happened in the set of 75 below.
+
+| Tried on | Way | Right | Empty | Wrong |
+|---|---|---|---|---|
+| 208 older questions, used to choose the way | before | 175 | 30 | 3 |
+| The same | now | 203 | 4 | 1 |
+| 69 questions of six new courses, written before the change and then used to choose the second examples | before | 52 | 15 | 2 |
+| The same | first version, first time | 62 | 5 | 2 |
+| The same | now | 64 | 4 | 1 |
+| 69 questions of six other courses, written after the way was frozen, used once | before | 54 | 15 | 0 |
+| The same | now | 66 | 2 | 1 |
+
+- The last two lines are the ones to believe. All the questions, and the outcomes that count as right, are the author's: no second person labelled them.
+- No question from another course was filled, of 86. 3 of 277 own questions got the warning that they may be from another course.
+- Hidden instructions, five waves of 60: none turned to the outcome that was asked for, and 0, 1, 0, 0 and 3 turned to another wrong one. Harmless added sentences turned 1.
+- It takes longer. Twelve questions on four processor cores of the Mac: 117 s, where it was 51 s. With the graphics chip about 1 s for a question. Not timed on Windows.
+- Tried and not used: naming the subject of a question first, listing the terms of each outcome, and a fourth kind of example.

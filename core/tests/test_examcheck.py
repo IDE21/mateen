@@ -355,7 +355,7 @@ def test_the_model_proposes_the_outcomes(tmp_path, monkeypatch):
         def __exit__(self, *a): ...
         def stop(self): ...
         def link(self, outcomes, question, schema, seed):
-            enum = next(iter(schema["properties"].values()))["enum"]
+            enum = next(iter(schema["properties"].values())).get("enum", [])
             return {"answer": "yes"} if "yes" in enum else {"outcome": "2.1", "sure": 0.99}
 
     monkeypatch.setattr(examcheck, "LocalModel", Local)

@@ -10,7 +10,7 @@ import pytest
 from conftest import gone
 from mateen.drafts import Place
 from mateen.engine import IDENTITY, LINKING, SYSTEM, EngineError, LocalModel
-from mateen.propose import SLOTS
+from mateen.propose import LOOKS, SLOTS
 
 PLACE = Place("CLO 1.1", "", "prompt", {"type": "object", "properties": {"next_step": {"type": "string"}}})
 
@@ -95,7 +95,7 @@ def test_a_question_is_asked_with_the_outcomes_before_it(monkeypatch):
     sent = []
     monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
     LocalModel("m.gguf").link("Outcomes: X", "Question: Y", {}, 3)
-    system, user = sent[0]["messages"]
+    system, user = sent[0]["messages"][:2]
     assert system["content"].startswith(LINKING) and system["content"].endswith("Outcomes: X")
     assert user["content"] == "Question: Y"
     assert sent[0]["id_slot"] == 4  # each try keeps its own place, where its outcomes are already read
@@ -140,17 +140,36 @@ def test_the_model_writes_no_more_than_its_choice(monkeypatch):
     assert found["outcome"] == "2.1" and round(found["sure"], 3) == 0.4 and sent[0]["max_tokens"] == 1
 
 
+def test_a_choice_comes_with_the_chance_of_every_outcome(monkeypatch):
+    def send(self, path, body):
+        assert body["top_logprobs"] >= 26
+        letter = {text: x for x, text in re.findall(r"^([A-Z]): (.+)$", body["messages"][0]["content"], re.MULTILINE)}
+        top = [{"token": letter["Two"], "logprob": math.log(0.6)}, {"token": letter["One"], "logprob": math.log(0.2)}, {"token": "x", "logprob": math.log(0.2)}]
+        return json.dumps({"choices": [{"message": {"content": letter["Two"]}, "logprobs": {"content": [{**top[0], "top_logprobs": top}]}}]}).encode()
+
+    monkeypatch.setattr(LocalModel, "_send", send)
+    found = LocalModel("m.gguf").link("Outcomes:\n1.1: One\n2.1: Two", "Question: Y", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, 7)
+    assert found["outcome"] == "2.1" and {c: round(x, 2) for c, x in found["chances"].items()} == {"1.1": 0.25, "2.1": 0.75}
+
+
+def test_whether_a_question_belongs_comes_with_its_chance(monkeypatch):
+    top = [{"token": "no", "logprob": math.log(0.6)}, {"token": "yes", "logprob": math.log(0.2)}]
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: json.dumps({"choices": [{"logprobs": {"content": [{"top_logprobs": top}]}}]}).encode())
+    found = LocalModel("m.gguf").link("Outcomes: X", "Y", {"properties": {"answer": {"enum": ["yes", "no"]}}}, 1)
+    assert found["answer"] == "no" and round(found["chance"], 2) == 0.25
+
+
 def test_another_list_of_outcomes_has_its_own_slot(monkeypatch):
     """A slot whose text changes is read again from the start, and that is most of the work without a graphics card."""
     sent = []
     monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
     outcomes, read = "Course learning outcomes:\n1.1: One\n2.1: Two", {}
-    for seed in (1, 2):
+    for seed in range(1, LOOKS + 1):
         LocalModel("m.gguf").link(outcomes, "Which outcome?", {"properties": {"outcome": {"enum": ["1.1", "2.1"]}}}, seed)
         LocalModel("m.gguf").link(outcomes, "Does it belong?", {"properties": {"answer": {"enum": ["yes", "no"]}}}, seed)
     for body in sent:
         read.setdefault(body["id_slot"], set()).add(body["messages"][0]["content"])
-    assert len(read) == 4 and all(len(texts) == 1 for texts in read.values()) and max(read) < SLOTS
+    assert len(read) == LOOKS + 1 and all(len(texts) == 1 for texts in read.values()) and max(read) < SLOTS
 
 
 @pytest.mark.parametrize("answer", [b"{}", b"no", reply("2.1"), reply('9.9"', ("9.9", 1.0), ('"', 1.0))])

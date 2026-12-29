@@ -161,7 +161,7 @@ def test_choosing_settles_a_doubt_about_the_course(book, note):
 
 def test_choosing_settles_the_note(book, tmp_path):
     path = tmp_path / "other.xlsx"
-    make(path, lambda item, seed: "2.2" if seed == 1 else "1.1")
+    make(path, lambda item, seed: "2.2" if seed % 2 else "1.1")
     assert "tries" in view(path)["questions"][0]["note"]
     change(path, "questions", 2, "outcome", "1.1")
     assert view(path)["questions"][0]["note"] == ""

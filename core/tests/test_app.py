@@ -628,7 +628,7 @@ def test_linking_goes_on_after_the_engine_dies(reading, monkeypatch):
 
 def test_what_was_linked_stays_when_the_engine_dies_twice(reading, monkeypatch):
     app, folder = reading
-    monkeypatch.setattr("mateen.app.LocalModel", Answers(9, 5))
+    monkeypatch.setattr("mateen.app.LocalModel", Answers(6 + 4 * 5, 6 + 4 * 2))
     app._files["model"] = folder / "m.gguf"
     app.read()
     finish(app)
