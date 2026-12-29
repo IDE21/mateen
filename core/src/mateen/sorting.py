@@ -34,6 +34,11 @@ def kind_of(path: Path) -> str:
     return _book_kind(path) if ending in BOOKS else _document_kind(path)
 
 
+def _is_specification(spec) -> bool:
+    """Outcomes in a table, or in lines beside the shares or the topics: a paper may also list the outcomes that it covers."""
+    return bool(spec.clos) and (not spec.listed or bool(spec.assessments or spec.topics))
+
+
 def _book_kind(path: Path) -> str:
     sheets = sheet_names(path)
     if {"Course", "Questions"} <= sheets:
@@ -49,12 +54,14 @@ def _book_kind(path: Path) -> str:
     try:
         if any(c.value and BANNER in str(c.value) for c in book.worksheets[0]["A"][:5]):
             return "other"  # the matrix that Mateen made
+        if "Sheets" in sheets and book["Sheets"]["A2"].value == "Right answer":
+            return "other"  # the bubble sheets that Mateen read
         if is_survey(book):
             return "survey"
         if is_list(book):
             return "students"
         doc = _open(path)
-        if read_specification(path, doc).clos:
+        if _is_specification(read_specification(path, doc)):
             return "specification"
         try:
             read_questions(path, [], [], doc)
@@ -79,7 +86,7 @@ def _document_kind(path: Path) -> str:
         tables = [_rows(t._tbl) for t in doc.tables]
         if any(ACTUAL.fullmatch(c) for rows in tables for row in rows[:3] for c in row):
             return "report"
-        if read_specification(path, doc).clos:
+        if _is_specification(read_specification(path, doc)):
             return "specification"
         if is_survey(tables_as_book(tables), " ".join(p.text for p in doc.paragraphs[:20])):
             return "survey"

@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from .engine import EngineError, LocalModel
 from .files import stamp
 from .intake import (
-    CHOICE, DIGITS, LEAD, MARKS, NAMED, PLAIN, Question, _assessment_in, _blocks, _child, _digits, _name, _open, _rows, _shown_text, _style,
+    CALLED, CHOICE, DIGITS, LEAD, MARKS, NAMED, PLAIN, Question, _assessment_in, _blocks, _child, _digits, _name, _open, _rows, _shown_text, _style,
     _text, _total, read_questions,
 )  # fmt: skip
 from .marking import told
@@ -71,7 +71,7 @@ SIGNS = re.compile(r"\w+|[^\w\s.,،:;؛?؟()\[\]\"'“”]")
 def _bare(text: str) -> str:
     """A question without its number and its marks."""
     text = LEAD.sub("", _digits(text), count=1)
-    if start := NAMED.match(text) or PLAIN.match(text):
+    if start := NAMED.match(text) or CALLED.match(text) or PLAIN.match(text):
         text = text[start.end() :]
     return MARKS.sub(" ", "\n".join(x for x in text.split("\n") if _total(x) is None))
 

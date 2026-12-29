@@ -527,3 +527,29 @@ At the top of the exam page the instructor gives a paper of their own (Word, PDF
 - **Outcomes:** with a course file open, the instructor says which assessment the paper is and which outcome each question measures. The model may propose outcomes; a proposal counts as open until the instructor confirms it, and notes about outcomes use confirmed ones only. The share of each outcome is shown.
 - **After an edit** in Word the paper is read again when the window comes back to the front. The chosen outcomes stay, because they are kept by the words of the question.
 - **Limits:** the look of the options is read from Word only. Pictures and drawn equations are not read, and this is said. No question is called right or wrong. A false alarm costs trust, so a rule that cannot be sure says nothing.
+
+## Course files in other shapes, 2026-12-29
+
+Until now the reader knew files that follow the official specification form. Course plans, exams and class lists that instructors lay out themselves were often read as empty, or taken for another kind of file.
+
+- **By more words:** other headings for the course, the outcomes, the shares, the topics, the students' names and numbers, and other names for a question (problem, exercise, task, case, المسألة, التمرين).
+- **By what stands in the columns, whatever the headings say:** a table whose numbers make a hundred beside names is the shares; long numbers that all differ are the students' numbers (never one headed phone or national identity); texts beside codes such as K1 are the outcomes; one column of texts beside weeks 1, 2, 3 is the topics.
+- **In lines without a table:** outcomes under their title, shares that make a hundred, and "Week 1: ...".
+- **Totals in a class list** also under "Midterm (30)", "النصفي من 30" and the headings that Blackboard writes. A column out of another number, in percent, or with marks above the most is left out.
+- **The official form is read first,** by the same rules as before. The wider rules are used only where those find nothing.
+- **Fixed:** a table headed "Question No. | Question | Marks" was taken for the cover of the exam, and the paper was refused.
+
+Measured on invented files, each as Word and PDF, and the specifications and lists also as Excel: 226 files in six sets, 2202 values (course name and code, outcomes, shares, topics, questions with their marks, students and totals).
+
+| | before | after |
+|---|---|---|
+| right | 599 | 2181 |
+| left empty | 1603 | 21 |
+| found but not as written | 28 | 7 |
+| kind of file known | 123 of 226 | 226 of 226 |
+
+These sets were seen while the rules were made, so the figures are too good for a new file. Sets that were written after the rules of the time gave, the first time: 183 of 354, 170 of 378 and, after the last round, 209 of 278 (before the change: 69, 78 and 18). Their shapes were chosen to be unusual. What is not found is left empty for the instructor to type.
+
+506 earlier files were read by the old and the new code: no list of questions changed, and no file that was a specification before is read otherwise.
+
+Left: some Arabic vowel marks are lost in PDF files (the 7 above), and questions numbered only by a word or a Roman number ("One)", "I.") are not found.
