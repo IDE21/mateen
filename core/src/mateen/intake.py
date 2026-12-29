@@ -510,7 +510,7 @@ def _assessment_rows(rows: list[list[str]], source: str, wide: bool = False) -> 
     for n, head in enumerate(rows[:3]):
         if wide and any(OUTCOME_HEAD.search(h) or QUESTION_HEAD.search(h) for h in head):
             continue
-        share = [i for i, h in enumerate(head) if of.search(h)]
+        share = [i for i, h in enumerate(head) if of.search(h) and not re.fullmatch(r"[\d\s.%()]+", h.translate(LATIN))]
         names = [i for i, h in enumerate(head) if what.search(_clean(h)) and not TIME_HEAD.search(h) and i not in share]
         if share and names:
             break
@@ -692,6 +692,7 @@ def read_specification(path: Path, doc=None) -> Specification:
     wide: list[FoundAssessment] = []
     plan: list[FoundTopic] = []
     brief: list[tuple[str, str, str]] = []
+    blocks: list[tuple] = []
 
     def keep(field: str, value: str, source: str) -> None:
         value = _clean(value).rstrip(".")
@@ -708,6 +709,7 @@ def read_specification(path: Path, doc=None) -> Specification:
                 keep(label, value, place)
             if text.strip():
                 lines.append((text, place, _numbering(block, doc) is not None))
+                blocks.append(("p", *lines[-1]))
                 pieces = re.split(r"\s*[|•]\s*|\s{3,}|\t", text) if len(lines) <= 8 else [text]
                 for piece in pieces:
                     if (m := BRIEF.match(piece)) and ":" in m[0]:
@@ -721,6 +723,7 @@ def read_specification(path: Path, doc=None) -> Specification:
         lines.append(("|", "", False))  # a table ends a list
         tables += 1
         source, rows = _at(path, block, f"table {tables}"), _rows(block)
+        blocks.append(("t", rows, source, False))
         clos = clos or _clo_rows(rows, source) or above and _codes_and_texts(rows, source, above) or []
         assessments = assessments or _assessment_rows(rows, source)
         wide = wide or _assessment_rows(rows, source, wide=True) or _shares_in(rows, source)
@@ -758,7 +761,14 @@ def read_specification(path: Path, doc=None) -> Specification:
         elif label.lower() in ("course", "subject", "المقرر") and len(value.split()) <= 8 and not CODE.fullmatch(value):
             keep("title", value, source)
     listed = [] if clos else _listed_outcomes(lines) or _listed_outcomes(lines, GOALS_TITLE)
-    return Specification(course, clos or listed, assessments or wide or _listed_shares([x[:2] for x in lines]), topics or plan or _listed_topics(lines), bool(listed))
+    clos, assessments, topics = clos or listed, assessments or wide or _listed_shares([x[:2] for x in lines]), topics or plan or _listed_topics(lines)
+    if not (clos and assessments and topics and {"title", "code"} <= course.keys()):
+        from .shapes import fill  # it uses the patterns above
+
+        named, more_clos, more_shares, more_topics = fill(blocks, course, clos, assessments, topics)
+        course |= named
+        clos, assessments, topics, listed = clos or more_clos, assessments or more_shares, topics or more_topics, listed or more_clos
+    return Specification(course, clos, assessments, topics, bool(listed))
 
 
 # --- Question papers

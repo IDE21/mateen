@@ -569,8 +569,31 @@ These sets were seen while the rules were made, so the figures are too good for 
 | R5 | 283 of 313 | 280 | 313 |
 | R6 | 176 of 258 | 224 | 254 |
 
-The column "first time" is what to expect of an unusual new file: about 86% of the values (1164 of 1359) over the four unseen sets, against 81% (1104) before this round. The gain on unseen shapes is small, and each new set still shows new shapes. In R5 the first result was below the one before, because a user name was read as a name with a number; that is fixed and has a test. The exams of R5 and R6 were read without a mistake the first time.
+The column "first time" is what to expect of a new file of this kind (the third round below tried stranger ones, with much lower results): about 86% of the values (1164 of 1359) over the four unseen sets, against 81% (1104) before this round. The gain on unseen shapes is small, and each new set still shows new shapes. In R5 the first result was below the one before, because a user name was read as a name with a number; that is fixed and has a test. The exams of R5 and R6 were read without a mistake the first time.
 
 All eleven sets together: 4012 of 4027 values. The kind of file is known for 418 of 419. 506 earlier files are read exactly as after the first round. Of 20 files that are none of these, one sheet of names and phones is taken for a class list without student numbers, as before. The phones are not read as student numbers.
 
 Left: 12 Arabic outcomes in PDF files lose a vowel mark, because the file itself stores the mark under the name of another letter; the word stays right. Automatic numbers and points are lost when a plan is copied to Excel, so its outcomes are not found there if a table follows them.
+
+### Third round
+
+The sets before had headings close to the known ones. Five new sets of plans (R7 to R11: 40 plans, each as Word, PDF and Excel) use other headings, or none, and from R9 on also carry things that are no part of a plan: class rules, books, office hours. The rules of the second round read only 26% to 44% of their values.
+
+More words in the lists did not help enough, so a second reader (`shapes.py`) looks at the form of the contents instead of the headings: outcomes begin with a verb or follow a sentence such as "students will be able to", shares make a hundred beside names of activities, topics stand beside counted weeks or dates, and a course has a code.
+
+- It fills only what the first reader left empty, so a plan that was read before is read the same.
+- It gives nothing unless two of outcomes, shares and topics are there, or one of them with the name and code of the course. It never reads a course report as a plan.
+
+| Set, written after the rules of its time | second round | first time | after its causes were fixed |
+|---|---|---|---|
+| R7 (used to build the reader) | 123 of 279 | | 278 |
+| R8 | 81 of 267 | 232 | 265 |
+| R9 | 69 of 270 | 181 | 268 |
+| R10 | 60 of 267 | 169 | 266 |
+| R11 | 78 of 285 | 237 | 279 |
+
+What to expect of a new plan with strange headings: about 75% of the values (819 of 1089 over the four unseen sets), against 26% before. In the same four sets 60 values were wrong rather than missing, most often the name of the course; the instructor sees every value before it is used. The last column is not a forecast: the rules were written with those files in view.
+
+The eleven older sets: 4015 of 4027 values, none worse. The kind of file is known for 265 of 265. Of 506 earlier files, 39 differ, and none changes its kind: in 37 result files of Mateen the name and code of the course are now also found, and in 2 drafts of the course report the outcomes.
+
+Left: "214 ريض", where the number comes before the letters, is not read as a code, and the name beside it is not found. In one Excel file the rules of the studio are read as topics, because the list goes on without a sign. The vowel marks lost in PDF files stay as described above. All files are invented; no plan of a real university was read.

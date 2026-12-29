@@ -625,4 +625,209 @@ def test_lines_with_shares_are_not_outcomes(tmp_path):
     lines = ["Objectives", "Describe the water cycle", "Measure air quality"]
     for n, title in enumerate(["Evaluation scheme", "How you are marked"]):
         found = outcomes(tmp_path / f"{n}.docx", *lines, title, "Participation (40%)", "Final (60%)", "Schedule", "Week 1 - Rain", "Week 2 - Air")
-        assert found == ([("", "Describe the water cycle"), ("", "Measure air quality")] if not n else [])
+        assert found == [("", "Describe the water cycle"), ("", "Measure air quality")]
+
+
+# --- Plans whose headings say nothing that is known: read by what stands in them (`shapes.py`)
+
+WEEKS = [["When", "We look at"], ["Week 1", "Maps"], ["Week 2", "Rivers"]]
+PARTS = [["Quiz", "20"], ["Project", "30"], ["Final", "50"]]
+
+
+@pytest.mark.parametrize("blocks", [
+    (["Goals you will reach:", "- Read a map", "- Measure a river"], WEEKS),
+    ([[["Benchmark", "Seen in"], ["Read a map", "Quiz"], ["Measure a river", "Project"]]], WEEKS),
+    ([[["Skill outcomes"], ["Read a map"], ["Value outcomes"], ["Measure a river"]]], WEEKS),
+    (["By June you should be able to (1) read a map, and (2) measure a river."], WEEKS),
+])  # fmt: skip
+def test_outcomes_by_their_verbs(tmp_path, blocks):
+    found = [t.lower() for _, t in outcomes(tmp_path / "a.docx", *blocks[0], blocks[1])]
+    assert found == ["read a map", "measure a river"]
+
+
+def test_arabic_outcomes_by_their_verbs(tmp_path):
+    assert outcomes(tmp_path / "a.docx", "ماذا سيتعلم الطالب", "يرسم خريطة", "يقيس نهرًا", PARTS) == [("", "يرسم خريطة"), ("", "يقيس نهرًا")]
+
+
+@pytest.mark.parametrize("block", [PARTS, [["", "Quiz", "Project", "Final"], ["Worth", "20%", "30%", "50%"]], "Result = Quiz 20% + Project 30% + Final 50%"])
+def test_shares_by_their_sum(tmp_path, block):
+    assert shares(tmp_path / "a.docx", block, WEEKS) == [("Quiz", 20), ("Project", 30), ("Final", 50)]
+
+
+@pytest.mark.parametrize("blocks", [[WEEKS], [[["الأسبوع الأول", "Maps"], ["الأسبوع الثاني", "Rivers"]]], ["Session 1. Maps", "Session 2. Rivers"], ["What we cover", "- Maps", "- Rivers"]])
+def test_topics_by_their_order(tmp_path, blocks):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", *blocks, PARTS)).topics] == ["Maps", "Rivers"]
+
+
+@pytest.mark.parametrize("blocks", [["GEO 204 | Physical Geography | 3 credits"], [[["Course", "GEO 204"], ["Name", "Physical Geography"]]], [[["Name:", "Physical Geography", "Number:", "GEO 204"]]]])
+def test_the_course_by_its_code(tmp_path, blocks):
+    course = read_specification(word(tmp_path / "a.docx", *blocks, PARTS, WEEKS)).course
+    assert (course["title"].value, course["code"].value) == ("Physical Geography", "GEO 204")
+
+
+def test_one_shape_alone_is_no_course_plan(tmp_path):
+    found = read_specification(word(tmp_path / "a.docx", "Things to do", "- Read the rules", "- Write your name", "- Answer two questions"))
+    assert not found.clos and not found.assessments and not found.topics
+    assert not read_specification(word(tmp_path / "b.docx", PARTS)).assessments
+
+
+def test_a_paper_stays_a_paper(tmp_path):
+    path = word(tmp_path / "a.docx", "Final exam", "1. Define a map. (20 marks)", "2. Draw a river. (30 marks)", "3. Compare two lakes. (50 marks)", [["Question", "Marks"], ["1", "20"], ["2", "30"], ["3", "50"]])
+    assert kind_of(path) == "paper"
+
+
+def test_names_with_numbers_are_not_outcomes(tmp_path):
+    rows = [["Student", "Section"], ["Test Student 01", "A"], ["Test Student 02", "A"], ["Test Student 03", "B"]]
+    assert not outcomes(tmp_path / "a.docx", rows, PARTS, WEEKS)
+
+
+def test_the_pages_of_a_table_of_contents_are_not_topics(tmp_path):
+    for n, lines in enumerate((["Contents", "Student Results 3", "Grade Distribution 3", "Recommendations 4"], ["Contents", "Student Results......3", "Grade Distribution......3"])):
+        assert not read_specification(word(tmp_path / f"{n}.docx", *lines, [["Course outcome", "Program outcome"], ["Read a map", "K1"], ["Draw a map", "S1"]], PARTS)).topics
+
+
+def test_a_report_of_a_course_is_not_read_by_shape(tmp_path):
+    path = word(tmp_path / "a.docx", "Course report", [["Outcome", "Target"], ["Read a map", "80%"], ["Draw a map", "80%"]], WEEKS)
+    assert not read_specification(path).clos and kind_of(path) != "specification"
+
+
+def test_numbers_without_a_space_and_signs_alone(tmp_path):
+    assert outcomes(tmp_path / "a.docx", "قادرًا على أن:", "1.يسجل القيود", "2.يعد الميزان", "-- ..", PARTS) == [("", "يسجل القيود"), ("", "يعد الميزان")]
+
+
+def test_goals_that_are_counted_are_not_weeks(tmp_path):
+    rows = [["Goal", "Students will", "Measured with"], ["Goal 1", "Define a map", "Quiz"], ["Goal 2", "Draw a river", "Final"]]
+    spec = read_specification(word(tmp_path / "a.docx", rows, PARTS, WEEKS))
+    assert [c.text for c in spec.clos] == ["Define a map", "Draw a river"] and [t.text for t in spec.topics] == ["Maps", "Rivers"]
+
+
+def test_counted_lines_under_a_title_and_topics_after_a_colon(tmp_path):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", "Plan of lectures", "Lecture 1. Maps", "Lecture 2. Rivers", PARTS)).topics] == ["Maps", "Rivers"]
+    assert [t.text for t in read_specification(word(tmp_path / "b.docx", "المواضيع: الخرائط، الأنهار، البحيرات", PARTS)).topics] == ["الخرائط", "الأنهار", "البحيرات"]
+
+
+def test_tables_of_one_sheet_are_told_apart(tmp_path):
+    book = Workbook()
+    for row in ([["Skill", "Indicator"], ["Reading", "Read a map"], ["Drawing", "Draw a river"], [], *PARTS, [], ["Module", "Content"], [1, "Maps"], [2, "Rivers"]]):
+        book.active.append(row)
+    book.save(tmp_path / "a.xlsx")
+    spec = read_specification(tmp_path / "a.xlsx")
+    assert [c.text for c in spec.clos] == ["Read a map", "Draw a river"] and len(spec.assessments) == 3 and [t.text for t in spec.topics] == ["Maps", "Rivers"]
+
+
+def test_the_sentence_above_the_outcomes_is_not_one(tmp_path):
+    rows = [["يتوقع من الطالب بعد المقرر أن"], ["يحلل خريطة"], ["يضبط بوصلة"]]
+    assert [t for _, t in outcomes(tmp_path / "a.docx", rows, PARTS)] == ["يحلل خريطة", "يضبط بوصلة"]
+
+
+def test_a_title_that_names_the_course(tmp_path):
+    assert read_specification(word(tmp_path / "a.docx", "وصف مقرر: التسويق الرقمي", PARTS, WEEKS)).course["title"].value == "التسويق الرقمي"
+
+
+@pytest.mark.parametrize("blocks, found", [
+    (["On finishing, students can", "- Predict a flood", "- Report a result with care", "Class rules", "- Switch off your phone"], ["Predict a flood", "Report a result with care"]),
+    (["The student who completes this course:", "- Places a river on a map", "- Weighs two sources"], ["Places a river on a map", "Weighs two sources"]),
+    (["يهدف المقرر إلى تمكين الطالب من:", "- صياغة سؤال بحثي", "- اختيار عينة مناسبة"], ["صياغة سؤال بحثي", "اختيار عينة مناسبة"]),
+    ([[["المهارة المستهدفة", "الشاهد"], ["تصبغ شريحة بصبغة", "اختبار"], ["تعزل مستعمرة من عينة", "تقرير"]]], ["تصبغ شريحة بصبغة", "تعزل مستعمرة من عينة"]),
+    (["Learners will be able to", [["LO1", "Size a panel for a home"], ["LO2", "Advise a client on cost"]]], ["Size a panel for a home", "Advise a client on cost"]),
+    ([[["Outcome", "PI"], ["O1. Compute a sum", "a1"], ["O2. Sketch a curve", "b2"]]], ["Compute a sum", "Sketch a curve"]),
+    (["Course syllabus", "Knowledge outcomes", "Explain a river", "Skill outcomes", "Draw a map", "Write a report"], ["Explain a river", "Draw a map", "Write a report"]),
+    ([[["Outcome", "Seen in"], ["يحلل جدارًا ناريًا", "Quiz"], ["يضبط جدارًا ناريًا", "Final"]]], ["يحلل جدارًا ناريًا", "يضبط جدارًا ناريًا"]),
+])  # fmt: skip
+def test_outcomes_after_a_sentence_or_a_heading_that_promises_them(tmp_path, blocks, found):
+    assert [t for _, t in outcomes(tmp_path / "a.docx", *blocks, PARTS, WEEKS)] == found
+
+
+def test_what_the_student_must_bring_is_no_outcome(tmp_path):
+    assert not outcomes(tmp_path / "a.docx", "Students must bring:", "- A laptop with a charger", "- A scientific calculator", PARTS, WEEKS)
+
+
+def test_topics_beside_a_date_and_sessions_with_letters(tmp_path):
+    rows = [["Class", "Date", "Subject matter"], ["1", "5 Sep", "Maps"], ["2", "12 Sep", "Rivers"]]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", rows, PARTS)).topics] == ["Maps", "Rivers"]
+    assert [t.text for t in read_specification(word(tmp_path / "b.docx", "Session A: Maps", "Session B: Rivers", PARTS)).topics] == ["Maps", "Rivers"]
+
+
+@pytest.mark.parametrize("blocks", [
+    [[["Subject code", "GEO 204", "Subject title", "Physical Geography"]]], [[["Module", "Physical Geography"], ["Module code", "GEO 204"]]],
+    ["دليل الطالب لمقرر Physical Geography (GEO 204)"], ["خطة مقرر Physical Geography", "الرمز: GEO 204"],
+])  # fmt: skip
+def test_the_course_under_more_labels(tmp_path, blocks):
+    course = read_specification(word(tmp_path / "a.docx", *blocks, PARTS, WEEKS)).course
+    assert (course["title"].value, course["code"].value) == ("Physical Geography", "GEO 204")
+
+
+def test_a_table_of_modules_does_not_name_the_course(tmp_path):
+    assert "title" not in read_specification(word(tmp_path / "a.docx", [["Module", "Content"], ["1", "Maps"], ["2", "Rivers"]], PARTS)).course
+
+
+@pytest.mark.parametrize("lines, found", [
+    (["Skills you will gain", "- Recognise a flood", "- Argue a case"], ["Recognise a flood", "Argue a case"]),
+    (["Students will show the ability to:", "a) classify a rock", "b) recommend a dam"], ["classify a rock", "recommend a dam"]),
+    (["نتوقع منك في نهاية الفصل أن", "- تكتب الحروف بالنسخ", "- تنفذ لوحة خطية"], ["تكتب الحروف بالنسخ", "تنفذ لوحة خطية"]),
+    (["يصبح الطالب قادرًا على:", "قراءة تقرير قصير", "كتابة رسالة إحالة"], ["قراءة تقرير قصير", "كتابة رسالة إحالة"]),
+])  # fmt: skip
+def test_outcomes_after_more_sentences(tmp_path, lines, found):
+    assert [t for _, t in outcomes(tmp_path / "a.docx", *lines, PARTS, WEEKS)] == found
+
+
+@pytest.mark.parametrize("rows", [
+    [["Dates", "Theme"], ["Sep 3 - Sep 7", "Maps"], ["Sep 10 - Sep 14", "Rivers"]], [["Week of", "We will do"], ["Jan 4", "Maps"], ["Jan 11", "Rivers"]],
+    [["الوحدة", "العنوان", "الصفحات"], ["الأولى", "Maps", "1-20"], ["الثانية", "Rivers", "21-40"]],
+])  # fmt: skip
+def test_topics_beside_dates_and_units_in_words(tmp_path, rows):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", rows, PARTS)).topics] == ["Maps", "Rivers"]
+
+
+@pytest.mark.parametrize("blocks", [
+    [[["GEO 204", "Physical Geography", "Fall 2026"]]], ["Physical Geography", "GEO 204, 2 credits, Section 04"], ["اسم المادة ورمزها: Physical Geography، GEO 204"],
+    [[["المادة", "Physical Geography"], ["رمزها", "GEO 204"]]], ["Welcome to GEO 204: Physical Geography"],
+])  # fmt: skip
+def test_the_course_beside_its_code(tmp_path, blocks):
+    course = read_specification(word(tmp_path / "a.docx", *blocks, PARTS)).course
+    assert (course["title"].value, course["code"].value) == ("Physical Geography", "GEO 204")
+
+
+def test_the_first_activity_is_not_a_heading(tmp_path):
+    rows = [["Graded item", "Goals", "Share of final mark"], ["Lab tasks", "G1", "30%"], ["Project", "G2", "30%"], ["Written exam", "G2", "40%"]]
+    assert shares(tmp_path / "a.docx", rows, WEEKS) == [("Lab tasks", 30), ("Project", 30), ("Written exam", 40)]
+    assert shares(tmp_path / "b.docx", [["Work", "Marks available"], ["Notebook", "40"], ["Lab exam", "60"], ["All", "100"]], WEEKS) == [("Notebook", 40), ("Lab exam", 60)]
+
+
+@pytest.mark.parametrize("blocks, title, code", [
+    (["Physical Geography", "Course number GEO 204", PARTS], "Physical Geography", "GEO 204"),
+    (["توصيف مقرر دراسي", "الجغرافيا الطبيعية 2 - جغر 204", PARTS], "الجغرافيا الطبيعية 2", "جغر 204"),
+    ([[["Course Code and Title", "GEO 204 Physical Geography"]], PARTS, [["No.", "Subject", "Hours"], ["1", "Maps", "2"], ["2", "Rivers", "3"]]], "Physical Geography", "GEO 204"),
+])  # fmt: skip
+def test_a_heading_is_never_the_name_of_the_course(tmp_path, blocks, title, code):
+    course = read_specification(word(tmp_path / "a.docx", *blocks)).course
+    assert (course["title"].value, course["code"].value) == (title, code)
+
+
+def test_a_number_before_its_letters_is_not_taken_for_a_code(tmp_path):
+    assert "code" not in read_specification(word(tmp_path / "a.docx", "مقرر رقم 214 ريض: الجبر الخطي", PARTS, WEEKS)).course
+
+
+def test_shares_joined_by_and(tmp_path):
+    assert shares(tmp_path / "a.docx", "واجبات (٢٠٪) ومشروع (٣٠٪) واختبار نهائي (٥٠٪)", WEEKS) == [("واجبات", 20), ("مشروع", 30), ("اختبار نهائي", 50)]
+    assert shares(tmp_path / "b.docx", "Quiz (20%), project (30%) and final (50%)", WEEKS) == [("Quiz", 20), ("project", 30), ("final", 50)]
+
+
+def test_a_stroke_after_the_number_of_a_topic(tmp_path):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", "مواضيع المقرر مرتبة:", "1/ الخرائط", "2/ الأنهار", PARTS)).topics] == ["الخرائط", "الأنهار"]
+
+
+def test_the_shares_after_the_outcomes_are_not_one_of_them(tmp_path):
+    lines = ["تمكين الطالب من:", "1- صياغة سؤال بحثي", "2- اختيار عينة مناسبة", "3- تفصيل الدرجات: عرض 40%، تقرير 60%"]
+    assert [t for _, t in outcomes(tmp_path / "a.docx", *lines, WEEKS)] == ["صياغة سؤال بحثي", "اختيار عينة مناسبة"]
+
+
+def test_the_heading_that_promises_outcomes_is_not_one_and_a_topic_may_look_like_a_verb(tmp_path):
+    rows = [["م", "بعد دراسة المقرر يستطيع الطالب أن"], ["1", "يرسم خريطة لمدينة"], ["2", "يقيس عمق نهر"]]
+    spec = read_specification(word(tmp_path / "a.docx", rows, PARTS, [["Module", "Content"], ["1", "Research questions"], ["2", "Survey analysis"]]))
+    assert [c.text for c in spec.clos] == ["يرسم خريطة لمدينة", "يقيس عمق نهر"] and [t.text for t in spec.topics] == ["Research questions", "Survey analysis"]
+
+
+def test_an_unknown_verb_between_two_known_ones(tmp_path):
+    lines = ["On finishing, students can", "Predict a flood", "Titrate a weak acid", "Report a result with care", "How you will be marked"]
+    assert [t for _, t in outcomes(tmp_path / "a.docx", *lines, PARTS, WEEKS)] == lines[1:4]
