@@ -286,6 +286,29 @@ and a Python function that prints and returns nothing. What a ladder of conditio
 
 On tasks it was not developed on, this round changed nearly nothing. More rules of this kind will not bring marking of code much further: what is left needs a better reader of code than this model.
 
+### The same answer gets the same marks, 2026-12-29
+
+The same answers marked three times: 3 of 252 points changed, and in one check of all services a point that was earned got a zero that is empty at other times.
+The engine answered several questions side by side, and what is answered together, or was read before, moves the last digits of its numbers.
+
+- **One question at a time, in the same order,** and nothing is used that was read for another answer. Marks and reasons are then the same to the letter.
+- **Two students with the same text** in one sitting get the same proposal.
+- **A zero needs more than agreement.** When all looks refuse a point, the model is asked in two other ways, and our code asks whether the certain fault belongs to another point.
+  When it doubts, the point is left to the instructor.
+
+| Tried on | Way | Changed | Right | Left to the instructor | Refused though earned | Given though not earned | Seconds |
+|---|---|---|---|---|---|---|---|
+| 252 older points | before, three times | 3 | 219 to 220 | 31 to 32 | 1 | 0 | 459 |
+| The same | now, twice | 0 | 216 | 34 | 1 | 1 | 876 |
+| 97 new points, written before anything was run on them | before, twice | 1 | 84 to 85 | 11 to 12 | 1 | 0 | 166 |
+| The same | now, twice | 0 | 83 | 14 | 0 | 0 | not timed alone |
+
+- Marking takes about twice as long: some 11 seconds for each answer where it was 6.
+- Steady is not the same as right: a wrong mark is now wrong every time. On these answers the doubt left 4 of 73 right zeros to the instructor, and caught 1 of 3 wrong ones.
+- The limit of the doubt was chosen on 33 wrong refusals of all earlier trials: it catches a third of them.
+- Tried and not used: no chance at all in the answers (temperature 0) with questions side by side. 3 of 274 points still changed, and fewer were right.
+- The same marks are promised on one computer with one version of the engine. Another computer may differ in a few points.
+
 ## Bubble sheets in the program (built 2026-12-25)
 
 No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or

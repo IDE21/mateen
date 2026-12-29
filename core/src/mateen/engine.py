@@ -98,6 +98,7 @@ class LocalModel:
         self.process: subprocess.Popen | None = None
         self.job = None
         self.stopped = False
+        self._warm: set[int] | None = None  # the slots that hold something of this answer, once afresh() was called
         # A proxy setting must not carry results off this computer.
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -218,7 +219,7 @@ class LocalModel:
         if len(options) > len(letters):
             return None
         listed = "\n".join(f"{letter}: {what}" for letter, (_, what) in zip(letters, options, strict=True))
-        found = self._choose(f"{asked}\n{listed}\n{after}", message, letters, look % (SLOTS - 1))
+        found = self._choose(f"{asked}\n{listed}\n{after}", message, letters, look % (SLOTS - 1) if self._warm is None else 2 + look % 2)
         return {name: found["chances"].get(letter, 0.0) for letter, (name, _) in zip(letters, options, strict=True)} if found and "chances" in found else None
 
     def _yes(self, system: str, question: str) -> dict | None:
@@ -249,6 +250,7 @@ class LocalModel:
                 {"role": "assistant", "content": begun},
             ],
             "temperature": 0,
+            **self._read_before(slot),
             "id_slot": slot,
             "max_tokens": 1 if letters else 40,
             "logprobs": True,
@@ -284,11 +286,24 @@ class LocalModel:
         except OSError as e:
             raise EngineError(f"The model stopped answering ({e}).") from None
 
+    def afresh(self) -> None:
+        """From here on nothing that was read before is used, so that questions asked one by one, in the same order, always get the same answers.
+        What a slot had read moves the last digits, and what is answered side by side moves them too: marks changed from one time to the next."""
+        self._warm = set()
+
+    def _read_before(self, slot: int) -> dict:
+        if self._warm is None:
+            return {}
+        known = slot in self._warm
+        self._warm.add(slot)
+        return {"cache_prompt": known}
+
     def answer(self, prompt: str, schema: dict, seed: int, system: str = SYSTEM, slot: int = -1, most: int = 400) -> dict | None:
         """The model's answer in the shape of schema, or None when it is not readable."""
         body = {
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "temperature": 0.2,
+            **self._read_before(slot),
             "seed": seed,
             "id_slot": slot,  # -1: any that is free
             "max_tokens": most,

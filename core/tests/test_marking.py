@@ -20,7 +20,7 @@ GOOD = ("اشرح المكدس", "آخر داخل أول خارج مثل زر ا
 class Judge:
     """Stands in for the model. says: what it answers for a point, one for each time it is asked."""
 
-    says, asked, gate, dies, small, alive = {}, [], None, False, False, 0
+    says, asked, gate, dies, small, alive, fresh, now, together = {}, [], None, False, False, 0, 0, 0, 0
 
     def __init__(self, model, engine):
         self.stopped = False
@@ -38,7 +38,10 @@ class Judge:
     def fits(self, text):
         return not Judge.small
 
-    def answer(self, prompt, schema, seed, system, most=400):
+    def afresh(self):
+        Judge.fresh += 1
+
+    def answer(self, prompt, schema, seed, system, slot=-1, most=400):
         while Judge.gate and not Judge.gate.is_set():
             if self.stopped:
                 raise EngineError("The model stopped answering (x).")
@@ -46,6 +49,10 @@ class Judge:
         if Judge.dies:
             raise EngineError("The model stopped answering (x).")
         Judge.asked.append((prompt, system))
+        Judge.now += 1
+        Judge.together = max(Judge.together, Judge.now)
+        time.sleep(0.001)
+        Judge.now -= 1
         if "points" in schema["properties"]:
             return Judge.says.get("points")
         if "earned" in schema["properties"]:
@@ -70,6 +77,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(marking, "LocalModel", Judge)
     Judge.says = {"آخر داخل أول خارج": "yes", "مثال صحيح": "no"}
     Judge.asked, Judge.gate, Judge.dies, Judge.small, Judge.alive = [], None, False, False, 0
+    Judge.fresh = Judge.now = Judge.together = 0
     app = App(memory=tmp_path / "home" / "settings.json")
     app._files["model"] = tmp_path / "m.gguf"
     folder = tmp_path / "طلاب"
@@ -450,7 +458,7 @@ def test_code_is_looked_at_three_times_together_and_once_alone(app):
         def pick(self, *a):
             return None
 
-        def answer(self, prompt, schema, seed, system, most=400):
+        def answer(self, prompt, schema, seed, system, slot=-1, most=400):
             near = "Points to check:" in prompt
             looks.append((near, seed, marking.RUNS in system))
             said = {"evidence": "x", "earned": Local.alone if not near else "yes"}
@@ -572,7 +580,7 @@ def test_the_facts_stand_in_every_look_at_code(app):
         def pick(self, *a):
             return None
 
-        def answer(self, prompt, schema, seed, system, most=400):
+        def answer(self, prompt, schema, seed, system, slot=-1, most=400):
             asked.append(prompt)
             said = {"evidence": "x", "earned": "yes"}
             return dict.fromkeys(schema["required"], said) if "Points to check:" in prompt else said
@@ -647,7 +655,7 @@ class Torn:
     def __init__(self, near="yes", lone="no", yes=0.5, costs=""):
         self.near, self.lone, self.yes, self.costs, self.picked = near, lone, yes, costs, 0
 
-    def answer(self, prompt, schema, seed, system, most=400):
+    def answer(self, prompt, schema, seed, system, slot=-1, most=400):
         if "earned" in schema["properties"]:
             return {"earned": self.lone}
         said = self.near(seed) if callable(self.near) else self.near
@@ -713,3 +721,52 @@ def test_what_is_worked_out_goes_before_what_the_model_says():
     with ThreadPoolExecutor(2) as pool:
         found = marking.judge(Torn(lone="yes"), key, FEE.replace("< 6", "<= 6"), pool)
     assert [earned for earned, _ in found] == [False, True] and "10" in found[0][1]
+
+
+# --- The same answer gets the same marks
+
+
+def test_after_a_fresh_start_nothing_read_before_is_used(monkeypatch):
+    """The same answer was marked differently from one time to the next: 3 points of 252 changed in three times."""
+    sent = []
+    monkeypatch.setattr(LocalModel, "_send", lambda self, path, body: sent.append(body) or b"{}")
+    local = LocalModel("m.gguf")
+    local.answer("x", {}, 1)
+    assert "cache_prompt" not in sent[0]  # writing a question stays as it was
+    for _ in range(2):  # each answer of a student begins again
+        sent.clear()
+        local.afresh()
+        local.answer("x", {}, 1, slot=0), local.answer("x", {}, 2, slot=1), local.answer("x", {}, 3, slot=0), local.pick("a", [("b", "c")], "", "", 0)
+        assert [(b["id_slot"], b["cache_prompt"]) for b in sent] == [(0, False), (1, False), (0, True), (2, False)]
+
+
+def test_an_answer_is_asked_about_one_by_one_and_in_the_same_order(app):
+    app.mark_key(*GOOD, "", False)
+    app.mark_start()
+    done(app)
+    one, two = ([p.replace("المكدس LIFO", "").replace("المكدس FIFO", "") for p, _ in Judge.asked[n : n + 6]] for n in (0, 6))
+    assert one == two and len(Judge.asked) == 12 and Judge.together == 1 and Judge.fresh == 2
+
+
+def test_a_refusal_that_the_model_doubts_is_left_to_the_instructor():
+    """A zero for a point that was earned is worse than an empty one."""
+    assert torn(Torn(near="no", lone="no", yes=0.1)) == [False, False]
+    assert torn(Torn(near="no", lone="no", yes=0.45)) == [None, None]
+    words = marking.Key("Explain", "Counting", (("Counts all", 1),))
+    assert torn(Torn(near="no", yes=0.1), "They are counted.", words) == [False]
+    assert torn(Torn(near="no", yes=0.45), "They are counted.", words) == [None]
+
+
+def test_a_refusal_for_the_fault_of_another_point_is_left_to_the_instructor():
+    assert torn(Torn(near="no", yes=0.1, costs="Returns the count")) == [None, False]
+
+
+def test_two_students_with_one_answer_get_the_same_marks(app):
+    app._hand.approve(3, "المكدس LIFO")
+    app.mark_key(*GOOD, "", False)
+    app.mark_start()
+    done(app)
+    assert sum("المكدس LIFO" in p for p, _ in Judge.asked) == sum("المكدس FIFO" in p for p, _ in Judge.asked)  # judged once
+    assert app.mark_paper(1)["points"] == app.mark_paper(3)["points"]
+    assert app.mark_approve(1, ["1", "1"]) == ""
+    assert app.status()["marking"]["papers"]["3"] == "proposed"  # what the instructor decides for one is not decided for the other

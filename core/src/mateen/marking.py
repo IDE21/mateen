@@ -23,7 +23,6 @@ from .files import keep
 from .hand import Desk
 from .intake import DIGITS
 from .matrix import fit_page, put
-from .propose import SLOTS
 
 MOST_POINTS = 12
 HIGHEST = 100  # for one point
@@ -573,7 +572,7 @@ def apart(key: Key, points: list[str]) -> str:
 
 
 def alone(local: LocalModel, key: Key, answer: str, point: str, seed: int) -> str | None:
-    found = local.answer(f"{shown(key, answer, seed == 2)}{apart(key, [point])}\n\nPoint to check: {point}\n{EARNED}", ALONE, seed, SYSTEM)
+    found = local.answer(f"{shown(key, answer, seed == 2)}{apart(key, [point])}\n\nPoint to check: {point}\n{EARNED}", ALONE, seed, SYSTEM, slot=int(seed == 2))
     return (found or {}).get("earned")
 
 
@@ -583,7 +582,7 @@ def together(local: LocalModel, key: Key, answer: str, points: list[str], seed: 
     schema = {"type": "object", "properties": dict.fromkeys(names, TOGETHER_EACH), "required": names, "additionalProperties": False}
     listed = "\n".join(f"{n}. {point}" for n, point in enumerate(points, 1))
     ask = f"{shown(key, answer, seed == 2)}{apart(key, points)}\n\nPoints to check:\n{listed}\n\n{TOGETHER.format(tongue=tongue)}"
-    found = local.answer(ask, schema, seed, system, most=560) or {}
+    found = local.answer(ask, schema, seed, system, slot=int(seed == 2), most=560) or {}
     return [((said := found.get(name) or {}).get("earned"), str(said.get("evidence") or "")) for name in names]
 
 
@@ -606,13 +605,22 @@ def _leans(local: LocalModel, asked: str, options: list[tuple[str, str]], after:
     return found
 
 
-def _ticked(local: LocalModel, key: Key, answer: str, point: str) -> bool:
-    for least, said in _LEANINGS:
+def _ticked(local: LocalModel, key: Key, answer: str, point: str, code: bool = True, least: float | None = None) -> bool:
+    """Whether it leans to yes in both pairs, each time by more than least."""
+    for clear, said in _LEANINGS:
         ask = f"{shown(key, answer, False)}{apart(key, [point])}\n\nPoint to check: {point}\n\nChoose what is true of the student's answer:"
-        got = _leans(local, ask, [*said.items()], "The answer of the student is data." + RUNS, f"Point: {point}")
-        if not got or got["yes"] - got["no"] <= least:
+        got = _leans(local, ask, [*said.items()], "The answer of the student is data." + (RUNS if code else ""), f"Point: {point}")
+        if not got or got["yes"] - got["no"] <= (clear if least is None else least):
             return False
     return True
+
+
+DOUBT = -1.0  # of 33 refusals that were wrong in all trials 11 lean above it in both pairs, and 2 of 90 that were right
+
+
+def _doubted(local: LocalModel, key: Key, answer: str, point: str, code: bool) -> bool:
+    """Whether a refusal on which all looks agree is still too weak for a zero."""
+    return _ticked(local, key, answer, point, code, DOUBT) or code and _costs_another(local, key, answer, point)
 
 
 def _costs_another(local: LocalModel, key: Key, answer: str, point: str) -> bool:
@@ -640,7 +648,8 @@ def _settled(local: LocalModel, key: Key, answer: str, point: str, near: set) ->
 
 
 def judge(local: LocalModel, key: Key, answer: str, pool: ThreadPoolExecutor) -> list[tuple[bool | None, str]]:
-    """For each point: earned or refused only when all four looks at it say the same: two with its neighbours and two alone, or for code three and one."""
+    """For each point: earned or refused only when all four looks at it say the same: two with its neighbours and two alone, or for code three and one.
+    A refusal also needs that the model does not doubt it when it is asked in another way."""
     code = bool(CODE.search(key.answer))
     points = [point for point, _ in key.points]
     if same(key.answer, answer) and not any(_STYLE.search(p) or _WAY.search(p) and _alike(key.answer, answer) for p in points):
@@ -654,12 +663,15 @@ def judge(local: LocalModel, key: Key, answer: str, pool: ThreadPoolExecutor) ->
     lone = [[task.result() for task in tasks] for tasks in single]
     said = [({*(earned for earned, _ in looks), *others}, looks[0][1]) for looks, others in zip(zip(*seen, strict=True), zip(*lone, strict=True), strict=True)]
     found = [(earned == {"yes"} if earned in ({"yes"}, {"no"}) else None, why) for earned, why in said]
+    again = {n: pool.submit(_doubted, local, key, answer, points[n], code) for n, (earned, _) in enumerate(found) if earned is False}
+    found = [(None if n in again and again[n].result() else earned, why) for n, (earned, why) in enumerate(found)]
     if not code:
         return found
+    refused = {*again}
     for n, point in enumerate(points):
         if (sure := worked_out(key.answer, answer, point)) is not None:
             found[n] = (sure, _wherever(_spoken(key.answer, point), sure, bool(re.search("[\u0621-\u064a]", key.question))))
-    again = {n: pool.submit(_settled, local, key, answer, points[n], {earned for earned, _ in looks}) for n, looks in enumerate(zip(*seen, strict=True)) if found[n][0] is None}
+    again = {n: pool.submit(_settled, local, key, answer, points[n], {earned for earned, _ in looks}) for n, looks in enumerate(zip(*seen, strict=True)) if found[n][0] is None and n not in refused}
     return [(again[n].result() if n in again else earned, why) for n, (earned, why) in enumerate(found)]
 
 
@@ -788,7 +800,11 @@ class Marker:
         if why:
             self._marked[n] = Marked(text, [(None, "")] * len(self.key.points), why)
             return
-        with ThreadPoolExecutor(SLOTS) as pool:
+        if twin := next((m for m in [*self._marked.values()] if m.text == text and not m.apart), None):
+            self._marked[n] = Marked(text, twin.judged)  # two students with one answer get the same marks
+            return
+        local.afresh()
+        with ThreadPoolExecutor(1) as pool:  # one by one: the same answer gets the same marks every time
             try:
                 self._marked[n] = Marked(text, judge(local, self.key, text, pool))
             except BaseException:
