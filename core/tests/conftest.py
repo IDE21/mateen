@@ -156,7 +156,7 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if {mode!r} == "hang":
             open({log!r} + ".asked", "w").close(); time.sleep(60)
-        text = "not json" if {mode!r} == "garbage" else json.dumps({{"next_step": str(body["seed"])}})
+        text = "not json" if {mode!r} == "garbage" else json.dumps({{"next_step": str(body.get("seed"))}})
         self.reply(200, {{"choices": [{{"message": {{"content": text}}}}]}})
     def log_message(self, *a): pass
 HTTPServer((args["--host"], int(args["--port"])), H).serve_forever()

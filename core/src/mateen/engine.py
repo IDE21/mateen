@@ -212,6 +212,15 @@ class LocalModel:
         # or the engine would read all the outcomes again each time the question changes.
         return self._yes(system, question)
 
+    def pick(self, asked: str, options: list[tuple[str, str]], after: str, message: str, look: int) -> dict[str, float] | None:
+        """How likely each option is for a message. Letters stand for the options, so a name never decides. Each look has its own slot."""
+        letters = [*"ABCDEFGHIJKLMNOPQRSTUVWXYZ"][: len(options)]
+        if len(options) > len(letters):
+            return None
+        listed = "\n".join(f"{letter}: {what}" for letter, (_, what) in zip(letters, options, strict=True))
+        found = self._choose(f"{asked}\n{listed}\n{after}", message, letters, look % (SLOTS - 1))
+        return {name: found["chances"].get(letter, 0.0) for letter, (name, _) in zip(letters, options, strict=True)} if found and "chances" in found else None
+
     def _yes(self, system: str, question: str) -> dict | None:
         """Yes or no, and how likely yes was against no."""
         body = {

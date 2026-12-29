@@ -214,3 +214,23 @@ Five new courses, written after the way was frozen and used once, 38 suggestions
 
 The author read and judged them alone. The steps are common teaching practice in the author's words; no instructor has judged them. The time is the same as before.
 Tried and not used: asking the model to judge its own examples. Its answers had no relation to their quality.
+
+## Conversation, 2026-12-29
+
+The replies are written texts; the model only finds what a message is about. What changed:
+
+1. The model gives the chance of each of the 23 subjects, in two looks (the list in one order and in the other), and the looks are added up. Each subject has examples of messages.
+2. Greetings and thanks get a reply of their own. Before, "السلام عليكم" got "I cannot answer that".
+3. A message that asks for ideas and names nothing of the course is looked at once more: teaching, or another field. "Ideas for a business" no longer gets teaching methods.
+4. A message that asks for a new target gets the place to type it, also when it names an outcome.
+
+| Tried on | Before | Now |
+|---|---|---|
+| 72 messages, used to choose the way | 59 | 72 |
+| 73 messages, written before the change, first time | 61 | 69, and 73 after four examples were added |
+| 35 messages, written after that, first time | 21 | 30, and 34 after the greetings and one pattern were widened |
+
+- The first-time numbers are the ones to believe. The author wrote the messages and what each should get.
+- None of the 38 messages about another subject got an answer from outside Mateen's work, before or now. Two of them, requests for code, first got the reply about exams.
+- A message takes less time than before: about 0.3 s where it was 0.45 s with the graphics chip.
+- Tried and not used: asking yes or no whether a message is about teaching. The answers were random; a choice between two descriptions, in both orders, told all 26 trial messages apart.

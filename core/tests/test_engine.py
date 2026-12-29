@@ -126,6 +126,23 @@ def test_an_outcome_comes_with_how_likely_it_was(monkeypatch):
     assert sent[0]["messages"][-1]["role"] == "assistant" and sent[0]["temperature"] == 0
 
 
+def test_options_are_picked_by_letters_and_come_back_by_name(monkeypatch):
+    sent = []
+
+    def send(self, path, body):
+        sent.append(body)
+        found = json.loads(reply('B"', ("B", 0.6)))
+        found["choices"][0]["logprobs"]["content"][0]["top_logprobs"] = [{"token": "B", "logprob": math.log(0.6)}, {"token": "A", "logprob": math.log(0.2)}]
+        return json.dumps(found).encode()
+
+    monkeypatch.setattr(LocalModel, "_send", send)
+    local = LocalModel("m.gguf")
+    got = local.pick("Choose:", [("where", "the place"), ("when", "the time")], "End.", "hello", 1)
+    assert {k: round(v, 2) for k, v in got.items()} == {"where": 0.25, "when": 0.75}
+    assert "B: the time" in sent[0]["messages"][0]["content"] and "when" not in json.dumps(sent[0])
+    assert local.pick("Choose:", [(str(n), "x") for n in range(27)], "", "hello", 0) is None and len(sent) == 1  # more than the letters
+
+
 def test_the_model_writes_no_more_than_its_choice(monkeypatch):
     """Every word costs as much time as the choice itself, and nothing after the letter is read."""
     sent = []
