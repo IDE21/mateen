@@ -35,7 +35,7 @@ from .marking import told
 from .model import InputError
 from .report import _right_to_left
 from .versions import Versions, second
-from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, language, passages, sentences
+from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, kinds, language, passages, sentences
 
 KINDS = {".docx", ".pdf", ".pptx"}
 MOST = 60  # questions of one exam
@@ -81,12 +81,46 @@ def _slides(path: Path) -> list[tuple[str, str]]:
     return found
 
 
+PLAN = re.compile(  # slides that say what the lecture holds, or whom it leans on
+    r"(?:lecture |course |today'?s )?(?:outline|agenda|contents|table of contents|references|further reading|learning (?:objectives|outcomes)|objectives|questions|thank you|thanks)"
+    r"|(?:محاور|عناصر|اهداف|محتويات|خط[هة]) (?:ال)?(?:محاضر[هة]|درس|عرض)|المحاور|المحتويات|المراجع|مخرجات التعلم|شكرا.{0,30}|الاسئل[هة]"
+)
+
+
+def _titled(text: str) -> str:
+    """The title of a slide in front of each of its bullets: "Preemptive" alone says nothing."""
+    title, *lines = [" ".join(line.split()) for line in text.split("\n") if line.strip()] or [""]
+    name = title.rstrip(" :.")
+    if not lines or not name or len(name.split()) > 8:
+        return text
+    return "\n".join([title, *(line if line[-1] in ".!?؟" or f"{flat(line)} ".startswith(f"{flat(name)} ") else f"{name}: {line}" for line in lines)])
+
+
+def outlined(pieces: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Slides, also those printed to PDF, with the title of each in front of its bullets and without the slides that only list or thank."""
+    pages: list[tuple[str, list[str]]] = []
+    for place, text in pieces:
+        if not pages or pages[-1][0] != place:
+            pages.append((place, []))
+        pages[-1][1].extend(line for line in text.split("\n") if line.strip())
+    shown = all(", slide " in place for place, _ in pages)
+    if not shown:
+        lines = [line.strip() for _, page in pages for line in page if not line.strip().isdigit()]
+        if not all(", page " in place for place, _ in pages) or sum(line[-1] in ".!?؟" or len(line) > 110 for line in lines) * 5 > len(lines):
+            return pieces  # a text, not slides
+        pages = [(place, [line for line in page if not line.strip().isdigit()]) for place, page in pages]
+    if len(pages) > 2 and len(pages[0][1]) <= 4 and all(len(line.split()) <= 6 for line in pages[0][1]):
+        del pages[0]  # the name of the course and of the lecturer
+    kept = [(place, page) for place, page in pages if page and not PLAN.fullmatch(flat(page[0]))]
+    return [(place, _titled("\n".join(page))) for place, page in kept or pages if page]
+
+
 def lecture(path: Path) -> list[tuple[str, str]]:
     """(place, text) of what a file says. InputError: it cannot be read."""
     if path.suffix.lower() == ".pptx":
         try:
             check_size(path)
-            return [(place, text) for place, text in _slides(path) if text]
+            return outlined([(place, text) for place, text in _slides(path) if text])
         except TooLarge:
             raise InputError([f"{path.name}: the file is too large."]) from None
         except Exception:  # damaged files raise many types
@@ -97,7 +131,7 @@ def lecture(path: Path) -> list[tuple[str, str]]:
         text = "\n".join(" | ".join(dict.fromkeys(row)) for row in _rows(block)) if kind == "tbl" else _text(block)
         if text.strip():
             found.append((f"{path.name}, page {page}" if page else path.name, text.strip()))
-    return found
+    return outlined(found) if found else found
 
 
 @dataclass
@@ -124,6 +158,12 @@ class Item:
 def _item(n: int, w: Written) -> Item:
     mark = Fraction(len(w.points) if w.kind == "essay" else 2 if w.kind == "problem" else 1)
     return Item(n, w.kind, w.question, w.options, w.options.index(w.answer) if w.options else None, "" if w.options else w.answer, w.points, mark, w.source, w.place, w.deep)
+
+
+def _listed(fact: tuple[str, str, str]) -> bool:
+    """False, so first, for a bullet of a slide that lists kinds of one thing: the best subject of a situation."""
+    about, passage, _ = fact
+    return not any(about.startswith(f"{title}: {name}: ") for title, names in kinds(passage).items() for name in names)
 
 
 class Exam:
@@ -288,7 +328,8 @@ class Exam:
 
         def fact(kind: str):
             with asked:
-                found = next((f for f in facts if (kind, f[0]) not in tried), None)
+                left = [f for f in facts if (kind, f[0]) not in tried]
+                found = min(left, key=_listed, default=None) if kind == "case" else next(iter(left), None)
                 if found:
                     facts.remove(found)
                     tried.add((kind, found[0]))

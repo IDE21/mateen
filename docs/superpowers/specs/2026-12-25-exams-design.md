@@ -292,6 +292,29 @@ Last run, 8 lectures: 9 of 16 offered, 1 faulty (a name written as a question, r
 
 Judged by the author. Not covered: real lectures, and judging by an instructor.
 
+### Lectures in the shape of slides (2026-12-29)
+
+The lectures of the trials above were full sentences. Real slides are a title and short bullets, and on those 0.3.0 offered 46 of 84 questions (four invented
+lectures, 21 asked of each), and stopped with an error when a passage had more than eleven named ideas. What changed:
+
+- **The title goes with each bullet.** "Preemptive" becomes "Round Robin: Preemptive", also for slides printed to PDF. The slide with the name of the course,
+  and slides that only list or thank, are left out. Text in full sentences is read as before.
+- **Slides that list four kinds or more of one thing** are the first subject of situations, and the four options are of that one kind.
+- **Essays about a slide.** Its bullets are the points, as the lecturer wrote them; the model writes only the question.
+- **Do the points answer the whole question?** Asked for yes or no, the model refused 17 of 18 Arabic essays, good ones too. Now it copies what the question asks for and
+  what is left without a point: 15 of the 18 pass, and one that compares with "traditional irrigation", of which the lecture says nothing, is refused.
+- **Refused now:** a story that goes against its idea, one sum in two orders as two options, a wrong option that holds the right one ("with help", "with help of
+  teachers only"), a wider name beside its own kind, a difference whose two sides tell different things, and a question about the numbers of an example.
+
+| Lectures | 0.3.0: offered, faulty | Now: offered, faulty |
+|---|---|---|
+| 4 in the shape of slides, used while changing | 46 of 84 | 69 of 84 |
+| 4 others, written before any change | 52 of 84, 7 (and one lecture stopped by the error) | 67 of 84, 6 the first time; 70 of 84, 5 after the corrections below |
+| 4 in full sentences | 39 of 84 | 38 of 84 |
+
+Four of the 6 had two causes, both corrected after that trial, so those 4 lectures are no longer unseen: the title of the slide left in the name of an idea, and options
+that hold each other. What stays: a question as vague as the title of its slide ("Applications in class", "effect of changes"). Judged by the author; no real lecture.
+
 ## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`

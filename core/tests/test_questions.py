@@ -14,7 +14,8 @@ from mateen.bubbles import read
 from mateen.intake import read_questions
 from mateen.model import InputError
 from mateen.sheets import _page
-from mateen.writer import _named, SOLVES, Refused, Writer, Written, compute, language, numbers, passages, plain, sentences
+from mateen.questions import outlined
+from mateen.writer import _named, SOLVES, Refused, Writer, Written, compute, kinds, language, numbers, passages, plain, sentences
 
 LECTURE = "Work and energy\nWork = force × distance, and it is measured in joules. A force of 20 N that moves a box 3 m does 60 J of work."
 FACT = "Power is the rate of doing work, in watts."
@@ -33,12 +34,16 @@ class Model:
         fields = schema["properties"]
         if "expression" in fields:
             return self.sums[seed - 1]
+        if "missing" in fields:
+            return {"parts": ["all of it"], "missing": []}
         if fields.get("answer", {}).get("enum") == list("ABCD"):
             return {"answer": next((line[0] for line in prompt.splitlines() if line[1:2] == "." and line[3:] in self.true), "A")}
         if fields.get("answer", {}).get("enum") == ["yes", "no"]:
             if "say the same thing" in prompt:
                 return {"answer": "yes" if self.free is None else self.free}
-            if "of the same rank" in prompt or "makes this statement wrong" in prompt or "Do these points" in prompt:
+            if "go against this explanation" in prompt:
+                return {"answer": "no"}
+            if "side by side" in prompt or "of the same rank" in prompt or "makes this statement wrong" in prompt:
                 return {"answer": "yes"}
             said = next(line for line in prompt.splitlines() if line.startswith(("Statement: ", "Answer: "))).split(": ", 1)[1]
             return {"answer": "yes" if said in self.true else "no"}
@@ -253,7 +258,7 @@ def slides(path, *texts, hidden=()):
 
 def test_slides_are_read_in_the_order_they_are_shown(tmp_path):
     path = slides(tmp_path / "w1.pptx", "First slide\nof all", "Hidden", "Third", hidden=["Hidden"])
-    assert q.lecture(path) == [("w1.pptx, slide 1", "First slide\nof all"), ("w1.pptx, slide 3", "Third")]
+    assert q.lecture(path) == [("w1.pptx, slide 1", "First slide\nFirst slide: of all"), ("w1.pptx, slide 3", "Third")]
 
 
 def test_word_is_read_and_damaged_files_say_so(tmp_path):
@@ -456,3 +461,247 @@ def test_the_program_writes_an_exam_with_the_model_it_has(exam, tmp_path):
     assert app.exam_save(0) == "" and str(tmp_path) not in json.dumps(app.status()["exam"])
     exam.progress = [0, 1]
     assert app.exam_write({"choice": 1}) == "busy" and app._busy()
+
+
+# --- Lectures in the shape of real slides: a title and short bullets
+
+
+def test_a_bullet_carries_the_title_of_its_slide():
+    deck = [
+        ("w.pptx, slide 1", "CPU Scheduling\nCS 330"),
+        ("w.pptx, slide 2", "Outline\nRound Robin and its quantum in detail"),
+        ("w.pptx, slide 3", "Round Robin\nPreemptive\nEach process gets a time quantum\nRound Robin is fair to all\nA switch between processes costs time."),
+    ]
+    assert outlined(deck) == [
+        ("w.pptx, slide 3", "Round Robin\nRound Robin: Preemptive\nRound Robin: Each process gets a time quantum\nRound Robin is fair to all\nA switch between processes costs time."),
+    ]
+    assert outlined([("a, slide 1", "محاور المحاضرة\nالبطالة وأنواعها وطرق قياسها"), ("a, slide 2", "البطالة\nالاحتكاكية: فترة الانتقال بين وظيفتين")]) == [
+        ("a, slide 2", "البطالة\nالبطالة: الاحتكاكية: فترة الانتقال بين وظيفتين")
+    ]
+    assert outlined(deck[1:2]) == [("w.pptx, slide 2", "Outline\nOutline: Round Robin and its quantum in detail")]  # nothing else to ask about
+
+
+def test_slides_printed_to_pdf_are_slides_and_a_book_is_not():
+    page = [("w.pdf, page 1", t) for t in ("Round Robin", "Preemptive", "Each process gets a time quantum", "1")]
+    second = [("w.pdf, page 2", t) for t in ("Priority", "The highest priority runs first", "Low priority may starve", "2")]
+    assert outlined(page + second) == [
+        ("w.pdf, page 1", "Round Robin\nRound Robin: Preemptive\nRound Robin: Each process gets a time quantum"),
+        ("w.pdf, page 2", "Priority\nPriority: The highest priority runs first\nPriority: Low priority may starve"),
+    ]
+    book = [("b.pdf, page 1", "Scheduling"), ("b.pdf, page 1", "The scheduler picks the next process. It runs often."), ("b.pdf, page 1", "Each process then gets a share of time.")]
+    assert outlined(book) == book
+    word = [("b.docx", "Scheduling"), ("b.docx", "The scheduler picks the next process")]
+    assert outlined(word) == word
+
+
+def test_a_lecture_with_many_ideas_does_not_end_the_work():
+    """In 0.3.0 the twelfth idea of a passage ended the whole exam with an error."""
+    many = IDEAS + "\n" + "\n".join(f"Kind{n} testing looks at part number {n} alone." for n in range(12))
+
+    class Many(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": ["Unit testing", "Load testing", "Regression testing", "Acceptance testing", "-", *(f"Kind{n} testing" for n in range(12))]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    assert situation(Many(), passage=many).answer == "Load testing"
+
+
+def test_an_idea_is_found_after_the_title_of_its_slide():
+    ideas = "\n".join(f"Kinds of software testing: {line}" for line in IDEAS.split("\n")[1:])
+    assert situation(Teller(), about="Kinds of software testing: Load testing measures the system with many users.", passage=ideas).answer == "Load testing"
+
+
+def test_one_sum_in_two_orders_is_not_two_options():
+    options = {"correct": "عدد العاطلين مقسومًا على قوة العمل مضروبًا في 100", "wrong1": "قوة العمل على عدد السكان", "wrong2": "عدد العاطلين مضروبًا في 100 مقسومًا على قوة العمل", "wrong3": "عدد السكان"}
+    passage = "معدل البطالة = عدد العاطلين ÷ قوة العمل × 100"
+    assert refused("choice", {"question": "كيف يحسب معدل البطالة؟", **options}, passage=passage, about=passage, true=[options["correct"]]) == "two right answers"
+
+
+def test_what_is_agrees_with_its_noun():
+    made = write("choice", {"question": "ما هو المدة المناسبة للاجتماع؟", "correct": "ساعة", "wrong1": "يوم", "wrong2": "شهر", "wrong3": "سنة"}, passage="مدة الاجتماع ساعة واحدة فقط لا غير", about="مدة الاجتماع ساعة واحدة فقط", true=["ساعة"])
+    assert made.question == "ما هي المدة المناسبة للاجتماع؟"
+
+
+def test_an_essay_question_is_one_that_the_lecture_answers():
+    points = ["Work needs a force.", "Work needs a distance."]
+
+    class Strict(Model):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "missing" in schema["properties"]:
+                return {"parts": ["work", "heat"], "missing": ["heat"] if seed == 2 else [""]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    with pytest.raises(Refused) as why:
+        Writer(Strict({"question": "Compare work with heat.", "points": points}, true=points)).write(LECTURE, "essay", FACT, 1)
+    assert str(why.value) == "not answered"
+
+
+KIND_SLIDE = "\n".join(
+    ["Kinds of unemployment", "Kinds of unemployment: Frictional: between two jobs", "Kinds of unemployment: Structural: skills do not match the jobs",
+     "Kinds of unemployment: Cyclical: caused by recession", "Kinds of unemployment: Seasonal: in some seasons only", "Kinds of unemployment: Example: a farm worker",
+     "Inflation", "Inflation: Purchasing power: falls with time"])  # fmt: skip
+
+
+def test_the_options_of_a_situation_are_of_one_kind():
+    class Kinds(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            assert "names" not in schema["properties"]  # the slide itself names them
+            return super().answer(prompt, schema, seed, system, most)
+
+    story = "Omar left his office in March, and he is reading offers now until he chooses the one that he likes most."
+    made = situation(Kinds(story, "Frictional"), about="Kinds of unemployment: Frictional: between two jobs", passage=KIND_SLIDE)
+    assert sorted(made.options) == ["Cyclical", "Frictional", "Seasonal", "Structural"] and made.answer == "Frictional"
+    assert made.question.endswith("Which of these fits this situation? (Kinds of unemployment)")
+
+
+def test_situations_are_written_first_about_slides_that_list_kinds():
+    assert kinds(KIND_SLIDE) == {"Kinds of unemployment": ["Frictional", "Structural", "Cyclical", "Seasonal"]}
+    exam = q.Exam("x")
+    exam.files = [("a", [("a, slide 1", KIND_SLIDE)])]
+    assert all("Kinds" in fact[0] for fact in sorted(exam._facts(), key=q._listed)[:4])
+
+
+def test_an_essay_about_a_slide_has_the_bullets_as_its_points():
+    model = Model({"question": "Explain the kinds of unemployment and the cause of each."})
+    made = Writer(model).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
+    assert made.points == ["Frictional: between two jobs", "Structural: skills do not match the jobs", "Cyclical: caused by recession", "Seasonal: in some seasons only"]
+    assert made.pair == ("essay", "kinds of unemployment")
+    with pytest.raises(Refused, match="tells the answer"):
+        Writer(Model({"question": "Why is unemployment frictional between jobs, structural when skills do not match, cyclical with recession, seasonal in some seasons?"})).write(
+            KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1
+        )
+
+
+def test_the_sides_of_a_comparison_answer_the_same_question():
+    passage = "Oral route is slower than others.\nIV route depends on blood flow."
+    sides = {"first": "Oral route", "second": "IV route", "both_are": "routes", "differences": [{"aspect": "Speed", "first": "slower", "second": "depends on blood flow"}]}
+    true = ["Oral route (Speed): slower", "IV route (Speed): depends on blood flow"]
+
+    class Sides(Model):
+        same = "yes"
+
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "side by side" in prompt:
+                return {"answer": self.same}
+            return super().answer(prompt, schema, seed, system, most)
+
+    model = Sides(sides, true=true)
+    assert Writer(model).write(passage, "compare", passage.split("\n")[0], 1).points
+    model.same = "no"
+    with pytest.raises(Refused, match="no difference proved"):
+        Writer(model).write(passage, "compare", passage.split("\n")[0], 1)
+
+
+def test_a_question_does_not_speak_of_a_given_example_and_the_first_slide_is_not_asked_about():
+    assert refused("choice", {**CHOICE, "question": "In the provided FCFS example, what is power?"}, true=[CHOICE["correct"]]) == "mentions the lecture"
+    deck = [("a, slide 1", "CPU Scheduling\nCS 330 - Week 5\nInstructor: Example"), ("a, slide 2", "FCFS\nFirst come, first served to all"), ("a, slide 3", "SJF\nShortest job goes first")]
+    assert [place for place, _ in outlined(deck)] == ["a, slide 2", "a, slide 3"]
+
+
+def test_a_wider_name_is_not_a_wrong_option():
+    passage = IDEAS.replace("Acceptance testing", "Testing").replace("Regression testing repeats", "Smoke checks are tried and repeat") + "\nSecurity review looks for ways in."
+
+    class Wider(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": ["Unit testing", "Load testing", "Smoke checks", "Testing", "-", "Security review"]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    assert "Testing" not in situation(Wider(), passage=passage).options
+
+
+def test_a_situation_that_goes_against_its_idea_is_refused():
+    class Against(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "go against this explanation" in prompt:
+                assert "Explanation: Load testing measures the system with many users." in prompt
+                return {"answer": "yes"}
+            return super().answer(prompt, schema, seed, system, most)
+
+    with pytest.raises(Refused, match="another idea fits"):
+        situation(Against())
+
+
+def test_a_wider_arabic_name_is_not_a_wrong_option():
+    passage = "\n".join(["تضخم جذب الطلب سببه زيادة الطلب الكلي", "التضخم ارتفاع مستمر في مستوى الأسعار", "البطالة الهيكلية سببها عدم توافق المهارات", "البطالة الدورية سببها ركود الاقتصاد كله", "الناتج المحلي قيمة السلع في سنة"])
+    story = "زاد عدد الزبائن في المدينة قبل العيد فصار كل محل يبيع بسعر أعلى من الشهر الماضي بكثير"
+
+    class Arabic(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": ["تضخم جذب الطلب", "التضخم", "البطالة الهيكلية", "البطالة الدورية", "الناتج المحلي"]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    made = situation(Arabic(story, "تضخم جذب الطلب"), about=passage.split("\n")[0], passage=passage)
+    assert "التضخم" not in made.options and len(made.options) == 4
+
+
+def test_a_label_of_a_slide_is_not_an_idea():
+    passage = IDEAS + "\nGoal: keep the users of the system happy."
+
+    class Labels(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": ["Unit testing", "Load testing", "Regression testing", "Acceptance testing", "-", "Goal: keep the users"]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    assert Writer(Labels()).names(passage) == ["Unit testing", "Load testing", "Regression testing", "Acceptance testing"]
+
+
+@pytest.mark.parametrize("asked", ["Name the subject and explain its key considerations.", "Explain the kinds of unemployment. Subject: Unemployment Answer:"])
+def test_an_essay_question_does_not_repeat_what_was_asked_of_the_model(asked):
+    with pytest.raises(Refused, match="not a question"):
+        Writer(Model({"question": asked})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
+
+
+def test_an_essay_question_names_its_slide():
+    with pytest.raises(Refused, match="not a question"):
+        Writer(Model({"question": "Explain these four and the cause of each."})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
+
+
+def test_a_share_of_a_hundred_has_its_sign():
+    asks = {"question": "The price index was 125 and became 130. Find the rate of inflation."}
+    passage = "Inflation = (new index - old index) ÷ old index × 100. From 120 to 126 it is 5%."
+    sums = [{"expression": "(130 - 125) / 125 * 100", "unit": ""}] * 3
+    assert write("problem", asks, sums=sums, passage=passage).answer == "(130 - 125) / 125 * 100 = 4 %"
+
+
+def test_what_is_told_to_explain_is_not_a_question():
+    made = Writer(Model({"question": "Explain the kinds of unemployment and the cause of each?"})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
+    assert made.question == "Explain the kinds of unemployment and the cause of each."
+
+
+def test_nobody_is_asked_to_know_the_numbers_of_an_example():
+    said = "In the FCFS example, the burst times are 24, 3 and 3."
+    assert refused("true", {"statement": said}, true=[said], passage="Example (FCFS): burst times are 24, 3 and 3", about="Example (FCFS): burst times are 24, 3 and 3") == "mentions the lecture"
+
+
+HEALING = "\n".join(["Kinds of testing", *(f"Kinds of testing: {line}" for line in ("Unit: one function alone, quick", "Load: many users at once"))])
+
+
+def test_an_idea_is_named_without_the_title_of_its_slide():
+    passage = "Kinds of software testing\n" + "\n".join(f"Kinds of software testing: {line}" for line in IDEAS.split("\n")[1:])
+
+    class Whole(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "names" in schema["properties"]:
+                return {"names": [f"Kinds of software testing: {n}" for n in ("Unit testing", "Load testing", "Regression testing")] + ["Acceptance testing", "-"]}
+            return super().answer(prompt, schema, seed, system, most)
+
+    assert Writer(Whole()).names(passage) == ["Unit testing", "Load testing", "Regression testing", "Acceptance testing"]
+
+
+def test_the_sides_of_a_comparison_are_named_without_the_title_of_their_slide():
+    sides = {"first": "Kinds of testing: Unit", "second": "Kinds of testing: Load", "both_are": "kinds", "differences": [
+        {"aspect": "Scope", "first": "one function alone", "second": "many users at once"}, {"aspect": "Speed", "first": "quick", "second": "users"}]}  # fmt: skip
+    true = ["Unit (Scope): one function alone", "Load (Scope): many users at once", "Unit (Speed): quick", "Load (Speed): users"]
+    made = Writer(Model(sides, true=true)).write(HEALING, "compare", HEALING.split("\n")[1], 1)
+    assert made.question.startswith("Compare Unit and Load ")
+
+
+def test_a_wrong_option_does_not_hold_the_right_one():
+    asks = {"question": "What is the zone of proximal development?", "correct": "What the learner does with help", "wrong1": "What the learner does with help of teachers only", "wrong2": "What the learner knows", "wrong3": "What the learner forgets"}
+    assert refused("choice", asks, true=[asks["correct"]]) == "two right answers"
+    asks["wrong1"] = "Never what the learner does with help"
+    assert write("choice", asks, true=[asks["correct"]]).answer == asks["correct"]
