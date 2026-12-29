@@ -11,7 +11,7 @@ from .intake import _open, _rows, read_questions, read_specification
 from .model import InputError
 from .office import BOOKS, tables_as_book
 from .report import BANNER
-from .roster import _book, is_list
+from .roster import _book, _pull_apart, is_list
 from .survey import is_survey
 
 OLD = {".doc", ".xls", ".rtf", ".odt", ".ods", ".csv", ".docm", ".dotx"}
@@ -90,7 +90,9 @@ def _document_kind(path: Path) -> str:
             return "specification"
         if is_survey(tables_as_book(tables), " ".join(p.text for p in doc.paragraphs[:20])):
             return "survey"
-        if is_list(tables_as_book(tables)):
+        book = tables_as_book(tables)
+        _pull_apart(book)
+        if is_list(book):
             return "students"
     except InputError:
         pass

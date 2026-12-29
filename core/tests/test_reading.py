@@ -397,3 +397,232 @@ def test_what_mateen_made_is_not_a_specification_or_a_list(tmp_path):
         book.active.append(row)
     book.save(tmp_path / "b.xlsx")
     assert kind_of(tmp_path / "b.xlsx") == "other"
+
+
+# --- Second round, 2026-12-29
+
+
+@pytest.mark.parametrize("marks", [("I.", "II.", "III."), ("One)", "Two)", "Three)"), ("أولًا:", "ثانيًا:", "ثالثًا:"), ("1/", "2/", "3/"), ("(1)", "(2)", "(3)"), ("i)", "ii)", "iii)"), ("١/", "٢/", "٣/")])
+def test_questions_with_a_bare_number(tmp_path, marks):
+    lines = [f"{m} Say what it is. ({n} marks)" for n, m in enumerate(marks, 4)]
+    assert asked(tmp_path / "a.docx", *lines) == [("Q1", 4), ("Q2", 5), ("Q3", 6)]
+
+
+def test_bare_numbers_without_marks_or_out_of_order_are_not_questions(tmp_path):
+    for n, lines in enumerate([["(1) Be on time.", "(2) Bring a pen."], ["(2) Say it. (4 marks)", "(5) Draw it. (4 marks)"]]):
+        with pytest.raises(InputError):
+            asked(tmp_path / f"{n}.docx", *lines)
+
+
+def test_a_table_of_questions_and_their_parts(tmp_path):
+    rows = [["Question", "Part", "Text", "Marks"], ["1", "a", "Define the pH of it.", "2"], ["1", "b", "Find the pH of it.", "3"], ["2", "a", "Balance the equation here.", "5"]]
+    assert asked(tmp_path / "a.docx", rows) == [("Q1a", 2), ("Q1b", 3), ("Q2a", 5)]
+
+
+def test_a_cover_with_other_columns_is_still_a_cover(tmp_path):
+    rows = [["Question", "Outcome", "Marks", "Student"], ["1", "1.1", "4", ""], ["2", "2.1", "6", ""]]
+    assert asked(tmp_path / "a.docx", rows, "Q1. Define it.", "Q2. Draw it.") == [("Q1", 4), ("Q2", 6)]
+
+
+def test_shares_under_a_name_for_several(tmp_path):
+    rows = [["نوع التقييم", "التفاصيل", "الدرجة"], ["أعمال السنة", "واجبات", "40"], ["أعمال السنة", "مشروع", "20"], ["اختبارات", "نهائي", "40"]]
+    assert shares(tmp_path / "a.docx", rows) == [("واجبات", 40), ("مشروع", 20), ("نهائي", 40)]
+
+
+def test_shares_explained_between_brackets(tmp_path):
+    assert shares(tmp_path / "a.docx", "الأعمال الفصلية: 60 درجة (اختبار نصفي 40، مشروع 20)", "الاختبار النهائي: 40 درجة") == [("اختبار نصفي", 40), ("مشروع", 20), ("الاختبار النهائي", 40)]
+    assert shares(tmp_path / "b.docx", "Course work: 60% (two reports, 4 weeks)", "Final exam: 40%") == []
+
+
+def test_outcomes_in_a_table_without_headings(tmp_path):
+    rows = [["Knowledge and understanding", "Knowledge and understanding"], ["K1", "Name the bones"], ["K2", "Describe the heart"], ["Skills", "Skills"], ["S1", "Identify organs"]]
+    assert outcomes(tmp_path / "a.docx", rows) == [("1.1", "Name the bones"), ("1.2", "Describe the heart"), ("2.1", "Identify organs")]
+    assert outcomes(tmp_path / "b.docx", [["1.1", "How a process starts"], ["1.2", "How a process stops"]]) == []
+
+
+def test_outcomes_with_only_the_assessment_beside_them(tmp_path):
+    rows = [["Learning Outcome", "Assessment"], ["CLO-1: Identify problems", "Case study"], ["CLO-2: Apply a theory", "Final"]]
+    spec = read_specification(word(tmp_path / "a.docx", rows))
+    assert [(c.text, c.methods) for c in spec.clos] == [("Identify problems", "Case study"), ("Apply a theory", "Final")]
+
+
+def test_outcomes_in_lines_without_any_sign(tmp_path):
+    lines = ["Course Learning Outcomes", "After completing this course students will:", "Explain the laws", "Solve problems", "Assessment", "Quizzes 40%", "Final exam 60%"]
+    assert outcomes(tmp_path / "a.docx", *lines) == [("", "Explain the laws"), ("", "Solve problems")]
+    assert outcomes(tmp_path / "b.docx", "Learning Outcomes", "This course is about systems.", "Dr. Salem teaches it on Sunday.", "Bring a laptop.") == []
+
+
+@pytest.mark.parametrize("rows, found", [
+    ([["Date", "Lecture", "Lab"], ["Week 1", "The heart", "Model"], ["Week 2", "The lungs", "Chest"]], ["The heart", "The lungs"]),
+    ([["#", "Topic", "Reading"], ["1", "The heart", "Ch 1"], ["2", "The lungs", "Ch 2"]], ["The heart", "The lungs"]),
+])
+def test_topics_beside_other_columns(tmp_path, rows, found):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", rows)).topics] == found
+
+
+def test_topics_in_lines_under_another_title(tmp_path):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", "المحاور", "1- النموذج العلائقي", "2- لغة SQL")).topics] == ["النموذج العلائقي", "لغة SQL"]
+
+
+@pytest.mark.parametrize("line", ["Title: Business Ethics | Code: MGT 330 | Credits: 2", "Syllabus: Business Ethics (MGT 330)", "خطة تدريس مقرر: Business Ethics (MGT 330)", "Course code: MGT 330   Title: Business Ethics"])
+def test_the_course_in_a_line_with_other_things(tmp_path, line):
+    course = read_specification(word(tmp_path / "a.docx", "College of X", line)).course
+    assert (course["title"].value, course["code"].value) == ("Business Ethics", "MGT 330")
+
+
+@pytest.mark.parametrize("cell", ["Sara Omar - {}", "{} - Sara Omar", "Sara Omar ({})", "{}\nSara Omar"])
+def test_the_name_and_the_number_in_one_cell(tmp_path, cell):
+    students, _ = listed(tmp_path / "a.xlsx", ["No.", "Student name and ID", "Final Exam"], *([n, cell.format(i), 40 + n] for n, i in enumerate(IDS, 1)))
+    assert [(s.number, s.name, s.totals) for s in students] == [(i, "Sara Omar", {"Final Exam": 40 + n}) for n, i in enumerate(IDS, 1)]
+    assert kind_of(tmp_path / "a.xlsx") == "students"
+
+
+def test_a_sheet_whose_first_domain_stands_alone(tmp_path):
+    book = Workbook()
+    for row in [["Course title:", "Human Anatomy"], [], ["Knowledge"], ["K1", "Name the bones"], ["K2", "Describe the heart"], ["Skills"], ["S1", "Identify organs"], [], ["Course topics"], ["Motion"], ["Forces"]]:
+        book.active.append(row)
+    book.save(tmp_path / "a.xlsx")
+    spec = read_specification(tmp_path / "a.xlsx")
+    assert [(c.code, c.text) for c in spec.clos] == [("1.1", "Name the bones"), ("1.2", "Describe the heart"), ("2.1", "Identify organs")]
+    assert [t.text for t in spec.topics] == ["Motion", "Forces"]
+
+
+@pytest.mark.parametrize("line", ["Course Number & Title: ENG 215 – Public Speaking", "Course code and name: ENG 215, Public Speaking", "رمز المقرر واسمه: ENG 215 - Public Speaking"])
+def test_the_code_before_the_name(tmp_path, line):
+    course = read_specification(word(tmp_path / "a.docx", line)).course
+    assert (course["title"].value, course["code"].value) == ("Public Speaking", "ENG 215")
+
+
+def test_a_code_label_beside_the_name(tmp_path):
+    assert read_specification(word(tmp_path / "a.docx", [["Course name:", "Digital Logic", "Code:", "CEN 220"]])).course["code"].value == "CEN 220"
+    assert read_specification(word(tmp_path / "b.docx", "اسم المقرر: الإسعافات", "رمزه: صحة 105")).course["code"].value == "صحة 105"
+    assert "code" not in read_specification(word(tmp_path / "c.docx", [["Outcome", "Text", "Code:", "K1"]])).course
+
+
+def test_shares_after_a_line_of_dots(tmp_path):
+    assert shares(tmp_path / "a.docx", "Homework .......... 40%", "Final ____ 60%") == [("Homework", 40), ("Final", 60)]
+
+
+def test_numbered_outcomes_beside_the_way_of_measuring(tmp_path):
+    rows = [["نواتج التعلم المتوقعة", "طريقة القياس"], ["1. يتعرف على العلامات", "اختبار"], ["2. يطبق الإنعاش", "اختبار عملي"]]
+    assert outcomes(tmp_path / "a.docx", rows) == [("", "يتعرف على العلامات"), ("", "يطبق الإنعاش")]
+
+
+def test_weeks_counted_in_words(tmp_path):
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", "الأسبوع الأول: الإغماء", "الأسبوع الثاني: الإنعاش", "الأسبوع الثالث: الحروق")).topics] == ["الإغماء", "الإنعاش", "الحروق"]
+
+
+def test_parts_with_a_stroke_and_first_questions(tmp_path):
+    assert asked(tmp_path / "a.docx", "س1: أجب عما يلي:", "أ/ ما هو الربا؟ (3 درجات)", "ب/ ما هو الغرر؟ (3 درجات)", "س2: اذكر الأركان. (4 درجات)") == [("Q1a", 3), ("Q1b", 3), ("Q2", 4)]
+    assert asked(tmp_path / "b.docx", "1st Question (6 marks)", "Define it.", "2nd Question (9 marks)", "Compare.") == [("Q1", 6), ("Q2", 9)]
+
+
+def test_a_numbered_title_ends_the_outcomes(tmp_path):
+    lines = ["1. Course Learning Outcomes", "1.1 Explain how a lens works", "2.1 Measure a wave", "2. Assessment", "Lab = 40%", "Final = 60%", "3. Topics", "Reflection", "Lenses"]
+    spec = read_specification(word(tmp_path / "a.docx", *lines))
+    assert [c.text for c in spec.clos] == ["Explain how a lens works", "Measure a wave"]
+    assert [a.weight for a in spec.assessments] == [40, 60] and [t.text for t in spec.topics] == ["Reflection", "Lenses"]
+    assert outcomes(tmp_path / "b.docx", "Learning Outcomes", "1. Explain it", "2. Measure it", "3. Grading policy") == [("", "Explain it"), ("", "Measure it")]
+
+
+def test_labels_with_a_stroke_and_a_code_beside_the_name(tmp_path):
+    course = read_specification(word(tmp_path / "a.docx", "المقرر/ الرياضيات المتقطعة", "رمز المقرر/ ريض 251")).course
+    assert (course["title"].value, course["code"].value) == ("الرياضيات المتقطعة", "ريض 251")
+    assert read_specification(word(tmp_path / "b.docx", [["اسم المقرر", "مهارات", "الرمز", "نجم 101"]])).course["code"].value == "نجم 101"
+
+
+def test_more_titles_of_topics(tmp_path):
+    rows = [["Lecture #", "Lecture title", "Date"], ["1", "Copying", "Jan 5"], ["2", "Editing", "Jan 12"]]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", rows)).topics] == ["Copying", "Editing"]
+    assert [t.text for t in read_specification(word(tmp_path / "b.docx", "الموضوعات الرئيسية:", "1- المجموعات", "2- العلاقات")).topics] == ["المجموعات", "العلاقات"]
+
+
+def test_a_table_for_each_question(tmp_path):
+    one, two = [["السؤال الأول", "5 درجات"], ["عرّف الاستثمار.", ""]], [["السؤال الثاني", "10 درجات"], ["قارن بين السهم والسند.", ""]]
+    assert asked(tmp_path / "a.docx", one, two) == [("Q1", 5), ("Q2", 10)]
+
+
+def test_tasks_with_letters(tmp_path):
+    assert asked(tmp_path / "a.docx", "Task A (10 marks)", "Write it.", "Task B (15 marks)", "Sort it.") == [("Q1", 10), ("Q2", 15)]
+
+
+def test_one_mark_for_each_statement_in_words(tmp_path):
+    lines = ["السؤال الأول: ضع علامة صح أو خطأ — لكل عبارة درجة واحدة", "1. الأرض كروية.", "2. القمر نجم.", "3. الشمس كوكب.", "السؤال الثاني: علّل. (7 درجات)"]
+    assert asked(tmp_path / "a.docx", *lines) == [("Q1", 3), ("Q2", 7)]
+
+
+def test_given_names_and_a_total_of_quizzes(tmp_path):
+    students, _ = listed(tmp_path / "a.xlsx", ["Student Number", "Family Name", "Given Names", "Quizzes total", "Final total"], *([i, "Omar", "Sara", 7, 50] for i in IDS))
+    assert [(s.name, s.totals) for s in students] == [("Sara Omar", {"Quizzes": 7})] * 3
+
+
+@pytest.mark.parametrize("user", ["u{}", "stu-{}", "{}s", "KSU {}"])
+def test_a_user_name_is_not_a_name_and_a_number(tmp_path, user):
+    rows = [["Omar", "Sara", user.format(i), i, 20 + n] for n, i in enumerate(IDS, 1)]
+    students, _ = listed(tmp_path / "a.xlsx", ["Last name", "First name", "Username", "Student ID", "Midterm Exam"], *rows)
+    assert [(s.number, s.name) for s in students] == [(i, "Sara Omar") for i in IDS]
+
+
+def test_a_list_with_its_own_columns_is_not_pulled_apart(tmp_path):
+    rows = [[f"Sara Omar - {i}", i, "Sara Omar", 20 + n] for n, i in enumerate(IDS, 1)]
+    students, _ = listed(tmp_path / "a.xlsx", ["Label", "Student ID", "Student name", "Midterm Exam"], *rows)
+    assert [(s.number, s.name) for s in students] == [(i, "Sara Omar") for i in IDS]
+
+
+def test_shares_in_one_line(tmp_path):
+    assert shares(tmp_path / "a.docx", "تقويم الطلاب: بحث 20٪، مشاركة 10٪، اختبار نصفي 30٪، اختبار نهائي 40٪") == [("بحث", 20), ("مشاركة", 10), ("اختبار نصفي", 30), ("اختبار نهائي", 40)]
+    assert shares(tmp_path / "b.docx", "Grading: quizzes 20%, midterm 30% and final 50%.") == [("quizzes", 20), ("midterm", 30), ("final", 50)]
+    assert shares(tmp_path / "c.docx", "Of the class, boys 40%, girls 60%") == []
+
+
+def test_outcomes_with_their_domain_beside_them(tmp_path):
+    rows = [["م", "مخرج التعلم", "المجال"], ["1", "يعدد أسباب الهجرة", "معرفة"], ["2", "يحلل وثيقة", "مهارات"]]
+    assert outcomes(tmp_path / "a.docx", rows) == [("", "يعدد أسباب الهجرة"), ("", "يحلل وثيقة")]
+    assert outcomes(tmp_path / "b.docx", [["#", "Learning outcome", "Note"], ["1", "Explain it", "Sunday"], ["2", "Measure it", "Monday"]]) == []
+
+
+def test_a_phone_beside_the_name_is_not_the_number_of_the_student(tmp_path):
+    phones = ["0550100017", "0550100034", "0550100051"]
+    book = Workbook()
+    for row in [["م", "اسم الطالب ورقم الجوال", "Midterm Exam"], *([n, f"سارة عمر {p}", 20 + n] for n, p in enumerate(phones, 1))]:
+        book.active.append(row)
+    book.save(tmp_path / "a.xlsx")
+    with pytest.raises(InputError):
+        load_roster(tmp_path / "a.xlsx", course())
+    book.active["B1"] = "الطالب"
+    book.save(tmp_path / "b.xlsx")
+    with pytest.raises(InputError):
+        load_roster(tmp_path / "b.xlsx", course())
+
+
+def test_a_title_of_outcomes_that_goes_on(tmp_path):
+    assert outcomes(tmp_path / "a.docx", "Learning Outcomes: students who pass this course can", "1. Identify the parts", "2. Apply the remedies") == [("", "Identify the parts"), ("", "Apply the remedies")]
+
+
+def test_objectives_only_where_no_outcomes_are_listed(tmp_path):
+    goals = ["Objectives", "- Describe the water cycle", "- Measure air quality"]
+    assert outcomes(tmp_path / "a.docx", *goals) == [("", "Describe the water cycle"), ("", "Measure air quality")]
+    assert outcomes(tmp_path / "b.docx", *goals, "Learning Outcomes", "- Explain rain", "- Sample water") == [("", "Explain rain"), ("", "Sample water")]
+
+
+def test_the_code_and_the_name_after_the_word_course(tmp_path):
+    course = read_specification(word(tmp_path / "a.docx", "Course: ENV 101 Environmental Science")).course
+    assert (course["title"].value, course["code"].value) == ("Environmental Science", "ENV 101")
+
+
+def test_a_bare_name_above_a_code(tmp_path):
+    course = read_specification(word(tmp_path / "a.docx", [["الاسم", "الكيمياء العضوية"], ["الرمز والرقم", "كيم 240"]])).course
+    assert (course["title"].value, course["code"].value) == ("الكيمياء العضوية", "كيم 240")
+    assert "title" not in read_specification(word(tmp_path / "b.docx", [["الاسم", "سارة عمر"], ["الرقم الجامعي", IDS[0]]])).course
+
+
+def test_units_with_their_titles(tmp_path):
+    rows = [["رقم الوحدة", "عنوان الوحدة"], ["1", "الهيدروكربونات"], ["2", "الكحولات"]]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", rows)).topics] == ["الهيدروكربونات", "الكحولات"]
+
+
+def test_lines_with_shares_are_not_outcomes(tmp_path):
+    lines = ["Objectives", "Describe the water cycle", "Measure air quality"]
+    for n, title in enumerate(["Evaluation scheme", "How you are marked"]):
+        found = outcomes(tmp_path / f"{n}.docx", *lines, title, "Participation (40%)", "Final (60%)", "Schedule", "Week 1 - Rain", "Week 2 - Air")
+        assert found == ([("", "Describe the water cycle"), ("", "Measure air quality")] if not n else [])

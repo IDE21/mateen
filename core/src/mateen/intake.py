@@ -28,38 +28,49 @@ STOPS = ("version", "last revision date", "رقم النسخة", "تاريخ آ�
 _NAMES = "|".join(re.escape(n) for n in sorted((*LABELS, *STOPS), key=len, reverse=True))
 LABEL = re.compile(rf"(?:^|(?<=[\s•]))({_NAMES})\s*:", re.IGNORECASE)
 # These words also stand elsewhere: they name the course only at the start of a line, before something short, and when nothing clearer does.
-BRIEF = re.compile(r"\s*(course\s+(?:title|name)\s*(?:and|&|/)\s*(?:code|number|no\.?)|اسم المقرر\s*(?:و|/)\s*(?:رمزه|رقمه|الرمز)|course\s+(?:number|no\.?)|course|المقرر|subject\s+(?:code|number|no\.?)|subject|رقم المقرر|الرمز والرقم|الرقم والرمز|الرمز|code)\s*:?\s*", re.IGNORECASE)
+BRIEF = re.compile(r"\s*(course\s+(?:code|number|no\.?)\s*(?:and|&|/)\s*(?:title|name)|رمز المقرر\s*(?:و|/)\s*اسمه|رمزه|course\s+(?:title|name)\s*(?:and|&|/)\s*(?:code|number|no\.?)|اسم المقرر\s*(?:و|/)\s*(?:رمزه|رقمه|الرمز)|course\s+(?:number|no\.?)|course|المقرر|subject\s+(?:code|number|no\.?)|subject|رقم المقرر|الرمز والرقم|الرقم والرمز|الرمز|code)\s*:?\s*", re.IGNORECASE)
 COURSE_CODE = re.compile(r"[^\W\d_]{2,6}\s*[-–]?\s*\d{2,4}[A-Za-z]?")
+SLASHED = re.compile(rf"^(\s*(?:{_NAMES}|المقرر|الرمز|course))\s*/\s*(?!code|name|title|no|رمز|اسم|رقم)(?=\S)", re.IGNORECASE)  # "رمز المقرر/ ريض 251"
+NAMES_IT = re.compile(r"(?:.{0,30}\s)?(?:syllabus|course|مقرر|المقرر)\s*[:\-–]\s*", re.IGNORECASE)  # "خطة تدريس مقرر: ..."
+CODE_THEN_NAME = re.compile(r"([A-Z]{2,5}\s?-?\d{3,4}|[\u0621-\u064a]{2,4}\s\d{3,4})\s+([^\W\d_][^:.?؟\d]{3,60})")
 NOT_A_NAME = re.compile(r"\d|section|semester|exam|quiz|test\b|شعبة|الشعبة|الفصل|اختبار", re.IGNORECASE)
 NAME_AND_CODE = re.compile(rf"(?P<title>[^\W\d_].*?)\s*(?:[-–,،/|]\s*|[(\[]\s*)(?P<code>{COURSE_CODE.pattern})\s*[)\]]?|(?P<code2>{COURSE_CODE.pattern})\s*[-–:,،/|]\s*(?P<title2>.+)")
 UNFILLED = re.compile(r"(enter|pick|choose|click|select) |اكتب|أدخل|اختر|[.…_\s]*$", re.IGNORECASE)
 CODE = re.compile(r"(?:CLO\s*[-_]?\s*)?([123])\s*[.\-]\s*(\d+)", re.IGNORECASE)
 LETTERED = re.compile(r"([KSVعمق])\s*[.\-]?\s*(\d{1,2})", re.IGNORECASE)  # K1, ع1
-CLO_FRONT = re.compile(r"\s*CLO\s*[-_#]?\s*\d{1,2}\s*[:.)\-–]?\s+(?=\S)", re.IGNORECASE)
+CLO_FRONT = re.compile(r"\s*(?:CLO\s*[-_#]?\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.)\-–])\s+(?=\S)", re.IGNORECASE)
 IN_FRONT = re.compile(r"\s*((?:CLO\s*[-_]?\s*)?[123]\s*[.\-]\s*\d+|[KSVعمق]\d{1,2})\s*[:.)\-–]?\s+(?=\S)", re.IGNORECASE)
 DOMAINS = {"1": "knowledge", "2": "skills", "3": "values"}
 DOMAIN_TITLE = re.compile(r"(knowledge|skills|values|المعرفة|المهارات|القيم)\b", re.IGNORECASE)
 OUTCOME_HEAD = re.compile(r"learning outcome|نواتج التعلم|مخرجات التعلم|ناتج التعلم|مخرج التعلم|مخرجات المقرر", re.IGNORECASE)
 PLO_HEAD = re.compile(r"\bPLOs?\b|program|برنامج", re.IGNORECASE)
-METHOD_HEAD = re.compile(r"assessment\s+(?:method|tool)|(?:طرق|أساليب|طرائق|طريقة|أدوات)\s+(?:التقييم|التقويم)", re.IGNORECASE)
+METHOD_HEAD = re.compile(r"assessment\s+(?:method|tool)|(?:طرق|أساليب|طرائق|طريقة|أدوات)\s+(?:التقييم|التقويم|القياس)", re.IGNORECASE)
 METHOD_ONLY = re.compile(r"(?:assessments?|evaluation|التقييم|التقويم)", re.IGNORECASE)
 TEACHING_HEAD = re.compile(r"teaching|strateg|استراتيجي", re.IGNORECASE)
 LETTER_CODE = re.compile(r"[KSVعمق]\s*[.\-]?\s*\d(?:\.\d+)?(?:\s*[,،/]\s*[KSVعمق]\s*\d(?:\.\d+)?)*", re.IGNORECASE)
+PLAN_TITLE = re.compile(
+    r"(?:\d{1,2}\s*[.)\-]\s*)?(?:(?:course\s+|weekly\s+|tentative\s+)*(?:assessments?(?:\s+(?:methods?|plan))?|grading(?:\s+policy)?|grade\s+distribution|evaluation(?:\s+(?:scheme|methods?|plan|criteria))?|marks|topics?|contents?|schedule|references?|textbooks?|outline)"
+    r"|(?:(?:توزيع|تقسيم)\s+الدرجات|(?:طرق\s+|أساليب\s+)?(?:التقييم|التقويم)|الدرجات|الموضوعات|المحاور|(?:محتوى|موضوعات|مفردات)\s+المقرر|الجدول(?:\s+\S+)?|المراجع))\s*:?", re.IGNORECASE)
 PLO_CODE = re.compile(r"(?:PLO\s*[-_]?\s*)?[KSVCعمق]?\s*[.\-]?\s*\d(?:\s*[.\-]\s*\d+)?(?:\s*[,،/]\s*[KSVCعمق]?\d(?:\.\d+)?)*", re.IGNORECASE)
 CLO_HEAD = re.compile(r"CLOs?(?:\s*(?:code|no\.?|#|number))?|رمز (?:المخرج|الناتج)", re.IGNORECASE)
 DESCRIPTION_HEAD = re.compile(r"(?:CLO\s+)?(?:description|statement|text)|الوصف|النص", re.IGNORECASE)
 PERCENT_HEAD = re.compile(r"percent|%|weight|النسبة|الوزن", re.IGNORECASE)
 TIME_HEAD = re.compile(r"timing|week|توقيت|أسبوع", re.IGNORECASE)
 TOPIC_HEAD = re.compile(r"(?:list\s+of\s+|course\s+)?topics?(?:\s+to\s+be\s+covered)?|(?:قائمة\s+)?(?:الموضوعات|المواضيع|الموضوع|موضوعات المقرر)", re.IGNORECASE)
-TOPIC_LIKE = re.compile(rf"(?:{TOPIC_HEAD.pattern}|(?:course\s+)?contents?|subjects?|titles?|topics?\s+covered|units?|(?:ال)?عنوان|(?:ال)?وحد(?:ة|ات)|(?:lecture|weekly)\s+(?:topics?|contents?)|(?:ال)?محتوى(?:\s+المقرر)?|المفردات|مفردات المقرر)", re.IGNORECASE)
+TOPIC_LIKE = re.compile(rf"(?:{TOPIC_HEAD.pattern}|(?:course\s+)?contents?|subjects?|titles?|topics?\s+covered|units?|(?:ال)?عنوان|(?:ال)?وحد(?:ة|ات)|(?:lecture|weekly)\s+(?:topics?|contents?|titles?)|(?:ال)?محتوى(?:\s+المقرر)?|(?:ال)?(?:محور|محاور)|المفردات|مفردات المقرر)", re.IGNORECASE)
 HOUR_HEAD = re.compile(r"hours?\b|weeks?\b|ساعات|الساعات|أسبوع|الأسابيع", re.IGNORECASE)
 OTHER_PLAN = re.compile(r"assignment|homework|due\b|room|office|name|instructor|واجب|قاعة|اسم|موعد|تسليم", re.IGNORECASE)
 WEEK_LINE = re.compile(r"(?:week|الأسبوع|أسبوع)\s*(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\s*[:.\-–]\s*(\S.{2,100})", re.IGNORECASE)
-DATE_HEAD = re.compile(r"dates?|sessions?|lectures?|(?:ال)?(?:تاريخ|محاضرة|لقاء|جلسة)", re.IGNORECASE)
+WEEK_NAMED = re.compile(r"(?:الأسبوع|الاسبوع)\s+(\S+(?:\s+عشر)?)\s*[:\-–]\s*(\S.{2,100})")
+UNIT_TITLE = re.compile(r"(?:ال)?(?:عنوان|اسم)\s+(?:الوحدة|المحاضرة|الدرس|الفصل)|(?:unit|chapter|module|lecture|session)\s+(?:title|name)", re.IGNORECASE)
+DATE_HEAD = re.compile(r"dates?|sessions?|lectures?(?:\s*(?:#|no\.?|number))?|(?:ال)?(?:تاريخ|محاضرة|لقاء|جلسة)", re.IGNORECASE)
 MARK_SHARE = re.compile(r"proportion|^out of$|percent|%|weight|\bmarks?\b|\bpoints?\b|\bscore|النسبة|الوزن|درج(?:ة|ات)", re.IGNORECASE)
 ACTIVITY_LIKE = re.compile(r"assessment|activit|task|evaluation|^items?$|نشاط|أنشطة|التقييم|التقويم", re.IGNORECASE)
 OUTCOMES_TITLE = re.compile(r"(?:\d+\s*[.)]\s*|[A-Zأ-ي]\s*[.)]\s*|(?:أولا|ثانيا|ثالثا|رابعا|خامسا|سادسا|سابعا)\s*[:.\-–]\s*)?(?:(?:course\s+|student\s+|intended\s+)*learning\s+outcomes?(?:\s*\([A-Z]{3,4}s?\))?|course\s+outcomes|(?:مخرجات|نواتج)\s+(?:ال)?تعلم(?:\s+(?:للمقرر|المقرر|المستهدفة|المتوقعة))?)\s*:?", re.IGNORECASE)
+GOALS_TITLE = re.compile(r"(?:\d+\s*[.)]\s*)?(?:(?:course|learning)\s+)?objectives|(?:أهداف|اهداف)\s+(?:ال)?(?:مقرر|تعلم)|الأهداف", re.IGNORECASE)
 OUTCOME_LINE = re.compile(r"\s*(?:CLO\s*[-_#]?\s*(?P<whole>\d{1,2})|(?P<code>[123]\s*[.\-]\s*\d+)|(?P<letter>[KSVعمق]\d{1,2})|\d{1,2}(?=\s*[.):\-])|[•▪●\-–*])\s*[:.)\-–]?\s+(?P<text>\S.*)", re.IGNORECASE | re.DOTALL)
+DOMAIN_CELL = re.compile(r"(?:ال)?(?:معرف[ةه]|مهارات|قيم)|knowledge|skills?|values?", re.IGNORECASE)
+GRADED = re.compile(r"\s*(?:grading|grades?|assessments?|evaluation|marks|(?:ال)?(?:تقويم|تقييم|درجات)|توزيع\s+(?:ال)?درجات)(?:\s+[^\W\d_]+){0,2}\s*:\s*", re.IGNORECASE)
 SHARE_LINE = re.compile(r"\s*(?:[•▪●\-–*]\s*|\d{1,2}\s*[.)]\s*)?(?P<name>[^\W\d_][^:%\n]{1,58}?)\s*[:(\-–=\t ]\s*(?:%\s*)?(?P<n>\d+(?:\.\d+)?)\s*(?P<unit>%|marks?|points?|درج(?:ة|ات))?\s*[).]?\s*", re.IGNORECASE)
 ACTIVITY_HEAD = re.compile(r"assessment|activit|task|أنشطة|التقييم|التقويم", re.IGNORECASE)
 TOTAL_ROW = re.compile(r"(total|المجموع|الإجمالي|الاجمالي)\b", re.IGNORECASE)
@@ -74,9 +85,12 @@ _WORDS = "|".join(w.replace(" ", r"\s+") for w in sorted(ORDER, key=len, reverse
 _NUMBER = rf"(?:(\d+)([a-zا-ي])?|({_WORDS}))(?!\w)"  # Q1, Q1a, السؤال الأول
 NAMED = re.compile(rf"\s*(?:Q(?:uestion)?\s*(?:No)?\s*[.:#\-]?|السؤال\s*(?:رقم)?|س)\s*(?:[(\[]\s*(?=[^\W_]+(?:\s+عشر)?\s*[)\]]))?{_NUMBER}", re.IGNORECASE)
 # Other names for a question. They count only in a paper that never says "question".
-CALLED = re.compile(rf"\s*(?:(?P<what>problem|exercise|task|case|\#|سؤال|الحالة|المسألة|المساله|المسالة|مسالة|التمرين|تمرين|المهمة)\s*(?:no\.?|رقم)?\s*[.:#\-]?\s*[(\[]?\s*(?:{_NUMBER}|(?P<roman>i{{1,3}}|iv|vi{{0,3}}|ix|x)(?!\w))"
-                    r"|(?P<nth>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+(?P<asked>question|problem))(?!\w)", re.IGNORECASE)
+CALLED = re.compile(rf"\s*(?:(?P<what>problem|exercise|task|case|\#|سؤال|الحالة|المسألة|المساله|المسالة|مسالة|التمرين|تمرين|المهمة)\s*(?:no\.?|رقم)?\s*[.:#\-]?\s*[(\[]?\s*(?:{_NUMBER}|(?P<roman>i{{1,3}}|iv|vi{{0,3}}|ix|x)(?!\w)|(?P<capital>(?-i:[A-H]))(?!\w))"
+                    r"|(?P<ranked>\d{1,2})(?:st|nd|rd|th)\s+(?:question|problem)(?!\w)|(?P<nth>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+(?P<asked>question|problem))(?!\w)", re.IGNORECASE)
 COUNTED = re.compile(CALLED.pattern.replace(CALLED.pattern.split("(?P<what>")[1].split(")")[0], r"[^\W\d_]{3,}"), re.IGNORECASE)
+# A bare number of any kind. It counts only in a paper with no other way of numbering, one after another and with marks.
+BARE_START = re.compile(rf"\s*(?:(?P<figure>\d{{1,2}})\s*/|[(\[]\s*(?P<closed>\d{{1,2}})\s*[)\]]|(?P<roman>i{{1,3}}|iv|vi{{0,3}}|ix|x)\s*[.):\-]"
+                        rf"|(?P<word>{_WORDS})\s*[.):\-–]|(?P<nth>اولا|ثانيا|ثالثا|رابعا|خامسا|سادسا|سابعا|ثامنا)\s*[:.)\-–/])\s*(?=\S)", re.IGNORECASE)
 PLAIN = re.compile(r"\s*(\d{1,2})\s*[.):\-]\s*(?=\D)")
 # "5 points in the plane" and "30 درجة مئوية" are not marks: these words count only before a bracket, a colon or the line's end.
 _UNIT = r"(?:marks?(?!\w)|(?:points?|pts?|درج(?:ة|ه|ات)|علام(?:ة|ات))(?=\s*(?:[)\]:]|\.?\s*$))|نق(?:اط|طة|طه|طتان)(?=\s*[)\]:]))"
@@ -124,9 +138,12 @@ LEAD = re.compile(rf"^\s*[(\[]\s*\d+(?:\.\d+)?\s*{_UNIT}\s*[)\]]\s*", re.IGNOREC
 MARK_WORDS = re.compile(r"(?<=[(\[])\s*(?:(درجت[اي]ن|علامت[اي]ن)|(?:درجة|علامة)\s+واحدة)\s*(?=[)\]])")  # "(درجتان)"
 MARKED_CLO = re.compile(r"(?:CLOs?|مخرج|ناتج)(?:\s*التعلم)?\s*[:#_\-]?\s*((?:\d+\.\d+[\s,،&]*)+)", re.IGNORECASE)
 QUESTION_HEAD = re.compile(r"question|السؤال|الأسئلة", re.IGNORECASE)
+TEXT_HEAD = re.compile(r"(?:question\s+)?(?:text|statement|wording)|(?:ال)?نص(?:\s+\S+)?|المطلوب", re.IGNORECASE)
+PART_HEAD = re.compile(r"(?:sub)?-?parts?|الفرع|الفقرة|الجزء", re.IGNORECASE)
 FORM_HEAD = re.compile(r"criteri|task|description|element|component|البند|المعيار|الوصف|المهمة|المهارة|العنصر", re.IGNORECASE)
 BARE = re.compile(r"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*$", re.MULTILINE)  # "(6)" at the end of a line
-PART = re.compile(r"\s*[(\[]?\s*(?:viii|vii|vi|iv|v|iii|ii|i|[a-h]|هـ|[أابجدهو])\s*[).\-\]]\s*(?=\w)", re.IGNORECASE)
+PART = re.compile(  # "a)", "(ii)", "ب-" and "أ/ "
+    r"\s*[(\[]?\s*(?:viii|vii|vi|iv|v|iii|ii|i|[a-h]|هـ|[أابجدهو])\s*(?:[).\-\]]\s*|/\s+)(?=\w)", re.IGNORECASE)
 EXAM_HEAD = re.compile(r"(?:assessment|exam|test|activity)(?:\s+(?:name|activity))?|(?:اسم\s+)?(?:الاختبار|التقييم|التقويم|النشاط)", re.IGNORECASE)  # which exam each question is in
 MARK_HEAD = re.compile(r"mark|point|درجة|الدرجات", re.IGNORECASE)
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}  # "Assignment II" is Assignment 2
@@ -333,7 +350,7 @@ def _identity(text: str) -> list[tuple[str, str]]:
     ends = [m.start() for m in found[1:]] + [len(text)]
     out = []
     for m, end in zip(found, ends):
-        value = re.split(r"[\t\n]", text[m.end() : end].strip(), maxsplit=1)[0].strip()
+        value = re.split(r"[\t\n]|\s{3,}(?=[^\s:]{2,20}(?:\s[^\s:]{2,20})?\s*:)", text[m.end() : end].strip(), maxsplit=1)[0].strip()
         if m[1].lower() in LABELS:
             out.append((LABELS[m[1].lower()], value))
     return out
@@ -421,7 +438,22 @@ def _clo_heads(head: list[str]) -> tuple[list[int], list[int]]:
     return texts, plos
 
 
+def _codes_and_texts(rows: list[list[str]], source: str, domain: str = "") -> list[FoundClo]:
+    """A table without headings: titles of the domains, and under each its codes and outcomes."""
+    out, titles = [], bool(domain)
+    for r, row in enumerate(rows, 1):
+        if found := _domain_of(row):
+            domain, titles = found, titles + 1
+            continue
+        if not domain or len(row) < 2 or not (code := _code_of(row[0], domain)) or len(row[1].split()) < 2:
+            return []
+        out.append(FoundClo(code, DOMAINS[code[0]], _clean(row[1]), _clean(row[2]) if len(row) > 2 and PLO_CODE.fullmatch(_clean(row[2]).translate(DIGITS)) else "", _row(source, r)))
+    return out if titles and len(out) > 1 else []
+
+
 def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
+    if bare := _codes_and_texts(rows, source):
+        return bare
     for n, head in enumerate(rows[:3]):
         texts, plos = _clo_heads(head)
         if not plos and not any(QUESTION_HEAD.search(h) or MARK_HEAD.search(h) for h in head):  # a column of codes such as K1 and S2, whatever its heading, after the text
@@ -437,6 +469,12 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
             how = next((i for i, h in enumerate(head) if METHOD_ONLY.fullmatch(_clean(h))), None)
         if texts and plos and (len(set(head)) > 2 or len(set(head)) == 2 and all(PLO_CODE.fullmatch(_clean(r[plos[0]]).translate(DIGITS)) for r in rows[n + 1 :] if len(r) == len(head) and not _domain_of(r))):
             break
+        if texts and how is not None and how > texts[-1] and len(rows) > n + 2 and all(
+                CLO_FRONT.match(r[texts[-1]].translate(LATIN)) or IN_FRONT.match(r[texts[-1]].translate(DIGITS)) for r in rows[n + 1 :] if len(r) > texts[-1] and not _domain_of(r)):  # fmt: skip
+            break  # each outcome begins with its code
+        body = [r for r in rows[n + 1 :] if len(r) == len(head) and any(c.strip() for c in r)]
+        if texts and len(body) > 1 and any(all(DOMAIN_CELL.fullmatch(_clean(r[i])) for r in body) for i in range(len(head)) if i != texts[-1]):
+            break  # each outcome has its domain beside it
         if texts and how is not None and any(TEACHING_HEAD.search(h) for h in head):  # a plan that does not name the program's outcomes
             break
     else:
@@ -451,7 +489,7 @@ def _clo_rows(rows: list[list[str]], source: str) -> list[FoundClo]:
         text = _clean(row[at])
         if not codes and (front := IN_FRONT.match(text.translate(DIGITS))) and (code := _code_of(front[1], domain)):
             codes, text = [code], text[_same_place(text, front.end()) :]
-        elif not codes and (front := CLO_FRONT.match(text)):
+        elif not codes and (front := CLO_FRONT.match(text.translate(LATIN))):
             text = text[front.end() :]
         named = plo is not None and row[plo].strip()
         if not codes and _domain_of(row):
@@ -478,16 +516,26 @@ def _assessment_rows(rows: list[list[str]], source: str, wide: bool = False) -> 
             break
     else:
         return []
+    names = _apart(rows[n + 1 :], names[0], share[0])
     out = []
     for r, row in enumerate(rows[n + 1 :], n + 2):
-        if len(row) <= max(share[0], names[0]):
+        if len(row) <= max(share[0], names):
             continue
-        name = _clean(row[names[0]])
+        name = _clean(row[names])
         if name and not any(TOTAL_ROW.match(c.strip()) for c in row):
             out.append(FoundAssessment(name, _amount(row[share[0]]), _row(source, r)))
     if wide and _hundred(out[:-1]) and out[-1].weight == 100:  # a last row that adds them up, whatever it is called
         out.pop()
     return out if not wide or _hundred(out) else []
+
+
+def _apart(body: list[list[str]], at: int, share: int) -> int:
+    """The column that tells the activities apart, when the one that names them says "Course work" for several."""
+    body = [r for r in body if len(r) > max(at, share) and any(r) and not any(TOTAL_ROW.match(c.strip()) for c in r)]
+    if len({_clean(r[at]) for r in body}) == len(body):
+        return at
+    others = [i for i in range(at + 1, min(map(len, body))) if i != share and all(re.search(r"[^\W\d_]{2}", r[i]) for r in body) and len({_clean(r[i]) for r in body}) == len(body)]
+    return others[0] if others else at
 
 
 def _shares_in(rows: list[list[str]], source: str) -> list[FoundAssessment]:
@@ -506,8 +554,9 @@ def _shares_in(rows: list[list[str]], source: str) -> list[FoundAssessment]:
         percent = all("%" in r[i].translate(LATIN) for r in body)
         if not percent and not MARK_SHARE.search(head[i]) or HOUR_HEAD.search(head[i]):
             continue
-        name = next((n for n in range(i) if all(re.search(r"[^\W\d_]{2}", r[n]) and len(r[n].split()) < 9 for r in body) and not TIME_HEAD.search(head[n])), None)
-        if name is not None and len({_clean(r[name]) for r in body}) == len(body):
+        name = next((n for n in range(i) if all(re.search(r"[^\W\d_]{2}", r[n]) and len(r[n].split()) < 9 for r in body) and not TIME_HEAD.search(head[n])
+                     and len({_clean(r[n]) for r in body}) == len(body)), None)  # fmt: skip
+        if name is not None:
             found = [FoundAssessment(_clean(r[name]), _amount(r[i]), _row(source, rows.index(r) + 1)) for r in body]
             if _hundred(found):
                 return found
@@ -516,14 +565,32 @@ def _shares_in(rows: list[list[str]], source: str) -> list[FoundAssessment]:
 
 def _plan_in(rows: list[list[str]], source: str) -> list[FoundTopic]:
     """A table of weeks 1, 2, 3 or of hours, with one column of texts beside them."""
-    if len(rows) < 3 or any(OUTCOME_HEAD.search(h) or PLO_HEAD.search(h) or QUESTION_HEAD.search(h) or MARK_SHARE.search(h) or OTHER_PLAN.search(h) for h in rows[0]):
+    if len(rows) < 3 or any(OUTCOME_HEAD.search(h) or PLO_HEAD.search(h) or QUESTION_HEAD.search(h) or MARK_SHARE.search(h) or OTHER_PLAN.search(h) and not UNIT_TITLE.fullmatch(_clean(h)) for h in rows[0]):
         return []
     body = [(r, row) for r, row in enumerate(rows[1:], 2) if len(row) == len(rows[0]) and not any(TOTAL_ROW.match(c.strip()) for c in row)]
     counts = [[_amount(re.split(r"\s*[-–]\s*", row[i])[0]) for _, row in body] for i in range(len(rows[0]))]
     weeks = any(HOUR_HEAD.search(h) and None not in c and c == sorted(set(c)) and c[0] == 1 for h, c in zip(rows[0], counts, strict=True))
     hours = any(re.search(r"hours?\b|ساعات", h, re.IGNORECASE) and None not in c for h, c in zip(rows[0], counts, strict=True)) and any(c == list(range(1, len(c) + 1)) for c in counts)
     texts = [i for i, h in enumerate(rows[0]) if not re.fullmatch(r"dates?|(?:ال)?تاريخ", _clean(h), re.IGNORECASE) and all(re.search(r"[^\W\d_]{3}", row[i]) for _, row in body)]
-    return [FoundTopic(_title(row[texts[0]]), _row(source, r)) for r, row in body] if len(texts) == 1 and len(body) > 1 and (weeks or hours) else []
+    counted = any(c == list(range(1, len(c) + 1)) for c in counts)
+    named = [i for i in texts if TOPIC_HEAD.fullmatch(_clean(rows[0][i])) or DATE_HEAD.fullmatch(_clean(rows[0][i])) or UNIT_TITLE.fullmatch(_clean(rows[0][i]))]  # "Lecture" beside "Lab"
+    weeks = weeks or counted and any(all(re.match(r"\s*(?:week|(?:ال)?أسبوع)\b", row[i], re.IGNORECASE) for _, row in body) for i in range(len(rows[0])))
+    texts = [i for i in texts if not re.match(r"\s*(?:week|(?:ال)?أسبوع)\b", body[0][1][i], re.IGNORECASE)] if body else []
+    at = texts[0] if len(texts) == 1 and (weeks or hours) else named[0] if named and named[0] in texts and (weeks or counted) else None
+    return [FoundTopic(_title(row[at]), _row(source, r)) for r, row in body] if at is not None and len(body) > 1 else []
+
+
+def _unsigned(lines: list[tuple[str, str, bool]], start: int, last: bool = False) -> list[tuple[str, str, bool]]:
+    """The lines after a title. Those without a number or a point count as signed when another title of the plan ends them: Excel does not keep the signs.
+    last: also when the file ends after them."""
+    first = start + (start < len(lines) and lines[start][0].rstrip().endswith(":"))
+    end = next((n for n in range(first, len(lines)) if lines[n][0] == "|" or PLAN_TITLE.fullmatch(_clean(lines[n][0]))), None)
+    own = lines[first:end]
+    if end is None and last and all(len(x[0].split()) < 9 for x in own):
+        end = len(lines)
+    if end is None or end < len(lines) and lines[end][0] == "|" or not 2 <= len(own) <= 20 or any(x[2] or OUTCOME_LINE.fullmatch(x[0].strip()) or len(x[0]) > 160 or re.search(r"\d\s*%", x[0].translate(LATIN)) or x[0].rstrip().endswith((".", ":")) for x in own):
+        return lines[start:]
+    return [*lines[start:first], *((text, source, True) for text, source, _ in own), *lines[end:]]
 
 
 def _listed_topics(lines: list[tuple[str, str, bool]]) -> list[FoundTopic]:
@@ -531,10 +598,13 @@ def _listed_topics(lines: list[tuple[str, str, bool]]) -> list[FoundTopic]:
     weeks = [(m, source) for text, source, _ in lines if (m := WEEK_LINE.fullmatch(_clean(text).translate(LATIN)))]
     if len(weeks) > 1 and [int(m[1]) for m, _ in weeks] == sorted({int(m[1]) for m, _ in weeks}) and int(weeks[0][0][1]) == 1:
         return [FoundTopic(m[2], source) for m, source in weeks]
+    named = [(m, source) for text, source, _ in lines if (m := WEEK_NAMED.fullmatch(_clean(text))) and _clean(m[1].translate(DIGITS)) in ORDER]
+    if len(named) > 1 and [ORDER[_clean(m[1].translate(DIGITS))] for m, _ in named] == list(range(1, len(named) + 1)):
+        return [FoundTopic(m[2], source) for m, source in named]
     for n, (title, *_) in enumerate(lines):
         out = []
-        if TOPIC_HEAD.fullmatch(_clean(title).rstrip(" :")):
-            for text, source, numbered in lines[n + 1 :]:
+        if TOPIC_LIKE.fullmatch(re.sub(r"^\d{1,2}\s*[.)\-]\s*|\s+(?:الرئيسية|الرئيسة)(?=\s*:?$)", "", _clean(title)).rstrip(" :")):
+            for text, source, numbered in _unsigned(lines, n + 1, last=True):
                 m = OUTCOME_LINE.fullmatch(text.strip())
                 if not m and not numbered or MARKS.search(_digits(text)) or len(text) > 120 or re.search(r"[?؟]\s*$", text):
                     break
@@ -549,11 +619,28 @@ def _hundred(found: list[FoundAssessment]) -> bool:
     return len({a.name for a in found}) == len(found) > 1 and None not in weights and round(sum(weights), 6) == 100
 
 
+def _inside_brackets(text: str, source: str) -> list[FoundAssessment]:
+    """The activities that one line holds: "Course work: 60 (midterm 40, project 20)", when they add up to what stands before them."""
+    if front := GRADED.match(text):  # "Grading: quizzes 20%, midterm 30% and final 50%."
+        pieces = [SHARE_LINE.fullmatch(x) for x in re.split(r"\s*[,،;؛]\s*(?:and\s+)?|\s+and\s+", _clean(text[front.end() :]).translate(LATIN).rstrip("."))]
+        found = [FoundAssessment(_clean(m["name"]), _plain(m["n"]), source) for m in pieces if m]
+        return found if len(found) == len(pieces) and _hundred(found) else []
+    whole = re.fullmatch(r"(.+?)\s*\(([^()]+)\)\s*\.?", _clean(text).translate(LATIN))
+    outer = SHARE_LINE.fullmatch(whole[1]) if whole else None
+    inner = [SHARE_LINE.fullmatch(x) for x in re.split(r"\s*[,،+;؛]\s*", whole[2])] if outer else []
+    if len(inner) < 2 or not all(inner) or round(sum(float(m["n"]) for m in inner), 6) != float(outer["n"]):
+        return []
+    return [FoundAssessment(_clean(m["name"]), _plain(m["n"]), source) for m in inner]
+
+
 def _listed_shares(lines: list[tuple[str, str]]) -> list[FoundAssessment]:
     """Lines one after another that give each activity its share: "Quizzes: 10%". They count only when they add up to a hundred."""
     run: list[FoundAssessment] = []
     for text, source in [*lines, ("", "")]:
-        m = SHARE_LINE.fullmatch(text.translate(LATIN)) if text else None
+        if text and (inner := _inside_brackets(text, source)):
+            run += inner
+            continue
+        m = SHARE_LINE.fullmatch(re.sub(r"\s*(?:\.{3,}|_{3,}|…+)\s*", " : ", text.translate(LATIN))) if text else None
         if m and TOTAL_ROW.match(m["name"]):
             continue
         if m and not NAMED.match(text.translate(DIGITS)):
@@ -565,13 +652,16 @@ def _listed_shares(lines: list[tuple[str, str]]) -> list[FoundAssessment]:
     return []
 
 
-def _listed_outcomes(lines: list[tuple[str, str, bool]]) -> list[FoundClo]:
+def _listed_outcomes(lines: list[tuple[str, str, bool]], called: re.Pattern = OUTCOMES_TITLE) -> list[FoundClo]:
     """The lines under a title such as "Course Learning Outcomes", numbered or with points. A line with marks or a question is of a paper."""
     for n, (title, *_) in enumerate(lines):
-        if not OUTCOMES_TITLE.fullmatch(re.sub(r"[\u064b-\u0652]", "", _clean(title))):
+        title = re.sub(r"[\u064b-\u0652]", "", _clean(title))
+        if len(title) > 160 or not called.fullmatch(title) and not called.fullmatch(title.split(":")[0]):
             continue
         out, domain, before = [], "", True
-        for text, source, numbered in lines[n + 1 :]:
+        for text, source, numbered in _unsigned(lines, n + 1):
+            if PLAN_TITLE.fullmatch(_clean(text)):
+                break
             if title := _domain_of([text]) if len(text) < 60 and not numbered else "":
                 domain = title
                 continue
@@ -613,25 +703,38 @@ def read_specification(path: Path, doc=None) -> Specification:
     for kind, block in _blocks(doc.element.body):
         if kind == "p":
             paragraphs += 1
-            text, place = _text(block), _at(path, block, f"paragraph {paragraphs}")
+            text, place = SLASHED.sub(r"\1: ", _text(block)), _at(path, block, f"paragraph {paragraphs}")
             for label, value in _identity(text):
                 keep(label, value, place)
             if text.strip():
                 lines.append((text, place, _numbering(block, doc) is not None))
-                if (m := BRIEF.match(text)) and ":" in m[0]:
-                    brief.append((m[1], text[m.end() :], place))
+                pieces = re.split(r"\s*[|•]\s*|\s{3,}|\t", text) if len(lines) <= 8 else [text]
+                for piece in pieces:
+                    if (m := BRIEF.match(piece)) and ":" in m[0]:
+                        brief.append((m[1], piece[m.end() :], place))
+                    elif len(pieces) > 1 and COURSE_CODE.search(text.translate(LATIN)) and (m := re.match(r"\s*(?:title|العنوان|الاسم)\s*:\s*(.+)", piece, re.IGNORECASE)):
+                        brief.append(("course", m[1], place))
+                    elif len(lines) <= 6 and len(piece) < 120 and (m := NAMES_IT.match(piece)) and NAME_AND_CODE.fullmatch(_clean(piece[m.end() :]).translate(LATIN)):
+                        brief.append(("course", piece[m.end() :], place))
             continue
+        above = _domain_of([lines[-1][0]]) if lines else ""  # Excel gives the first title of a table as a line of its own
         lines.append(("|", "", False))  # a table ends a list
         tables += 1
         source, rows = _at(path, block, f"table {tables}"), _rows(block)
-        clos = clos or _clo_rows(rows, source)
+        clos = clos or _clo_rows(rows, source) or above and _codes_and_texts(rows, source, above) or []
         assessments = assessments or _assessment_rows(rows, source)
         wide = wide or _assessment_rows(rows, source, wide=True) or _shares_in(rows, source)
         topics = topics or _topic_rows(rows, source)
         plan = plan or _topic_rows(rows, source, TOPIC_LIKE) or _plan_in(rows, source)
+        for r, (row, after) in enumerate(zip(rows, rows[1:], strict=False), 1):  # "Name" says the course only right above its code
+            if len(row) == len(after) == 2 and re.fullmatch(r"(?:الاسم|name|title|العنوان)\s*:?", _clean(row[0]), re.IGNORECASE) and re.fullmatch(r"الرمز(?:\s+والرقم)?\s*:?|code\s*:?", _clean(after[0]), re.IGNORECASE) and COURSE_CODE.fullmatch(_clean(after[1]).translate(LATIN)):
+                brief.append(("course", row[1], _row(source, r)))
         for r, row in enumerate(rows, 1):
             if len(row) == 2 and (m := BRIEF.fullmatch(row[0])):
                 brief.append((m[1], row[1], _row(source, r)))
+            for name, value in zip(row, row[1:], strict=False):
+                if re.fullmatch(r"\s*(?:code|الرمز|رمزه)\s*:?\s*", name, re.IGNORECASE) and re.search(r"\d{3}", value.translate(LATIN)):
+                    brief.append(("code", value, _row(source, r)))
             for i, cell in enumerate(row):
                 label = LABELS.get(cell.strip().rstrip(":").strip().lower())
                 if label and i + 1 < len(row) and row[i + 1].strip().rstrip(":").strip().lower() not in LABELS:
@@ -641,10 +744,12 @@ def read_specification(path: Path, doc=None) -> Specification:
     for text, source, _ in lines[:4]:  # "CS 450: Computer Vision" at the top
         if len(text) < 80 and (top := NAME_AND_CODE.fullmatch(_clean(text).translate(LATIN))) and top["code2"] and not NOT_A_NAME.search(top["title2"]):
             brief.append(("course", text, source))
-        elif (bare := re.fullmatch(r"([A-Z]{2,5}\s?-?\d{3,4}|[\u0621-\u064a]{2,4}\s\d{3,4})\s+([^\W\d_][^:.?؟\d]{3,60})", _clean(text).translate(LATIN))) and not NOT_A_NAME.search(bare[2]):
+        elif (bare := CODE_THEN_NAME.fullmatch(_clean(text).translate(LATIN))) and not NOT_A_NAME.search(bare[2]):
             brief.append(("course", f"{bare[1]} - {bare[2]}", source))
     for label, value, source in brief:
         value = _clean(value).rstrip(".")
+        if label.lower() in ("course", "المقرر") and (bare := CODE_THEN_NAME.fullmatch(value.translate(LATIN))) and not NOT_A_NAME.search(bare[2]):
+            value = f"{bare[1]} - {bare[2]}"
         if both := NAME_AND_CODE.fullmatch(value.translate(LATIN)):
             keep("title", both["title"] or both["title2"], source)
             keep("code", both["code"] or both["code2"], source)
@@ -652,7 +757,7 @@ def read_specification(path: Path, doc=None) -> Specification:
             keep("code", value, source)
         elif label.lower() in ("course", "subject", "المقرر") and len(value.split()) <= 8 and not CODE.fullmatch(value):
             keep("title", value, source)
-    listed = [] if clos else _listed_outcomes(lines)
+    listed = [] if clos else _listed_outcomes(lines) or _listed_outcomes(lines, GOALS_TITLE)
     return Specification(course, clos or listed, assessments or wide or _listed_shares([x[:2] for x in lines]), topics or plan or _listed_topics(lines), bool(listed))
 
 
@@ -711,6 +816,7 @@ def _digits(text: str) -> str:
     text = re.sub(r"(\d*)([¼½¾])", lambda m: f"{m[1] or 0}{HALVES[m[2]]}", text).translate(DIGITS)
     text = re.sub(r"(?<!\w)نصف درجة", "0.5 درجة", re.sub(r"(?<!\w)درجة ونصف", "1.5 درجة", text))
     text = re.sub(rf"(?<=[(\[])\s*درجة(?=\s+لكل\s+{_ANY})", "1 درجة", text)
+    text = re.sub(rf"(لكل\s+{_ANY}\s*[:=]?\s*)درج(?:ة(?:\s+واحدة)?|(ت[اي]ن))(?!\w)", lambda m: f"{m[1]}{2 if m[2] else 1} درجة", text)
     text = re.sub(rf"(?<=[(\[])\s*درجت[اي]ن(?=\s+لكل\s+{_ANY})", "2 درجة", text)
     text = re.sub(r"(?<=[(\[])\s*(\d+)\s*M\s*(?=[)\]])", r"\1 marks", text)  # "(5M)", but "(5 m)" is a length
     text = re.sub(rf"[(\[]\s*(\d+(?:\.\d+)?)\s*[)\]]\s*(?={_UNIT})", r"\1 ", text)  # "(5) marks"
@@ -726,11 +832,23 @@ def _is_title(text: str, name: str) -> bool:
     return bool(name and words) and all(any(_same(w, o) for o in key_words(name)) for w in words)
 
 
+ROMANS = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x")
+NTH = ("اولا", "ثانيا", "ثالثا", "رابعا", "خامسا", "سادسا", "سابعا", "ثامنا")
+
+
 def _label(match) -> tuple[str, int]:
     """Q1, Q1a or Q11 from a match of NAMED or PLAIN, and its number."""
+    if match.re is BARE_START:
+        word = (match["roman"] or match["word"] or match["nth"] or "").lower()
+        number = (int(match["figure"] or match["closed"]) if not word else NTH.index(word) + 1 if match["nth"] else ORDER[_clean(word)] if match["word"] else ROMANS.index(word) + 1)
+        return f"Q{number}", number
     if match.re in (CALLED, COUNTED):
+        if match["ranked"]:
+            return f"Q{int(match['ranked'])}", int(match["ranked"])
+        if match["capital"]:
+            return f"Q{ord(match['capital']) - 64}", ord(match["capital"]) - 64
         if match["roman"]:
-            number = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x").index(match["roman"].lower()) + 1
+            number = ROMANS.index(match["roman"].lower()) + 1
             return f"Q{number}", number
         number = int(match[2]) if match[2] else ORDER[_clean(match[4] or match["nth"]).lower()]
         return f"Q{number}{(match[3] or '').lower()}", number
@@ -862,7 +980,7 @@ def _cover(rows: list[list[str]]) -> dict[str, int | float]:
         if not table or not QUESTION_HEAD.search(table[0][0]) and not NAMED.match(table[0][0]):
             continue
         body = [r for r in table[1:] if r[0].strip() and not TOTAL_ROW.match(r[0].strip())]
-        if any(i and QUESTION_HEAD.search(h) and any(i < len(r) and re.search(r"[^\W\d_]{2}", r[i]) and not label(r[i]) for r in body) for i, h in enumerate(table[0])):
+        if any(i and (QUESTION_HEAD.search(h) or TEXT_HEAD.fullmatch(_clean(h))) and any(i < len(r) and re.search(r"[^\W\d_]{2}", r[i]) and not label(r[i]) for r in body) for i, h in enumerate(table[0])):
             continue  # "Question No. | Question | Marks" asks them
         if not body or not all(label(r[0]) for r in body):
             continue
@@ -879,6 +997,14 @@ def _asked_in(row: list[str]):
     return number if len(re.findall(r"[^\W\d_]{2,}", MARKS.sub("", _digits(rest)))) > 2 else None
 
 
+def _titled(rows: list[list[str]]):
+    """The number of a question whose table begins with a row of its number and marks, and says it below."""
+    head = [c for i, c in enumerate(rows[0]) if c.strip() and (not i or c != rows[0][i - 1])] if len(rows) > 1 else []
+    if len(head) != 2 or not MARKS.search(_digits(head[1])) or len(re.findall(r"[^\W\d_][^\W\d_\s]*", re.sub(r"[\u064b-\u0652]", "", " ".join(rows[1])))) < 2 or NAMED.match(rows[1][0].translate(DIGITS)):
+        return None
+    return NAMED.fullmatch(head[0].translate(DIGITS).strip().rstrip(".:"))
+
+
 def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | None, int | None] | None:
     """Columns of question, marks, label and outcome when the table is a list of questions, or a marking form."""
     head = rows[0] if rows else []
@@ -890,7 +1016,10 @@ def _question_table(rows: list[list[str]], form: bool) -> tuple[int, int, int | 
     if not marks or not texts:
         return None
     # "Question No. | Question | Marks": the last heading that says question holds the text
-    return texts[-1], marks[0], 0 if texts[-1] > 0 else None, clos[0] if clos else None
+    at = texts[-1]
+    if all(re.fullmatch(r"\d*", r[at].translate(DIGITS).strip()) for r in rows[1:] if len(r) > at):  # "Question | Part | Text | Marks"
+        at = next((i for i, h in enumerate(head) if i > at and TEXT_HEAD.fullmatch(_clean(h))), at)
+    return at, marks[0], 0 if at > 0 else None, clos[0] if clos else None
 
 
 def _called(texts: list[str]) -> list:
@@ -899,7 +1028,7 @@ def _called(texts: list[str]) -> list:
     if not any(starts):  # any other word that counts, when each of its lines has marks: "النشاط الأول: 5 درجات"
         starts = [m if (m := COUNTED.match(t)) and MARKS.search(t) and not SECTION.match(t) else None for t in texts]
     found = [m for m in starts if m]
-    if len(found) < 2 or len({(m["what"] or m["asked"]).lower() for m in found}) > 1 or [_label(m)[1] for m in found] != list(range(1, len(found) + 1)):
+    if len(found) < 2 or len({(m["what"] or m["asked"] or "question").lower() for m in found}) > 1 or [_label(m)[1] for m in found] != list(range(1, len(found) + 1)):
         return []
     if any(PLAIN.match(t) and MARKS.search(t) for t in texts):  # these are titles over the numbered questions
         return []
@@ -921,8 +1050,13 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
         starts = called
     elif any(PLAIN.match(t) for t in texts):
         starts = [PLAIN.match(t) for t in texts]
+    elif main_list:
+        starts = [x == main_list for x in lists]
     else:
-        starts = [bool(main_list) and x == main_list for x in lists]
+        starts = [m if (m := BARE_START.match(t)) and MARKS.search(t) else None for t in texts]
+        found = [_label(m)[1] for m in starts if m]
+        if len(found) < 2 or found != list(range(1, len(found) + 1)):
+            starts = [False] * len(texts)
 
     out: list[Question | dict] = []
     current: dict | None = None
@@ -991,9 +1125,10 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
             continue
         columns = _question_table(rows, form=current is None)
         if columns is None:
-            if rows and all(_asked_in(row) for row in rows[:1]):
+            titled = _titled(rows) if rows else None
+            if rows and (titled or _asked_in(rows[0])):
                 for r, row in enumerate(rows, 1):
-                    if number := _asked_in(row):
+                    if number := titled if titled and r == 1 else _asked_in(row):
                         close()
                         label, last = _label(number)
                         current = {"label": label, "assessment": section, "lines": [], "unread": set(),
@@ -1010,6 +1145,7 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
         exam = next((i for i, h in enumerate(rows[0]) if EXAM_HEAD.fullmatch(h.strip()) and i not in (at, marks, clo)), None)
         if exam is not None and label == exam:  # the first column names the exam, and the next one may hold the number
             label = exam + 1 if exam + 1 < at and exam + 1 not in (marks, clo) else None
+        part = next((i for i, h in enumerate(rows[0]) if PART_HEAD.fullmatch(_clean(h)) and i not in (at, marks, label)), None)
         asked = [row[at].translate(DIGITS).strip().rstrip(".):") for row in rows[1:] if at < len(row)]
         if all(not x or x.isdigit() or NAMED.fullmatch(x) or TOTAL_ROW.match(x) for x in asked):
             continue  # the cover's table of marks: it names the questions but does not ask them
@@ -1023,6 +1159,8 @@ def read_questions(path: Path, assessments: list[str], codes: list[str], doc=Non
             number = NAMED.fullmatch(name.translate(DIGITS).rstrip(".):")) or re.fullmatch(r"(\d+)", name.rstrip(".):"))
             if number:
                 name = _label(number)[0]
+            if part is not None and re.fullmatch(r"[a-hأ-ي]", letter := row[part].strip().strip("().").lower()):
+                name += {"أ": "a", "ب": "b", "ج": "c", "د": "d", "هـ": "e", "و": "f"}.get(letter, letter)
             of = section if exam is None else _assessment_in(row[exam], assessments)
             out.append(_question(name, of, [row[at]], _at(path, tr, f"table {tables}, row {r}"), codes, _unread(tr),
                                  row[marks], row[clo] if clo is not None else ""))  # fmt: skip

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .files import TooLarge, open_book
 from .inputs import blank, full_marks, number, plain
-from .intake import DIGITS, NAMED, _assessment_in, _is_title, _open, _rows
+from .intake import DIGITS, LATIN, NAMED, _assessment_in, _is_title, _open, _rows
 from .model import Assessment, Course, InputError, Item
 from .office import BOOKS, tables_as_book
 from .words import AWAY, STATES
@@ -30,7 +30,7 @@ ID_LIKE = re.compile(r"(?:students?|std|stud|university|univ|uni|academic|matric
 ID_MAYBE = {"no", "number", "الرقم", "رقم"}  # often only 1, 2, 3: what stands below decides
 OTHER_NUMBER = re.compile(r"phone|mobile|\btel\b|national|iqama|civil|جوال|هاتف|الوطني|السجل|الاقامه|الهويه$", re.IGNORECASE)
 PERSON = re.compile(r"(?:students?|learners?|trainees?|candidates?|الطالبه?|المتدربه?|الطلاب|الطالبات)")
-FIRST = {"firstname", "givenname", "forename", "الاسمالاول"}
+FIRST = {"firstname", "givenname", "givennames", "firstnames", "forename", "الاسمالاول"}
 REST = re.compile(r"(?:middle|second|father'?s?|last|family|sur)name|surname|اسمالاب|اسمالعائله|العائله|اللقب|الاسمالاخير")
 EXAM_WORDS = {"النصفي", "نصفي", "الفصلي", "فصلي", "منتصف", "الفصل", "النهائي", "نهائي", "midterm", "final", "quizzes", "quiz", "project"}
 STATUS = {"status", "الحاله", "حاله الطالب"}
@@ -121,6 +121,8 @@ def _total_of(head: str, most: dict[str, Fraction], assessments) -> str | None:
     if out_of:
         text = text[: out_of.start()].strip()
     text = re.sub(r"\b(?:marks?|scores?)\b(?:\s+(?:of|for|in)\b)?(?:\s+the\b)?|(?<!\w)(?:درجه|درجة|درجات)(?!\w)", " ", text, flags=re.IGNORECASE).strip()
+    if (part := re.sub(r"\s*\btotal\b\s*|\s*(?<!\w)مجموع(?!\w)\s*", " ", text, flags=re.IGNORECASE).strip()) and not re.search(r"final|نهائي|النهائي", part, re.IGNORECASE):
+        text = part  # "Quizzes total", but "Final total" may be the grade of the course
     latin, arabic = (" ".join(re.findall(p, text)) for p in (r"[A-Za-z0-9]+", "[\u0621-\u064a]+"))
     if latin and arabic:
         text = next((a for a, b in ((latin, arabic), (arabic, latin)) if _assessment_in(a, [x.name for x in assessments])
@@ -149,6 +151,28 @@ def _new_key(used: set[str]) -> str:
         if key not in used:
             used.add(key)
             return key
+
+
+TOGETHER = re.compile(r"(?P<name>[^\W\d_][^\d]*?)\s*[-–/|,،(\[:]?\s*(?P<id>\d{6,12})\s*[)\]]?|(?P<id2>\d{6,12})\s*[-–/|,،:]?\s*(?P<name2>[^\W\d_][^\d]*)")
+
+
+def _pull_apart(wb) -> None:
+    """Where the name and the number of a student share a cell, the number goes to a column of its own. Only in memory."""
+    for ws in wb.worksheets:
+        for column in range(1, min(ws.max_column or 1, 40) + 1):
+            cells = [c for (c,) in ws.iter_rows(min_col=column, max_col=column) if isinstance(c.value, str)]
+            both = {c.row: m for c in cells if (m := TOGETHER.fullmatch(" ".join(c.value.translate(LATIN).split())))
+                    and len(re.findall(r"[^\W\d_]{2,}", re.sub(r"[\u064b-\u0652]", "", m["name"] or m["name2"]))) > 1}  # not "u441000123"
+            head = next((c for c in reversed(cells) if both and c.row < min(both)), None)
+            if both and head is not None and (OTHER_NUMBER.search(_same(head.value)) or all((m["id"] or m["id2"]).startswith("05") for m in both.values())):
+                continue  # a phone
+            if len(both) < 3 or 2 * len(both) < len(cells) or head is None or "@" in "".join(c.value for c in cells):
+                continue
+            free = (ws.max_column or 1) + 1
+            ws.cell(head.row, column).value, ws.cell(head.row, free).value = "Name", "Student ID"
+            for row, m in both.items():
+                ws.cell(row, column).value, ws.cell(row, free).value = m["name"] or m["name2"], m["id"] or m["id2"]
+            return
 
 
 def _table(wb, file: str):
@@ -181,9 +205,13 @@ def is_list(wb, few: bool = False) -> bool:
 
 def _book(path: Path):
     if path.suffix.lower() not in BOOKS:
-        return tables_as_book([_rows(t._tbl) for t in _open(path).tables])
+        wb = tables_as_book([_rows(t._tbl) for t in _open(path).tables])
+        _pull_apart(wb)
+        return wb
     try:
-        return open_book(path, data_only=True)  # totals are often formulas
+        wb = open_book(path, data_only=True)  # totals are often formulas
+        _pull_apart(wb)
+        return wb
     except TooLarge:
         raise InputError([f"{path.name}: the file is too large."]) from None
     except Exception:  # openpyxl raises many types for damaged files

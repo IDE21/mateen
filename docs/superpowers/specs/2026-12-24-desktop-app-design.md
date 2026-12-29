@@ -552,4 +552,25 @@ These sets were seen while the rules were made, so the figures are too good for 
 
 506 earlier files were read by the old and the new code: no list of questions changed, and no file that was a specification before is read otherwise.
 
-Left: some Arabic vowel marks are lost in PDF files (the 7 above), and questions numbered only by a word or a Roman number ("One)", "I.") are not found.
+### Second round
+
+- **Questions:** numbered only by "I.", "One)", "أولًا:", "1/", "(1)" or "1st Question" (only one after another from 1, each with marks, and where nothing else numbers the paper), tasks A and B, a table for each question, and a table with a column for the parts.
+- **Outcomes:** tables without headings, with the domain or only the assessment beside them, and lines without any sign when another title of the plan ends them. A list of objectives is used only where no outcomes are listed.
+- **Shares:** in one line, between brackets after their sum, after a line of dots, and in tables whose first column groups them.
+- **Topics:** beside other columns of text, under more titles, and weeks counted in words.
+- **Course:** the code and the name in one line with other things.
+- **Class lists:** the name and the number of a student in one cell. A user name such as "u441000001" and a phone beside a name are not taken for that.
+
+| Set, written after the rules of its time | before this round | first time | after its causes were fixed |
+|---|---|---|---|
+| R2 (measured before any change) | 289 of 466 | | 464 |
+| R3 | 367 of 434 | 382 | 434 |
+| R4 | 278 of 354 | 278 | 352 |
+| R5 | 283 of 313 | 280 | 313 |
+| R6 | 176 of 258 | 224 | 254 |
+
+The column "first time" is what to expect of an unusual new file: about 86% of the values (1164 of 1359) over the four unseen sets, against 81% (1104) before this round. The gain on unseen shapes is small, and each new set still shows new shapes. In R5 the first result was below the one before, because a user name was read as a name with a number; that is fixed and has a test. The exams of R5 and R6 were read without a mistake the first time.
+
+All eleven sets together: 4012 of 4027 values. The kind of file is known for 418 of 419. 506 earlier files are read exactly as after the first round. Of 20 files that are none of these, one sheet of names and phones is taken for a class list without student numbers, as before. The phones are not read as student numbers.
+
+Left: 12 Arabic outcomes in PDF files lose a vowel mark, because the file itself stores the mark under the name of another letter; the word stays right. Automatic numbers and points are lost when a plan is copied to Excel, so its outcomes are not found there if a table follows them.
