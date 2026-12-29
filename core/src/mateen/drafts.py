@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -19,12 +20,15 @@ from .model import Course, InputError, Row
 from .propose import SLOTS
 from .report import GRADES, PLAN, RECOMMENDATIONS, percent
 from .review import CONTROL, Refused
+from .steps import AR, ASK_AR, ASK_EN, EMPTY, EN, FIND, SHOWN, Step, kind
 
 SHEET = "Drafts"
+LONGEST = 22  # words of one thing that the model names
+STRAY = re.compile(r"[^\W\d_a-zA-Z\u0600-\u06ff\u00c0-\u024f\u0370-\u03ff]|\b(students?|groups?)\b|طالب|طلاب|مجموعتان|مجموعتين", re.IGNORECASE)  # another script, or words about the class and not the subject
 HEADS = ("Place", "Results", "Text", "Actions", "Needed Support", "Question for you", "Decision")
 WIDTHS = (18, 26, 55, 34, 28, 34, 11)
 NOTES = (
-    "These are suggestions from a model on your computer. It saw the outcomes, not the results or any student data.",
+    "Mateen chose a teaching step for each outcome. The examples after it are from a model on your computer: check them. It saw the outcomes, not the results or any student data.",
     "Edit Text, Actions and Needed Support freely, then set Decision to accept or reject.",
     "Only accepted rows go into the report. A blank Decision counts as reject.",
     "Question for you is for your own thinking. It never goes into the report.",
@@ -48,7 +52,14 @@ class Place:
     lead: str = ""
     prompt: str = ""
     schema: dict | None = None  # None: Mateen's sentence is enough
+    outcome: str = ""
+    least: int = 1  # how many of the named things are needed, and how many are used
+    most: int = 2
     arabic: bool = False  # the language of the course
+    added: str = ""  # Mateen's own suggestion after the lead, which the instructor may change. The model names things to use it with
+    actions: str = ""
+    support: str = ""
+    question: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,17 +102,14 @@ def fingerprint(course: Course, results: Results) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def _schema(*names: str) -> dict:
+def _schema(find: str) -> dict:
+    many = 2 if find == "pair" else 6  # more than is used: some repeat the outcome
     return {
         "type": "object",
-        "properties": {n: {"type": "string"} for n in names},
-        "required": list(names),
+        "properties": {"items": {"type": "array", "items": {"type": "string"}, "minItems": many, "maxItems": many}},
+        "required": ["items"],
         "additionalProperties": False,
     }
-
-
-def _prompt(task: str, data: dict) -> str:
-    return f"{task}\n\nResults:\n{json.dumps(data, ensure_ascii=False, indent=1)}"
 
 
 def _is_arabic(course: Course) -> bool:
@@ -135,79 +143,101 @@ def places(course: Course, results: Results) -> list[Place]:
             else f"{results.completed} of {results.started} students completed the course: {passed} passed and {failed} failed.",
         )
     ]
-    told = {}  # what the model sees: no figure, and not even whether a target was met
-    for c in data["clos"]:
-        told[c["code"]] = {k: c[k] for k in ("outcome", "assessed_by")}
-        aim = "strengthen" if c["result"] == "target not met" else "keep up"
-        task = (
-            f"next_step: suggest one teaching or assessment step to {aim} this outcome next time.\n"
-            "question: ask the instructor one question about how this outcome was taught or assessed."
+    steps, used = (AR if arabic else EN), Counter()
+
+    def step(c: dict) -> Step:
+        """The next step for this kind of outcome, so that two outcomes of one kind do not get the same."""
+        name = kind(c["code"], c["outcome"])
+        used[name] += 1
+        return steps[name][(used[name] - 1) % len(steps[name])]
+
+    def task(c: dict, chosen: Step) -> str:
+        """What the model sees: no figure, not even whether a target was met, and not the step: it would repeat it."""
+        shown = SHOWN[chosen.find]
+        outcome, items = shown[2:] if arabic else shown[:2]
+        return (
+            f"Name {FIND[chosen.find]}. Write in {'Arabic' if arabic else 'English'}.\n\n"
+            f"Example, from another subject:\nOutcome: {outcome}\n{json.dumps({'items': items}, ensure_ascii=False)}\n\n"
+            f"Course: {course.title}\nOutcome: {c['outcome']}"
         )
-        found.append(
-            Place(f"CLO {c['code']}", _clo_lead(c, arabic), _prompt(task, {"course": course.title, **told[c["code"]]}),
-                  _schema("next_step", "question"))
-        )  # fmt: skip
-    missed = [c["code"] for c in data["clos"] if c["result"] == "target not met"]
+
+    def named(assessment: str) -> str:
+        return assessment if arabic else f'"{assessment}"'  # the Arabic texts have their own marks
+
+    asks, turn = (ASK_AR if arabic else ASK_EN), Counter()
+    for c in data["clos"]:
+        chosen = step(c)
+        sort = "one" if len(c["assessed_by"]) == 1 else "missed" if c["result"] == "target not met" else "any"
+        words = asks[sort] if sort == "one" else asks[sort][turn[sort] % len(asks[sort])]
+        turn[sort] += 1
+        question = words.format(named(c["assessed_by"][-1])) if c["assessed_by"] else ""
+        found.append(Place(f"CLO {c['code']}", _clo_lead(c, arabic), task(c, chosen) if chosen.find else "", _schema(chosen.find) if chosen.find else None, c["outcome"], 2 if chosen.find == "pair" else 1, 3 if chosen.find == "ideas" else 2, added=chosen.what, question=question))
+    missed = [c for c in data["clos"] if c["result"] == "target not met"]
+    codes = [c["code"] for c in missed]
+    once = [c["code"] for c in data["clos"] if len(c["assessed_by"]) == 1]
     if missed:
-        lead = (f"النواتج التي لم تبلغ المستهدف: {'، '.join(missed)}." if arabic
-                else f"Outcomes that missed their target: {', '.join(missed)}.")  # fmt: skip
+        lead = (f"النواتج التي لم تبلغ المستهدف: {'، '.join(codes)}." if arabic
+                else f"Outcomes that missed their target: {', '.join(codes)}.")  # fmt: skip
     else:
         met = all(c["result"] == "target met" for c in data["clos"])
         lead = ("بلغت كل النواتج المستهدف." if arabic else "Every outcome met its target.") if met else ""
-    task = "next_step: suggest the most useful step for teaching the whole course next time."
-    outcomes = {"course": course.title, "outcomes": [told[code] for code in missed or told]}
-    found.append(Place(RECOMMENDATIONS, lead, _prompt(task, outcomes), _schema("next_step")))
-    for code in missed:
-        task = (
-            "Plan one improvement for the outcome below.\n"
-            "recommendation: what to improve.\nactions: what the instructor will do.\n"
-            "support: what is needed from the department."
-        )
-        found.append(
-            Place(PLAN, f"الناتج {code}:" if arabic else f"CLO {code}:", _prompt(task, {"course": course.title, **told[code]}), _schema("recommendation", "actions", "support"))
-        )
+    found.append(Place(RECOMMENDATIONS, lead, added=_whole(bool(missed), once, arabic)))
+    for c in missed:
+        chosen = step(c)
+        lead = f"الناتج {c['code']}:" if arabic else f"CLO {c['code']}:"
+        act = chosen.act.format(named(c["assessed_by"][0]))
+        found.append(Place(PLAN, lead, task(c, chosen) if chosen.find else "", _schema(chosen.find) if chosen.find else None, c["outcome"], 2 if chosen.find == "pair" else 1, 3 if chosen.find == "ideas" else 2, added=chosen.what, actions=act, support=chosen.support))
     return [replace(p, arabic=arabic) for p in found]
 
 
-def _again(place: Place, answer) -> Place:
-    """The same request, naming the words that were refused: without that the model repeats them."""
-    texts = [str(t) for n, t in answer.items() if n != "question"] if isinstance(answer, dict) else []
-    words = list(dict.fromkeys(m[0] for t in texts for m in CLAIM.finditer(t)))
-    return replace(place, prompt=f"{place.prompt}\n\nDo not use these words: {', '.join(words)}.") if words else place
+def _whole(missed: bool, once: list[str], arabic: bool) -> str:
+    """The advice for the whole course follows from the plan of assessment, so it needs no model."""
+    if arabic:
+        first = ("قبل الفصل القادم، يُتأكد من أن الطلاب يتدربون على كل ناتج منها في القاعة مع ملاحظات على عملهم قبل أن يُقاس." if missed
+                 else "يُكتب الآن ما نجح في تدريس المقرر، ويُسلَّم لمن يدرّسه في الفصل القادم.")  # fmt: skip
+        return first + (f" ويُضاف قياس ثانٍ قصير لما يُقاس في تقييم واحد فقط: {'، '.join(once)}." if once else "")
+    first = ("Before next term, check that students practise each of them in class, with comments on their work, before it is assessed." if missed
+             else "Write down now what worked in teaching the course, and give it to whoever teaches it next.")  # fmt: skip
+    return first + (f" Add a short second measure for what only one assessment measures: {', '.join(once)}." if once else "")
 
 
-def _usable(place: Place, answer) -> bool:
-    """Every field filled, and nothing meant for the report restates the results."""
-    if not isinstance(answer, dict):
-        return False
-    texts = {n: answer.get(n) for n in place.schema["properties"]}
-    if not all(isinstance(t, str) and t.strip() and not CONTROL.search(t) for t in texts.values()):
-        return False
-    return not any(CLAIM.search(t) for n, t in texts.items() if n != "question")
+def _named(place: Place, answer) -> list[str]:
+    """What the model named and can stand in the report: short, readable, more than the outcome itself, nothing about the results."""
+    found = answer.get("items") if isinstance(answer, dict) else None
+    if not isinstance(found, list) or not all(isinstance(x, str) and x.strip() and not CONTROL.search(x) for x in found):
+        return []
+    said, kept = _stems(place.outcome) | _stems(EMPTY), []
+    for x in (" ".join(x.split()).rstrip(" .;؛").replace("اقتترح", "اقترح") for x in found):
+        words = _stems(x)
+        bad = CLAIM.search(x) or STRAY.search(x) or len(x.split()) > LONGEST or (place.arabic and not re.search("[ء-ي]", x))
+        # A name needs one word that is new. A sentence that is mostly the outcome again says nothing.
+        needed = len(words) / 2 if len(words) >= 4 else 1
+        if not bad and len(words - said) >= needed and words not in (_stems(k) for k in kept):
+            kept.append(x)
+    return kept[: place.most] if len(kept) >= place.least else []
+
+
+def _stems(text: str) -> set[str]:
+    """The words of a text without the endings and the article, enough to see that two texts say the same."""
+    words = re.findall(r"\w+", re.sub("[\u064b-\u0652\u0640]", "", text.lower()))
+    return {re.sub(r"^(?:(?:و|ب|ل)?ال|ي)", "", w)[:5] for w in words if len(w) > 2}
 
 
 def suggest(
     found: list[Place], ask: Callable[[Place, int], dict | None]
-) -> tuple[list[Row], list[str]]:
-    """Ask for each place, twice at most. Returns the rows and the places left without one."""
-    def one(place: Place) -> Row | None:
-        a = {}
-        if place.schema:
-            a = ask(place, 0)
-            if not _usable(place, a):
-                a = ask(_again(place, a), 1)
-            if not _usable(place, a):
-                return None
-            a = {k: " ".join(a[k].split()) for k in place.schema["properties"]}
-        text = f"{place.lead} {a.get('next_step') or a.get('recommendation', '')}".strip()
-        return Row(place.name, text, a.get("actions", ""), a.get("support", ""), a.get("question", ""), place.lead)
+) -> list[Row]:
+    """Ask for each place, twice at most. A step is whole without examples, when the model names nothing usable."""
+    def one(place: Place) -> Row:
+        named: list[str] = []
+        for attempt in range(2 if place.schema else 0):
+            if named := _named(place, ask(place, attempt)):
+                break
+        some = (f"مثلًا: {'؛ '.join(named)}." if place.arabic else f"For example: {'; '.join(named)}.") if named else ""
+        text = " ".join(x for x in (place.lead, place.added, some) if x)
+        return Row(place.name, text, place.actions, place.support, place.question, place.lead)
 
     with ThreadPoolExecutor(SLOTS) as pool:  # as many as the engine answers at once
-        rows = list(pool.map(one, found))
-    dropped = [
-        f"{PLAN} for {p.lead.rstrip(':')}" if p.name == PLAN else p.name for p, r in zip(found, rows, strict=True) if r is None
-    ]
-    return [r for r in rows if r], dropped
+        return list(pool.map(one, found))
 
 
 def write_drafts(path: Path, rows: list[Row], mark: str, model: str) -> None:

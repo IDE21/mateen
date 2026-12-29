@@ -1919,14 +1919,12 @@ class App:
         if self._stopped:  # asked to stop just before the model existed
             return
         with self._local as local:
-            rows, dropped = suggest(places(course, results), local.ask)
+            rows = suggest(places(course, results), local.ask)
         self._local = None
         name = output_names(course, "form" in files, drafts=True)["drafts"]
         write_drafts(self._out / name, rows, fingerprint(course, results), files["model"].name)
         self._outputs = self._outputs | {name: "drafts"}
         self._drafts = self._out / name, files
-        if dropped:
-            self._notes.append(f"No usable suggestion for: {', '.join(dropped)}.")
 
 
 def _ids(ids: object) -> bool:

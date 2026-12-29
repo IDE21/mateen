@@ -230,7 +230,7 @@ The reader file is not included, because the licence of part of its training dat
 
 ## Drafts from a local model (optional)
 
-`mateen draft` runs a small model on your computer to suggest next steps and an improvement plan for each outcome that missed its target, in the language of the course. Mateen writes every sentence about results itself; the model sees no results and no student data. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
+`mateen draft` suggests, with a small model on your computer, next steps and an improvement plan for each outcome that missed its target, in the language of the course. Mateen writes every sentence about results itself, and picks a teaching step that suits the kind of outcome from its own list (`steps.py`). The model only names examples for it from the subject, and sees no results and no student data: check the examples. Review `drafts.xlsx`, set Decision to `accept` or `reject`, then pass it to `mateen build --drafts`. Only accepted rows reach the report, and drafts written for different results are refused.
 
 The Windows program holds everything but the model, which comes when it first opens. For the commands you supply [llama.cpp](https://github.com/ggml-org/llama.cpp) and a GGUF model. Tried with [Qwen3.5-4B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) (3 GB) on a Mac and on a Windows machine of GitHub Actions.
 

@@ -7,9 +7,10 @@ from conftest import GOLDEN_ROWS
 from openpyxl import load_workbook
 
 from mateen.assessment import evaluate
-from mateen.drafts import Row, decide, facts, fingerprint, places, read_drafts, suggest, view_drafts, write_drafts
+from mateen.drafts import CLAIM, Row, decide, facts, fingerprint, places, read_drafts, suggest, view_drafts, write_drafts
 from mateen.inputs import load_course, load_grades
 from mateen.model import InputError
+from mateen.steps import AR, EN, FIND, kind
 
 
 @pytest.fixture
@@ -22,10 +23,17 @@ def case(files):
     return _case
 
 
-def answer(place, attempt=0, **changes):
+GOOD = ["first good thing", "second good thing"]
+RECALL = "Open a lecture with three recall questions without marks, answered from memory before the notes are opened."
+
+
+def answer(place, attempt=0, items=GOOD):
     """What a well-behaved model returns for one place."""
-    values = {name: f"{name} text" for name in place.schema["properties"]}
-    return values | {k: v for k, v in changes.items() if k in values}
+    return {"items": items}
+
+
+def text_of(rows, place="CLO 1.1"):
+    return next(r.text for r in rows if r.place == place)
 
 
 def test_places_cover_the_written_fields(case):
@@ -53,14 +61,38 @@ def test_facts_state_whether_the_target_was_met(case):
     assert second["result"] == "target met"
 
 
-def test_mateen_writes_the_figures(case):
-    rows, _ = suggest(places(*case()), answer)
-    clo = next(r for r in rows if r.place == "CLO 1.1")
+def test_mateen_writes_the_figures_and_the_step(case):
+    clo = next(r for r in suggest(places(*case()), answer) if r.place == "CLO 1.1")
     assert clo.text == (
         "3 of 5 students counted achieved this outcome (60.0%); the target is 75.0%, so it was not met. "
-        "next_step text"
+        f"{RECALL} For example: first good thing; second good thing."
     )
-    assert clo.question == "question text"
+    assert clo.question.endswith("?")
+
+
+def test_two_outcomes_of_one_kind_get_different_steps(case):
+    course, results = case()
+    code = {"1.1": "1.1", "2.1": "1.2"}
+    course = replace(course, items=tuple(replace(i, clo=code[i.clo]) for i in course.items))
+    results = replace(results, clos=tuple(replace(r, clo=replace(r.clo, code=code[r.clo.code])) for r in results.clos))
+    added = [p.added for p in places(course, results) if p.name != "Comment on Student Grades"]
+    assert len(set(added)) == len(added)
+
+
+@pytest.mark.parametrize("code, text, name", [
+    ("1.1", "Calculate nothing yet", "know"), ("3.2", "يلتزم بالأمانة", "value"), ("2.1", "Calculate doses", "count"), ("2.1", "يُحلّل المخاطر", "judge"),
+    ("2.2", "Write a report and explain it", "make"), ("2.3", "يتواصل مع الأسرة", "talk"), ("2.4", "Juggle", "make"),
+])  # fmt: skip
+def test_the_kind_of_an_outcome(code, text, name):
+    assert kind(code, text) == name
+
+
+def test_every_step_is_whole_in_both_languages():
+    assert AR.keys() == EN.keys()
+    for name in EN:
+        assert [s.find for s in EN[name]] == [s.find for s in AR[name]]
+        for s in (*EN[name], *AR[name]):
+            assert s.act.count("{}") == 1 and s.find in ("", *FIND) and not CLAIM.search(s.what + s.act + s.support)
 
 
 def test_the_model_is_not_told_the_results(case):
@@ -69,10 +101,11 @@ def test_the_model_is_not_told_the_results(case):
     assert not any(w in p for p in found.values() for w in ("60.0", "75.0", "not met", '"result"'))
 
 
-def test_course_wide_places_see_only_the_missed_outcomes(case):
+def test_the_model_sees_one_outcome_and_not_the_step(case):
+    """It repeated the step in place of an example."""
     found = {p.name: p.prompt for p in places(*case())}
-    for name in ("Recommendations", "Improvement plan"):
-        assert "Explain core structures" in found[name] and "Choose a structure" not in found[name]
+    assert "Explain core structures" in found["Improvement plan"] and "Choose a structure" not in found["Improvement plan"]
+    assert "recall questions" not in found["CLO 1.1"]
 
 
 def test_outcome_with_nobody_counted(case):
@@ -80,19 +113,14 @@ def test_outcome_with_nobody_counted(case):
     assert clo.lead == "No student was counted for this outcome, so it was not measured."
 
 
-def test_grades_comment_needs_no_model(case):
+def test_grades_and_recommendations_need_no_model(case):
     def model(place, attempt):
-        assert place.name != "Comment on Student Grades"
+        assert place.name not in ("Comment on Student Grades", "Recommendations")
         return answer(place)
 
-    rows, _ = suggest(places(*case()), model)
+    rows = suggest(places(*case()), model)
     assert rows[0].text == "4 of 6 students completed the course: 4 passed and 0 failed."
-
-
-def test_recommendations_name_the_missed_outcomes(case):
-    rows, _ = suggest(places(*case()), answer)
-    text = next(r.text for r in rows if r.place == "Recommendations")
-    assert text == "Outcomes that missed their target: 1.1. next_step text"
+    assert text_of(rows, "Recommendations").startswith("Outcomes that missed their target: 1.1. Before next term, check that students practise")
 
 
 # All but the first came from real model runs where they were false or unsupported.
@@ -109,36 +137,49 @@ def test_recommendations_name_the_missed_outcomes(case):
         "Add independent work to address the lack of student autonomy.",
     ],
 )
-def test_claims_about_results_are_retried_then_dropped(case, claim):
+def test_claims_about_results_are_asked_again_then_left_out(case, claim):
     attempts = []
 
     def model(place, attempt):
         if place.name != "CLO 1.1":
             return answer(place)
         attempts.append(attempt)
-        return answer(place, next_step=claim)
+        return answer(place, items=[claim])
 
-    rows, dropped = suggest(places(*case()), model)
-    assert attempts == [0, 1] and dropped == ["CLO 1.1"]
-    assert "CLO 1.1" not in [r.place for r in rows]
+    rows = suggest(places(*case()), model)
+    assert attempts == [0, 1] and text_of(rows).endswith(RECALL)
 
 
 def test_a_good_second_answer_is_used(case):
-    def model(place, attempt):
-        return answer(place, next_step="Add a worked example." if attempt else "Reach 90%.")
-
-    rows, dropped = suggest(places(*case()), model)
-    assert dropped == [] and rows[1].text.endswith("Add a worked example.")
+    rows = suggest(places(*case()), lambda p, n: answer(p, items=["Fibonacci heaps"] if n else ["Reach 90%"]))
+    assert text_of(rows).endswith("For example: Fibonacci heaps.")
 
 
-def test_broken_answer_is_dropped(case):
-    _, dropped = suggest(places(*case()), lambda p, attempt: None)
-    assert dropped == ["CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan for CLO 1.1"]
+@pytest.mark.parametrize("reply", [None, {}, {"items": "text"}, {"items": [3]}, {"items": ["  "]}, {"items": []}, "text"])
+def test_a_step_is_whole_without_examples(case, reply):
+    rows = suggest(places(*case()), lambda p, n: reply)
+    assert [r.place for r in rows] == [p.name for p in places(*case())]
+    assert text_of(rows).endswith(RECALL)
 
 
-def test_empty_answer_is_dropped(case):
-    _, dropped = suggest(places(*case()), lambda p, attempt: answer(p, next_step="  "))
-    assert "CLO 1.1" in dropped
+@pytest.mark.parametrize("bad", [
+    "core structures", "The concept", "调度算法 list", "Students forget the rule", "a " * 30, "bell\x07",
+])  # fmt: skip
+def test_only_the_bad_example_is_left_out(case, bad):
+    """The outcome again, an empty word, another script, the class in place of the subject, too long."""
+    rows = suggest(places(*case()), lambda p, n: answer(p, items=[bad, "linked list"]))
+    assert text_of(rows).endswith("For example: linked list." if bad != "bell\x07" else RECALL)
+
+
+def test_a_sentence_that_is_mostly_the_outcome_is_left_out(arabic):
+    found = replace(next(p for p in places(*arabic) if p.name == "CLO 1.1"), outcome="يترجم نصوصًا عامة من الإنجليزية إلى العربية")
+    again, new = "ترجم نصوصًا عامة من الإنجليزية إلى العربية بدقة", "ترجم عقد إيجار قصيرًا واذكر معنى كل بند فيه"
+    assert suggest([found], lambda p, n: answer(p, items=[again, new]))[0].text.endswith(f"مثلًا: {new}.")
+
+
+def test_a_pair_needs_both(case):
+    pair = replace(next(p for p in places(*case()) if p.name == "CLO 1.1"), least=2)
+    assert "For example" not in suggest([pair], lambda p, n: answer(p, items=["stack", "stack"]))[0].text
 
 
 @pytest.fixture
@@ -146,7 +187,7 @@ def saved(case, tmp_path):
     """A drafts file, plus a way to type into it as the instructor would."""
     course, results = case()
     path = tmp_path / "drafts.xlsx"
-    write_drafts(path, suggest(places(course, results), answer)[0], fingerprint(course, results), "m.gguf")
+    write_drafts(path, suggest(places(course, results), answer), fingerprint(course, results), "m.gguf")
 
     def edit(place, **cells):
         wb = load_workbook(path)
@@ -173,8 +214,9 @@ def test_accepted_rows_come_back_with_edits(saved):
     drafts = read_drafts(path, course, results)
     assert drafts.rows == (
         Row("CLO 1.1", "My words"),
-        Row("Improvement plan", "CLO 1.1: recommendation text", "actions text", "support text"),
+        Row("Improvement plan", drafts.rows[1].text, drafts.rows[1].actions, drafts.rows[1].support),
     )
+    assert drafts.rows[1].text.startswith("CLO 1.1: Let students") and drafts.rows[1].actions and drafts.rows[1].support
     assert drafts.model == "m.gguf"
 
 
@@ -224,28 +266,13 @@ def test_model_text_is_never_a_formula(case, tmp_path):
     assert load_workbook(path)["Drafts"]["C2"].data_type == "s"
 
 
-def test_a_refused_word_is_named_in_the_second_request(case):
-    """"Network failure" is the subject of a course, not a claim, but the same request brings the same word back."""
-    asked = []
-
-    def model(place, attempt):
-        if place.name == "CLO 1.1":
-            asked.append(place.prompt)
-            return answer(place, next_step="Use fault scenarios." if attempt else "Use network failure scenarios.")
-        return answer(place)
-
-    _, dropped = suggest(places(*case()), model)
-    assert dropped == [] and "failure" not in asked[0]
-    assert asked[1].endswith("Do not use these words: failure.")
-
-
 def test_every_missed_outcome_gets_its_own_plan(case):
     course, results = case([["S1", None, 0, 0, 0, 0], ["S2", None, 20, 20, 30, 30], ["S3", None, 0, 0, 0, 0]])
     plans = [p for p in places(course, results) if p.name == "Improvement plan"]
     assert [p.lead for p in plans] == ["CLO 1.1:", "CLO 2.1:"]
     assert "Explain core structures" in plans[0].prompt and "Choose a structure" not in plans[0].prompt
-    rows, dropped = suggest(places(course, results), lambda p, n: None if p is plans[1] or p.lead == "CLO 2.1:" else answer(p))
-    assert rows[-1].text == "CLO 1.1: recommendation text" and dropped == ["Improvement plan for CLO 2.1"]
+    rows = [r for r in suggest(places(course, results), answer) if r.place == "Improvement plan"]
+    assert [r.text.split(" ", 2)[1] for r in rows] == ["1.1:", "2.1:"] and all(r.actions and r.support for r in rows)
 
 
 @pytest.fixture
@@ -269,25 +296,23 @@ def test_an_arabic_course_gets_arabic(arabic):
 @pytest.mark.parametrize("claim", ["أضف تدريبًا لأن معظم الطلاب لم يفهموا.", "عالج ضعف الطلاب في التحليل.", "كرر الشرح لأن الناتج لم يتحقق.",
                                    "أضف حالة لرفع النسبة.", "بسبب تدني الأداء أضف تمارين.", "أضف ٣ تمارين."])  # fmt: skip
 def test_arabic_claims_are_refused(arabic, claim):
-    _, dropped = suggest(places(*arabic), lambda p, n: answer(p, next_step=claim))
-    assert "CLO 1.1" in dropped
+    assert "مثلًا" not in text_of(suggest(places(*arabic), lambda p, n: answer(p, items=[claim])))
 
 
 @pytest.mark.parametrize("text", ["أضف حالة عن نقاط القوة والضعف.", "أضف تمرينًا على قياس الأهداف."])
 def test_arabic_subject_words_are_not_claims(arabic, text):
-    assert suggest(places(*arabic), lambda p, n: answer(p, next_step=text))[1] == []
+    assert "مثلًا" in text_of(suggest(places(*arabic), lambda p, n: answer(p, items=[text])))
 
 
 def test_places_are_asked_side_by_side_and_stay_in_order(case):
     found = places(*case())
-    together = threading.Barrier(4, timeout=5)  # the four places with a request
+    together = threading.Barrier(3, timeout=5)  # the three places with a request
 
     def model(place, attempt):
         together.wait()
         return answer(place)
 
-    rows, dropped = suggest(found, model)
-    assert [r.place for r in rows] == [p.name for p in found] and dropped == []
+    assert [r.place for r in suggest(found, model)] == [p.name for p in found]
 
 
 def test_the_computed_sentence_stays_apart_from_the_suggestion(tmp_path):

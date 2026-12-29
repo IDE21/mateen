@@ -117,10 +117,8 @@ def _draft(args) -> None:
         raise FileExistsError  # before the slow part
     print("Writing suggestions on this computer. This can take a few minutes.", file=sys.stderr)
     with LocalModel(args.model, args.engine) as local:
-        rows, dropped = suggest(places(course, results), local.ask)
+        rows = suggest(places(course, results), local.ask)
     write_drafts(args.out, rows, fingerprint(course, results), args.model.name)
-    if dropped:
-        print(f"note: no usable suggestion for: {', '.join(dropped)}", file=sys.stderr)
 
 
 def read_files(specification: Path, papers: list[Path], given: dict[Path, str] | None = None) -> tuple[Specification, list[Question]]:

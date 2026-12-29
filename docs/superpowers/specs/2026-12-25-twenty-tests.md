@@ -189,3 +189,28 @@ The right outcome was nearly always among the answers, and votes threw away how 
 - Hidden instructions, five waves of 60: none turned to the outcome that was asked for, and 0, 1, 0, 0 and 3 turned to another wrong one. Harmless added sentences turned 1.
 - It takes longer. Twelve questions on four processor cores of the Mac: 117 s, where it was 51 s. With the graphics chip about 1 s for a question. Not timed on Windows.
 - Tried and not used: naming the subject of a question first, listing the terms of each outcome, and a fourth kind of example.
+
+## The texts of the report, 2026-12-29
+
+The model wrote each suggestion by itself, and it wrote the same one for every outcome of every course: "incorporate real-world case studies", "يمكن دمج سيناريوهات واقعية".
+Once it wrote a paragraph of nine sentences. When it was given a good teaching step to say in its own words, it bent it. What changed:
+
+1. Mateen has its own list of teaching steps (`steps.py`), written once in both languages: 18 of them, in six kinds (knowledge, calculating, judging, making, presenting, values).
+   The kind follows from the code of the outcome and its first verb. Outcomes of one kind take turns, so they do not get the same step.
+2. Each step carries what the instructor prepares, when it is used and what it needs from the department.
+3. The questions for the instructor and the advice for the whole course are Mateen's own too. They follow from the results and from the number of assessments that measure an outcome.
+4. The model only names examples from the subject: three ideas, a pair that is easily confused, two tasks or two cases. It is not shown the step.
+   What repeats the outcome, names nothing, speaks of the results or is in another script is left out. For values it is not asked.
+5. A suggestion is therefore always whole, also when the model names nothing usable.
+
+Five new courses, written after the way was frozen and used once, 38 suggestions about single outcomes:
+
+| | Before | Now |
+|---|---|---|
+| General words that suit any course (case studies, scenarios, integrate) | 28 | 0 |
+| With examples from the subject | not counted | 28 |
+| Examples that are wrong | not counted | 1 (the alphabet of radio operators in place of the phonetic one) |
+| Examples that are weak | not counted | 5 |
+
+The author read and judged them alone. The steps are common teaching practice in the author's words; no instructor has judged them. The time is the same as before.
+Tried and not used: asking the model to judge its own examples. Its answers had no relation to their quality.

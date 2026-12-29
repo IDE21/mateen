@@ -371,7 +371,6 @@ const F='\u2068$1\u2069',PROBLEM=[
   [/^The file that came is not the expected model.*$/,'الملف وصل خربان فما احتفظت به. حاول مرة ثانية.'],
   [/^The model is already being fetched in another window\.$/,'النموذج ينزل الحين في نافذة ثانية من متين.'],
   [/^The model could not be saved: .*$/,'ما قدرت أحفظ النموذج. تأكد من مساحة جهازك وحاول مرة ثانية.'],
-  [/^No usable suggestion for: (.+)\.$/,'ما طلع لي اقتراح مناسب لـ: $1.'],
 ];
 const pc=t=>String(t??'').replace(/\d+(?:\.\d+)?%/g,'\u2066$&\u2069'); // the sign stays beside its number, whatever stands around it
 const told=t=>PROBLEM.reduce((s,[a,b])=>s.replace(a,b),t);

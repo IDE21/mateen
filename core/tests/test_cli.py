@@ -164,7 +164,7 @@ class FakeModel:
         pass
 
     def ask(self, place, attempt):
-        return {name: "Add a worked example." for name in place.schema["properties"]}
+        return {"items": ["Fibonacci heaps"]}
 
 
 @pytest.fixture
@@ -189,7 +189,7 @@ def test_draft_then_build(files, tmp_path, draft):
     args = ["build", str(files.course), str(files.grades), "--out", str(out), "--drafts", str(path)]
     assert main(args) == 0
     text = "".join(c.text for t in Document(out / "DataStructures-2221-01.docx").tables for c in t._cells)
-    assert text.count("Add a worked example.") == 1
+    assert text.count("Fibonacci heaps") == 1
     audit = json.loads((out / "audit.json").read_text(encoding="utf-8"))
     assert audit["drafts"] == {
         "name": "drafts.xlsx",
@@ -213,11 +213,12 @@ def test_draft_keeps_an_existing_file(draft, monkeypatch, capsys):
     assert path.read_text() == "mine" and "already exists" in capsys.readouterr().err
 
 
-def test_draft_names_places_left_empty(draft, monkeypatch, capsys):
+def test_draft_is_whole_when_the_model_names_nothing(draft, monkeypatch):
     monkeypatch.setattr(FakeModel, "ask", lambda *a: None)
     path, run = draft
     assert run() == 0
-    assert "CLO 1.1" in capsys.readouterr().err
+    rows = list(load_workbook(path)["Drafts"].iter_rows(min_row=2, values_only=True))
+    assert [r[0] for r in rows] == ["Comment on Student Grades", "CLO 1.1", "CLO 2.1", "Recommendations", "Improvement plan"] and all(r[2] for r in rows)
 
 
 def test_engine_problem_is_reported(draft, monkeypatch, capsys):
