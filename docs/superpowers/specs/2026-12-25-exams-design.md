@@ -245,6 +245,26 @@ An answer is judged as code when the model answer is code. Two things changed fo
 - A mistake that is not one of these traps can still be given a mark. The instructor approves every mark.
 - Tried and not used: asking the model to follow the code step by step (26 earned points refused of 205, and slow).
 
+### More traps in code, 2026-12-29, second round
+
+Our code now also sees, still without running anything: a division of whole numbers given as a double, two strings compared by `==`, an empty statement after `if` or `for`,
+a total that becomes 0 in every turn, a function that calls itself without a condition or with the same value, a counter that never moves, a branch that is never reached,
+a loop that leaves out the first or last element, a largest value that starts at 0, a binary search that goes to the wrong half, `= NULL`, COUNT in WHERE, a missing GROUP BY,
+and a Python function that prints and returns nothing. What a ladder of conditions gives for each part of the numbers is worked out from its text.
+
+| Tried on | Way | Right | Left to the instructor | Refused though earned | Given though not earned |
+|---|---|---|---|---|---|
+| 123 points, common mistakes, written before these rules | before | 94 | 21 | 3 | 5 |
+| The same | first time | 97 | 19 | 5 | 2 |
+| The same | after four more rules | 97 | 24 | 2 | 0 |
+| 63 points of other tasks, written before the rules were run on them | before | 45 | 14 | 2 | 2 |
+| The same | first time | 47 | 13 | 1 | 2 |
+| The same | after the rule for the smallest value | 49 | 12 | 1 | 1 |
+| 414 older points | now | 357 | 56 | 1 | 0 |
+
+- On tasks that the rules were not written for the gain is small: 47 right where it was 45. The rules help with the mistakes they know, and only with those.
+- What stays: a condition that is off by one (`age <= 6` for `age < 6`), and a point that is right in lines beside a mistake is often left to the instructor.
+
 ## Bubble sheets in the program (built 2026-12-25)
 
 No model takes part. Mateen prints its own sheet: 1 to 60 questions, 2 to 5 options, a university number of 7 to 10 digits, Arabic or
@@ -341,6 +361,27 @@ lectures, 21 asked of each), and stopped with an error when a passage had more t
 
 Four of the 6 had two causes, both corrected after that trial, so those 4 lectures are no longer unseen: the title of the slide left in the name of an idea, and options
 that hold each other. What stays: a question as vague as the title of its slide ("Applications in class", "effect of changes"). Judged by the author; no real lecture.
+
+### Third round, 2026-12-29
+
+Six lectures were written for this. The faults found in the first two, then in the next two, were each corrected by a rule:
+
+- **A wrong option that is right too.** The model chooses between two descriptions (says the same, or says another thing), in both orders. 13 of 14 options that are right too were found,
+  and 3 of 114 wrong ones were taken for right. Asked for yes or no, the model had let one pass.
+- **A problem asks for one value**, a hundred in a sum needs a percentage, and one problem in other words is not a second one.
+- **Refused now:** the first of things that have no order, two wrong options that say the same ("raises", "increases"), a false number too near the right one (4.76 for 4.75),
+  a story whose names tell the idea, a story about "it", "the three types" of a slide that has two, the meaning of a slide that tells kinds or results.
+- **Arabic:** "ما هو / ما هي" is written "ما", so nothing has to agree. Words the model adds after the title of a slide are cut.
+
+| Lectures | Offered | Faulty |
+|---|---|---|
+| 2, before the change | 36 of 42 | 5 |
+| 2 others, first time with the first rules | 38 of 42 | 7 |
+| 2 others, first time with the rules after those | 30 of 42 | 3 |
+| 4 older in the shape of slides | 67 of 84, 70 before | not counted again |
+| 4 older in full sentences | 39 of 84, 38 before | not counted again |
+
+Judged by the author; no real lecture. What stays: a situation that is simple or odd, options from other parts of the lecture, and an essay question as wide as the title of its slide.
 
 ## Changed in 0.3.0
 

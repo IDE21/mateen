@@ -25,9 +25,15 @@ CHOICE = {"question": "What is power?", "correct": "The rate of doing work", "wr
 class Model:
     """Writes what it is told to, and judges by the right option and by what it holds true."""
 
-    def __init__(self, written, true=(), sums=(), free=None):
+    def __init__(self, written, true=(), sums=(), free=None, close=()):
+        self.close = close  # wrong options that say nearly the same as the right one
         self.written, self.true, self.sums, self.free = written, set(true), list(sums), free
         self.asked = []
+
+    def pick(self, asked, options, after, message, look):
+        same = any(message.endswith(f": {o}") for o in self.close)
+        first = 0.3 if options[0][0] == "same" else 0.0  # one look leans to what stands first
+        return {"same": 0.6 + first if same else 0.1 + first, "other": 0.4 - first if same else 0.9 - first}
 
     def answer(self, prompt, schema, seed, system=None, most=400):
         self.asked.append(prompt)
@@ -81,6 +87,86 @@ def test_a_doubtful_choice_is_refused():
     assert refused("choice", CHOICE, true=[CHOICE["correct"]], free="no") == "its own answer differs"
     assert refused("choice", {**CHOICE, "wrong1": "the rate of doing work."}, true=[CHOICE["correct"]]) == "options"
     assert refused("choice", {**CHOICE, "question": "According to the lecture, what is power?"}, true=[CHOICE["correct"]]) == "mentions the lecture"
+
+
+@pytest.mark.parametrize("one, two", [("It raises power", "It increases power"), ("It lowers the power", "It reduces the power")])
+def test_two_wrong_options_do_not_say_the_same(one, two):
+    assert refused("choice", {**CHOICE, "wrong1": one, "wrong2": two}, true=[CHOICE["correct"]]) == "options"
+
+
+def test_a_false_number_is_far_enough_from_the_right_one():
+    right = "Sand is between 0.075 and 4.75 mm."
+    assert refused("false", {"correct_statement": right, "wrong_statement": right.replace("4.75", "4.76")}, true=[right]) == "not one change"
+    assert write("false", {"correct_statement": right, "wrong_statement": right.replace("4.75", "9.5")}, true=[right]).kind == "false"
+
+
+def test_a_name_in_a_story_does_not_tell_the_idea():
+    """A company called "Load" beside the options "Load testing", "Unit testing"."""
+    with pytest.raises(Refused, match="tells the answer"):
+        situation(Teller(f"{STORY} Her company is called Load."))
+
+
+def test_the_title_over_several_kinds_is_not_an_option():
+    passage = f"{KIND_SLIDE}\n{IDEAS}"
+
+    class Titles(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            return {"names": ["Kinds of unemployment"] * 20} if "names" in schema["properties"] else super().answer(prompt, schema, seed, system, most)
+
+    assert "Kinds of unemployment" not in Writer(Titles()).names(passage)
+
+
+def test_a_hundred_in_a_sum_comes_from_a_percentage():
+    asks = {"question": "A force of 15 N pushes a box 40 m. How much work is done in J?"}
+    assert refused("problem", asks, sums=[{"expression": "15 * 40 / 100", "unit": "J"}] * 3) == "numbers from nowhere"
+
+
+def test_a_short_essay_question_asks_about_the_slide_only():
+    slide = "تطبيقات إدارية\nتطبيقات إدارية: ربط المكافأة بالأداء\nتطبيقات إدارية: إشراك الموظف في وضع أهدافه"
+    about = "تطبيقات إدارية: ربط المكافأة بالأداء"
+    with pytest.raises(Refused, match="not a question"):
+        Writer(Model({"question": "ما تطبيقات الإدارة الحديثة؟"})).write(slide, "essay", about, 1)
+    assert Writer(Model({"question": "اذكر أهم التطبيقات الإدارية."})).write(slide, "essay", about, 1).points
+
+
+def test_a_story_says_whom_it_is_about():
+    with pytest.raises(Refused, match="not a new situation"):
+        situation(Teller("It opened a shop on the web, and ten thousand visitors were sent to it at once to see how slow it became."))
+
+
+def test_the_number_in_an_essay_question_is_the_number_of_its_points():
+    slide = "Channels\nChannels: Direct: maker sells to the customer\nChannels: Indirect: through wholesalers\nChannels: Longer channels raise the final price"
+    about = "Channels: Direct: maker sells to the customer"
+    with pytest.raises(Refused, match="not answered"):
+        Writer(Model({"question": "What are the three types of channels?"})).write(slide, "essay", about, 1)
+    assert Writer(Model({"question": "What are the two types of channels?"})).write(slide, "essay", about, 1).points
+    assert Writer(Model({"question": "What are the four kinds of unemployment?"})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1).points
+
+
+def test_a_wrong_option_that_says_nearly_the_same_is_refused():
+    assert refused("choice", CHOICE, true=[CHOICE["correct"]], close=[CHOICE["wrong3"]]) == "two right answers"
+    assert write("choice", CHOICE, true=[CHOICE["correct"]], close=["Another thing"]).answer == CHOICE["correct"]
+
+
+def test_what_a_story_names_is_not_among_its_wrong_options():
+    five = f"{IDEAS}\nSmoke testing looks whether it starts."
+
+    class More(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            found = super().answer(prompt, schema, seed, system, most)
+            return {"names": [*found["names"], "Smoke testing"]} if "names" in schema["properties"] else found
+
+    made = situation(More(f"{STORY} Her unit testing was done before that."), passage=five)
+    assert made.answer == "Load testing" and "Unit testing" not in made.options and "Smoke testing" in made.options
+
+
+def test_the_meaning_of_a_slide_is_not_asked_when_the_slide_tells_something_else():
+    slide = "بيع الأصل\nبيع الأصل: البيع بأعلى من القيمة الدفترية: ربح\nبيع الأصل: البيع بأقل منها: خسارة"
+    for asked in ("ما معنى بيع الأصل؟", "ما المقصود بـ بيع الأصل؟", "عرّف بيع الأصل."):
+        with pytest.raises(Refused, match="not answered"):
+            Writer(Model({"question": asked})).write(slide, "essay", "بيع الأصل: البيع بأقل منها: خسارة", 1)
+    concept = slide.replace("بيع الأصل", "مفهوم الاستهلاك").replace("البيع", "الاستهلاك")
+    assert Writer(Model({"question": "ما معنى الاستهلاك؟"})).write(concept, "essay", "مفهوم الاستهلاك: الاستهلاك بأقل منها: خسارة", 1).points
 
 
 def test_a_true_statement_is_one_fact_and_does_not_tell():
@@ -328,6 +414,12 @@ def accept(exam, item, **new):
     return exam.approve(i["id"], i["question"], i["options"], i["right"], i["answer"], i["points"], i["mark"])
 
 
+def test_one_problem_in_other_words_is_not_a_second_one(exam):
+    one = Written("problem", "A force of 15 N pushes a box 4 m. How much work?", "15 * 4 = 60")
+    assert exam._add(one) and not exam._add(Written("problem", "A force of 15 N moves a box 4 m. Find the work.", "4 * 15 = 60 J"))
+    assert exam._add(Written("problem", "A force of 12 N moves a box 5 m. Find the work.", "12 * 5 = 60 J"))
+
+
 def test_the_exam_covers_every_lecture_and_no_fact_twice(exam):
     assert run(exam, choice=4, judge=2, essay=1, problem=1) == ""
     s = exam.status()
@@ -518,9 +610,54 @@ def test_one_sum_in_two_orders_is_not_two_options():
     assert refused("choice", {"question": "كيف يحسب معدل البطالة؟", **options}, passage=passage, about=passage, true=[options["correct"]]) == "two right answers"
 
 
-def test_what_is_agrees_with_its_noun():
-    made = write("choice", {"question": "ما هو المدة المناسبة للاجتماع؟", "correct": "ساعة", "wrong1": "يوم", "wrong2": "شهر", "wrong3": "سنة"}, passage="مدة الاجتماع ساعة واحدة فقط لا غير", about="مدة الاجتماع ساعة واحدة فقط", true=["ساعة"])
-    assert made.question == "ما هي المدة المناسبة للاجتماع؟"
+@pytest.mark.parametrize("written, asked", [
+    ("ما هو المدة المناسبة للاجتماع؟", "ما المدة المناسبة للاجتماع؟"), ("ما هي التسلسل الصحيح للاجتماع؟", "ما التسلسل الصحيح للاجتماع؟"),
+    ("متى يعقد الاجتماع وما هو هدفه؟", "متى يعقد الاجتماع وما هدفه؟"), ("كم مدة الاجتماع؟", "كم مدة الاجتماع؟"),
+])  # fmt: skip
+def test_what_is_needs_no_pronoun_to_agree(written, asked):
+    made = write("choice", {"question": written, "correct": "ساعة", "wrong1": "يوم", "wrong2": "شهر", "wrong3": "سنة"}, passage="مدة الاجتماع ساعة واحدة فقط لا غير", about="مدة الاجتماع ساعة واحدة فقط", true=["ساعة"])
+    assert made.question == asked
+
+
+def test_a_place_in_a_list_without_an_order_is_not_asked_for():
+    asks = {**CHOICE, "question": "What is the first element of power?"}
+    assert refused("choice", asks, true=[CHOICE["correct"]]) == "a place in a list"
+    assert write("choice", asks, passage=f"{LECTURE} The first element is time.", true=[CHOICE["correct"]]).question == asks["question"]
+    arabic = {"question": "ما الذي يُشكّل العنصر الأول في الاجتماع؟", "correct": "ساعة", "wrong1": "يوم", "wrong2": "شهر", "wrong3": "سنة"}
+    assert refused("choice", arabic, passage="مدة الاجتماع ساعة واحدة فقط في السنوات الأولى", about="مدة الاجتماع ساعة واحدة فقط", true=["ساعة"]) == "a place in a list"
+    step = {**CHOICE, "question": "What happens in the first step?"}  # steps have an order
+    assert write("choice", step, true=[CHOICE["correct"]]).question == step["question"]
+
+
+@pytest.mark.parametrize("asked", [
+    "A force of 15 N pushes a box 4 m. Calculate the work and the power.", "A force of 15 N pushes a box 4 m. What is the work in J? How much is it for two boxes?",
+    "A force of 15 N pushes a box 4 m. Find the work, then determine the power.", "قوة مقدارها 15 نيوتن تحرك صندوقًا 4 أمتار. احسب الشغل، القدرة، والزمن.",
+    "قوة مقدارها 15 نيوتن تحرك صندوقًا 4 أمتار. احسب الشغل. بالإضافة إلى ذلك، حدد القدرة.",
+])  # fmt: skip
+def test_a_problem_asks_for_one_value(asked):
+    assert refused("problem", {"question": asked}, passage=LECTURE if language(asked) == "en" else "الشغل = القوة × المسافة، ويقاس بالجول. والقدرة هي معدل بذل الشغل.", sums=[{"expression": "15 * 4", "unit": ""}] * 3) == "more than one value"
+
+
+@pytest.mark.parametrize("asked", ["A force of 15 N pushes a box 4 m. Calculate the work done on the box, in J.", "قوة مقدارها 15 نيوتن تحرك صندوقًا 4 أمتار. احسب الشغل، مع افتراض أن الأرض ملساء وأن القوة ثابتة."])
+def test_a_problem_that_asks_for_one_value_is_kept(asked):
+    assert write("problem", {"question": asked}, passage=LECTURE if language(asked) == "en" else "الشغل = القوة × المسافة، ويقاس بالجول. والقدرة هي معدل بذل الشغل.", sums=[{"expression": "15 * 4", "unit": ""}] * 3).question == asked
+
+
+def test_what_the_model_adds_after_the_title_of_a_slide_is_cut():
+    slide = "القيمة الدفترية\nالقيمة الدفترية: التكلفة ناقص مجمع الاستهلاك\nالقيمة الدفترية: لا تنزل عن القيمة المتبقية"
+    about = "القيمة الدفترية: التكلفة ناقص مجمع الاستهلاك"
+    for written, asked in (("اشرح مفهوم القيمة الدفترية للأصول غير الملموسة.", "اشرح مفهوم القيمة الدفترية."), ("اشرح القيمة الدفترية، مع ذكر حدها.", "اشرح القيمة الدفترية، مع ذكر حدها."),
+                           ("ما المقصود بالقيمة الدفترية في الاقتصاد؟", "ما المقصود بالقيمة الدفترية؟")):  # fmt: skip
+        assert Writer(Model({"question": written})).write(slide, "essay", about, 1).question == asked
+
+
+def test_the_title_of_a_slide_that_asks_is_not_an_idea():
+    class Where(Teller):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            found = super().answer(prompt, schema, seed, system, most)
+            return {"names": [*found["names"][:4], "Where testing fits"]} if "names" in schema["properties"] else found
+
+    assert "Where testing fits" not in Writer(Where()).names(IDEAS.replace("All of them cost time and money.", "Where testing fits is told here."))
 
 
 def test_an_essay_question_is_one_that_the_lecture_answers():

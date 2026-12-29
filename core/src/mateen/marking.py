@@ -5,7 +5,7 @@ The model never sees who wrote an answer, and never gives a total. Measured in d
 
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -57,6 +57,7 @@ SWAPPED = re.compile(rf"(?<![\w.])({_PLACE})\s*=\s*({_PLACE})\s*;\s*\2\s*=\s*\1\
 NEW_KEY = re.compile(r"^[ \t]*(\w+)\s*=\s*(?:\{\}|dict\(\))", re.MULTILINE)
 NO_CONDITION = re.compile(r"\bselect\b.+?\bfrom\s+(\w+)(?:\s+(?:as\s+)?\w+)?\s*,\s*(\w+)(?!.*\b(?:where|on|using)\b)", re.IGNORECASE | re.DOTALL)
 STUCK = re.compile(r"\bwhile\s*\(\s*(\w+)\s*!=\s*null\s*\)\s*\{([^{}]*)\}")
+_FEW = r"(?:count|sum|avg|min|max)\s*\("  # what a query says of many rows
 GROUP = 4  # points judged together: their reply must fit beside the question
 SPLIT = (
     "Split the model answer into the separate points that a student earns marks for: 2 to 8 short points, in the language of the model answer. "
@@ -145,6 +146,173 @@ def _returns_at_once(code: str) -> bool:
     return False
 
 
+def _bodies(code: str, head: str) -> Iterator[tuple[re.Match, str, str]]:
+    """Each match of head, the body in brackets after it, and what follows the body."""
+    if code.count("{") != code.count("}"):
+        return
+    for found in re.finditer(head + r"\s*\{", code):
+        depth, end = 1, found.end()
+        while depth and end < len(code):
+            depth += {"{": 1, "}": -1}.get(code[end], 0)
+            end += 1
+        yield found, code[found.end() : end - 1], code[end:]
+
+
+def _indented(code: str, head: str) -> Iterator[tuple[re.Match, str, str]]:
+    """The same for Python, where the body is what stands further in."""
+    for found in re.finditer(rf"^([ \t]*){head}:[^\n]*\n((?:\1[ \t]+\S[^\n]*(?:\n|$)|[ \t]*\n)+)", code, re.MULTILINE):
+        yield found, found[found.lastindex], code[found.end() :]
+
+
+def _changes(name: str, code: str) -> bool:
+    return bool(re.search(rf"\b{name}\s*(?:=(?!=)|[-+*/%]=|\+\+|--)|(?:\+\+|--|&)\s*{name}\b", code))
+
+
+def _whole_numbers(code: str) -> set[str]:
+    """The names declared as int."""
+    return {name for said in re.findall(r"\bint\s+(\w+(?:\s*=[^,;()]*)?(?:,\s*\w+(?:\s*=[^,;()]*)?)*)", code) for name in re.findall(r"(?:^|,)\s*(\w+)", said)}
+
+
+_NUMBER = r"\d+(?:\.\d+)?"
+_RUNG = re.compile(rf"(?:(else\s+if|elif|if)\s*\(?\s*(\w+)\s*([<>]=?)\s*({_NUMBER})\s*\)?\s*:?|(else)\s*:?|)\s*\{{?\s*return\s+('[^']*'|\"[^\"]*\"|-?{_NUMBER})\s*;?\s*\}}?\s*")
+
+
+def _ladder(code: str) -> str:
+    """What a function of nothing but conditions on one number gives for each part of the numbers. Worked out from the text, not run."""
+    head = re.match(r"\s*(?:def \w+\((\w+)\)\s*:|(?:public |static |private )*\w+\s+\w+\s*\(\s*\w+\s+(\w+)\s*\)\s*\{)\s*", code)
+    if not head:
+        return ""
+    name, at, rungs = head[1] or head[2], head.end(), []
+    while (rung := _RUNG.match(code, at)) and rung.end() > at:
+        if rung[1] and rung[2] != name:
+            return ""
+        rungs.append((rung[3], Fraction(rung[4]) if rung[4] else None, rung[6]))
+        at = rung.end()
+    if code[at:].strip(" \n\t}") or len(rungs) < 2 or rungs[-1][0]:
+        return ""
+
+    def gives(x: Fraction) -> str:
+        meets = {"<": lambda n: x < n, "<=": lambda n: x <= n, ">": lambda n: x > n, ">=": lambda n: x >= n, None: lambda n: True}
+        return next(said for sign, n, said in rungs if meets[sign](n))
+
+    edges = sorted({n for _, n, _ in rungs if n is not None})
+    between = [edges[0] - 1, *((a + b) / 2 for a, b in zip(edges, edges[1:], strict=False)), edges[-1] + 1]
+    parts: list[list] = []  # what is given, from where, whether that edge belongs to it, to where, whether that one does
+    for n, middle in enumerate(between):
+        low, high = edges[n - 1] if n else None, edges[n] if n < len(edges) else None
+        for said, *part in ((gives(middle), low, False, high, False), *(((gives(high), high, True, high, True),) if high is not None else ())):
+            if parts and parts[-1][0] == said:
+                parts[-1][3:] = part[2:]
+            else:
+                parts.append([said, *part])
+
+    def told_(low, with_low, high, with_high) -> str:
+        if low is None:
+            return "every number" if high is None else f"{'up to' if with_high else 'below'} {told(high)}"
+        if high is None:
+            return f"{told(low)} and above" if with_low else f"above {told(low)}"
+        if low == high:
+            return told(low)
+        return f"{'' if with_low else 'above '}{told(low)} to {'' if with_high else 'below '}{told(high)}"
+
+    return "; ".join(f"{told_(*part)}: {said}" for said, *part in parts)
+
+
+def _of_values(code: str) -> list[str]:
+    """Division and comparison that do not do what they look like."""
+    found, whole = [], _whole_numbers(code)
+    gives = r"\b(?:double|float)\s+\w+\s*=" + (r"|\breturn\b" if re.search(r"\b(?:double|float)\s+\w+\s*\(", code) else "")
+    for up, down, size in re.findall(rf"(?:{gives})\s*\(?(\w+)\s*/\s*(\w+)((?:\.length(?:\(\))?|\.size\(\))?)\)?\s*;", code):
+        if re.search(rf"\b(?:double|float)\s+{up}\b", code):
+            found.append(f"{up} is a double, so `{up}/{down}{size}` keeps the fraction.")
+        elif up in whole and (size or down in whole or down.isdigit()):
+            found.append(f"`{up}/{down}{size}` divides a whole number by a whole number, so it drops the fraction: 7/2 gives 3.")
+    for one, sign, name in re.findall(r"\bif\b\s*\(?\s*([\w.\[\]]+)\s*([<>])=?\s*(\w+)\s*[):]\s*\{?\s*\3\s*=\s*\1\s*(?:;|\n|$)", code):
+        kept, other, all_ = ("larger", "smaller", "negative") if sign == ">" else ("smaller", "larger", "positive")
+        if re.search(rf"\b{name}\s*=\s*0\s*(?:[;,]|\n)", code):
+            found.append(f"{name} starts at 0 and keeps the {kept} value, so when the values are all {all_} no `{one}` is ever taken and the result is 0.")
+        else:
+            found.append(f"{name} takes the {kept} of the two each time, not the {other}.")
+    for one, sign, side in re.findall(r"\w+\[(\w+)\]\s*([<>])\s*\w+\s*[):]\s*\{?\s*\w+\s*=\s*\1\s*([-+])\s*1\b", code):
+        if (sign, side) in (("<", "-"), (">", "+")):
+            way, right = ("before", "after") if side == "-" else ("after", "before")
+            found.append(f"When the value at {one} is {'less' if sign == '<' else 'greater'} than the one looked for, this goes on {way} {one}. In an ascending array the value stands {right} {one}: it moves to the wrong half.")
+    if table := _ladder(code):
+        found.append(f"The function gives: {table}.")
+    texts = set(re.findall(r"\bString\s+(\w+)", code))
+    for one, sign, two in re.findall(r"(?<![\w.])(\w+)\s*([!=]=)\s*(\w+|\"[^\"]*\")", code):
+        if one in texts and (two in texts or two.startswith('"')):
+            found.append(f"`{one} {sign} {two}` asks whether both are the same object, not the text in them. The text is compared by equals.")
+    asked: dict[tuple[str, str], list[float]] = {}
+    for word, name, sign, number_ in re.findall(r"\b(else\s+if|elif|if)\s*\(?\s*(\w+)\s*([<>])=?\s*(\d+(?:\.\d+)?)\s*[):]", code):
+        if word == "if":
+            asked = {}
+        before = asked.setdefault((name, sign), [])
+        if any(float(number_) > n if sign == ">" else float(number_) < n for n in before):
+            found.append(f"The branch for `{name} {sign} {number_}` is never reached: a wider condition is asked before it and takes those values.")
+        before.append(float(number_))
+    return found
+
+
+def _of_loops(code: str) -> list[str]:
+    """Loops that begin again, never end or leave an element out, and calls that never stop."""
+    found = [f"The semicolon right after `{m[1]}(...)` is an empty statement: the {m[1]} rules nothing, and what follows it is outside of it." for m in re.finditer(rf"\b(if|for)\s*{_ROUND}\s*;", code)]
+    zero = r"(?:^|[;{\n])\s*(?:(?:int|double|float|long)\s+)?(\w+)\s*=\s*0(?:\.0)?\s*(?:;|\n|$)"
+    for _, body, after in [*_bodies(code, rf"\b(?:for|while)\s*{_ROUND}"), *_indented(code, r"(?:for|while)\b[^\n]*")]:
+        for name in re.findall(zero, body):
+            if re.search(rf"\b{name}\s*(?:\+=|\+\+|=\s*{name}\s*\+)", body) and re.search(rf"\breturn\b[^;\n]*\b{name}\b", after):
+                found.append(f"{name} becomes 0 again in every turn of the loop, so after the loop it holds only what the last turn added.")
+    for head, body, _ in _bodies(code, r"\bwhile\s*\(\s*(\w+)\s*(?:[<>]=?|!=)\s*(\w+)(?:\.length(?:\(\))?|\.size\(\))?\s*\)"):
+        if head[1] in _whole_numbers(code) and not _changes(head[1], body) and not _changes(head[2], body) and not re.search(r"\b(?:break|return|throw)\b", body):
+            found.append(f"{head[1]} never changes inside the while loop, so the loop never ends, and only one element is ever looked at.")
+    calls = [*_bodies(code, r"\b\w+(?:\[\])?\s+(\w+)\s*\(([^()]*)\)"), *((h, b, a) for h, b, a in _indented(code, r"def (\w+)\(([^()]*)\)"))]
+    for head, body, _ in calls:
+        name, given = (head[2], head[3]) if head[0].lstrip().startswith("def ") else (head[1], head[2])
+        if name in ("if", "for", "while", "switch", "catch") or not re.search(rf"\b{name}\s*\(", body):
+            continue
+        names = [part.split(":")[0].split("=")[0].split()[-1] for part in given.split(",") if part.split(":")[0].split("=")[0].split()]
+        if not re.search(r"\b(?:if|while|for|switch|and|or|except)\b|\?|&&|\|\|", body):
+            found.append(f"Nothing stops the calls: {name} has no condition, so it calls itself without end.")
+        elif names and re.search(rf"\b{name}\s*\(\s*{r'\s*,\s*'.join(map(re.escape, names))}\s*\)", body) and not any(_changes(n, body) for n in names):
+            found.append(f"{name} calls itself with the same value it was given, so the calls never come nearer to the end.")
+    for head, body, _ in _indented(code, r"def (\w+)\((?!self)[^()]*\)"):
+        if re.search(r"\bprint\s*\(", body) and not re.search(r"\b(?:return|yield)\b", body):
+            found.append(f"{head[2]} prints and returns nothing: whoever calls it gets None.")
+    for m in re.finditer(r"(?<!\+)\b\w+\[\s*top\s*\+\+\s*\]\s*=(?!=)", code):
+        if not re.search(r"\btop\s*=\s*0\b", code):
+            found.append(f"`{m[0].rstrip('= ')}` writes at the old value of top, before top moves: when an empty stack has top = -1, that is place -1.")
+    return found + _left_out(code)
+
+
+def _left_out(code: str) -> list[str]:
+    """A loop over an array that begins one late or ends one early, with nothing that makes up for it."""
+    found = []
+    late = [*re.findall(r"\bfor (\w+) in range\(1, *len\((\w+)\)\)", code), *re.findall(r"\bfor\s*\(\s*int\s+(\w+)\s*=\s*1\s*;\s*\1\s*<\s*(\w+)\.length\s*;", code)]
+    early = [*re.findall(r"\bfor (\w+) in range\(len\((\w+)\) *- *1\)", code), *re.findall(r"\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*(\w+)\.length\s*-\s*1\s*;", code)]
+    for loops, which, near, other in ((late, "first", r"-\s*1", r"0"), (early, "last", r"\+\s*1", r"-\s*1|len\(\w+\)\s*-\s*1|\w+\.length\s*-\s*1")):
+        for turn, name in loops:
+            if re.search(rf"\b{name}\[\s*{turn}\s*\]", code) and not re.search(rf"\b{turn}\s*{near}|\b{name}\[\s*(?:{other})\s*\]", code):
+                found.append(f"The loop never looks at the {which} element of {name}.")
+    return found
+
+
+def _of_queries(code: str) -> list[str]:
+    said = " ".join(code.split())
+    if not re.search(r"\bselect\b", said, re.IGNORECASE):
+        return []
+    found = []
+    if null := re.search(r"\b(?:where|and|or|having) ([\w.]+ ?(?:=|<>|!=) ?null)\b", said, re.IGNORECASE):
+        found.append(f"`{null[1]}` is never true, so no row is shown: IS NULL or IS NOT NULL is needed.")
+    if re.search(rf"\bwhere\b(?:(?!\b(?:group|having|select|order)\b).)*?\b{_FEW}", said, re.IGNORECASE):
+        found.append("COUNT, SUM and the like cannot stand in WHERE: the database refuses the query. A condition on groups stands in HAVING.")
+    first = re.match(r"select (.+?) from\b", said, re.IGNORECASE)
+    columns = re.split(r",(?![^()]*\))", first[1]) if first else []
+    many = [bool(re.search(rf"\b{_FEW}", part, re.IGNORECASE)) for part in columns]
+    if any(many) and not all(many) and not re.search(r"\bgroup by\b|\bover ?\(", said, re.IGNORECASE):
+        found.append("There is no GROUP BY, so the rows are not put into groups.")
+    return found
+
+
 def facts(code: str) -> list[str]:
     """What is certain about a student's code from its text alone."""
     found = []
@@ -173,7 +341,7 @@ def facts(code: str) -> list[str]:
     for name, body in STUCK.findall(code):
         if not re.search(rf"\b{name}\s*=(?!=)|\b(?:break|return|throw)\b", body):
             found.append(f"{name} never changes inside the loop, so when {name} is not null the loop never ends, and only the first element is ever looked at.")
-    return found
+    return [*dict.fromkeys(found + _of_values(code) + _of_loops(code) + _of_queries(code))]
 
 
 def shown(key: Key, answer: str, flip: bool) -> str:

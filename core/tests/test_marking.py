@@ -470,15 +470,58 @@ def test_code_is_looked_at_three_times_together_and_once_alone(app):
     ("int s=0; for(int i=0;i<a.length;i++){ if(a[i]>0){ s+=a[i]; } return s; }", "first turn"),
     ("Account(double balance){ balance=balance; }", "`balance=balance` changes nothing"),
     ("d = {}\nfor w in words:\n    d[w] += 1", "KeyError"),
-    ("for(int i=1;i<=a.length;i++){ if(a[i]>m) m=a[i]; }", "past the last element"),
+    ("for(int i=1;i<=a.length;i++){ if(a[i]>m) f(a[i]); }", "past the last element"),
     ("for(int j=0;j<a.length;j++) if(a[j]>a[j+1]) f(j);", "past the last element"),
     ("SELECT d.name, COUNT(*) FROM Dept d, Emp e GROUP BY d.name HAVING COUNT(*) > 5;", "every row"),
     ("*a=*b; *b=*a;", "is lost"),
     ("a[j]=a[j+1]; a[j+1]=a[j];", "is lost"),
     ("while(c!=null){ n++; }", "never ends, and only the first element is ever looked at"),
+    ("double avg(int[] a){ int sum=0; for(int v : a) sum+=v; return sum/a.length; }", "drops the fraction"),
+    ("int sum=0, n=3; double r = sum/n;", "drops the fraction"),
+    ("boolean f(String a, String b){ return a == b; }", "not the text"),
+    ('String s = in.next(); if(s == "yes") go();', "not the text"),
+    ("for(int i=0;i<n;i++) if(a[i]%2==0); c++;", "empty statement"),
+    ("for(int i=0;i<n;i++); c++;", "empty statement"),
+    ("for(int i=0;i<n;i++){ int sum=0; sum+=a[i]; } return sum;", "again in every turn"),
+    ("def f(xs):\n    for x in xs:\n        s = 0\n        s += x\n    return s", "again in every turn"),
+    ("int fact(int n){ return n*fact(n-1); }", "Nothing stops"),
+    ("def fact(n):\n    return n * fact(n - 1)", "Nothing stops"),
+    ("int fact(int n){ if(n<=1) return 1; return n*fact(n); }", "the same value"),
+    ("int i=0; while(i<n){ if(a[i]>0) c++; } return c;", "i never changes"),
+    ("SELECT name FROM Student WHERE phone = NULL;", "IS NULL"),
+    ("SELECT d, COUNT(*) FROM E WHERE COUNT(*) > 5 GROUP BY d;", "HAVING"),
+    ("SELECT d, COUNT(*) FROM E HAVING COUNT(*) > 5;", "no GROUP BY"),
+    ("s[top++]=x;", "before top moves"),
+    ("double avg(int[] a){ double s=0; for(int v : a) s+=v; return s/a.length; }", "keeps the fraction"),
+    ("int m=a[0]; for(int v : a){ if(v<m) m=v; } return m;", "the smaller of the two"),
+    ("int m=a[0]; for(int v : a){ if(v>m) m=v; } return m;", "the larger of the two"),
+    ("int m=0; for(int v : a){ if(v<m) m=v; } return m;", "all positive"),
+    ("if(a[m]<x) hi=m-1; else lo=m+1;", "before m"), ("if(a[mid]>x) lo=mid+1;", "after mid"),
+    ("int m=0; for(int v : a) if(v>m) m=v; return m;", "all negative"),
+    ("def top(xs):\n    m = 0\n    for x in xs:\n        if x > m:\n            m = x\n    return m", "all negative"),
+    ("def f(xs):\n    s = sum(xs)\n    print(s)", "returns nothing"),
+    ("def f(g):\n    if g >= 80:\n        return 'B'\n    elif g >= 90:\n        return 'A'", "never reached"),
+    ("if(g>=80) return 'B'; else if(g>=90) return 'A';", "never reached"),
+    ("def f(xs):\n    s = 0\n    for i in range(len(xs) - 1):\n        s += xs[i]\n    return s", "last element"),
+    ("def f(xs):\n    s = 0\n    for i in range(1, len(xs)):\n        s += xs[i]\n    return s", "first element"),
 ])  # fmt: skip
 def test_a_known_trap_is_told_to_the_model(code, said):
     assert len(marking.facts(code)) == 1 and said in marking.facts(code)[0]
+
+
+@pytest.mark.parametrize("code, table", [
+    ("def f(g):\n    if g < 80:\n        return 'F'\n    if g < 90:\n        return 'B'\n    return 'A'", "below 80: 'F'; 80 to below 90: 'B'; 90 and above: 'A'"),
+    ("def f(g):\n    if g >= 80:\n        return 'B'\n    elif g >= 90:\n        return 'A'\n    else:\n        return 'F'", "below 80: 'F'; 80 and above: 'B'"),
+    ("char f(int g){ if(g>90) return 'A'; else if(g>=80){ return 'B'; } else { return 'F'; } }", "below 80: 'F'; 80 to 90: 'B'; above 90: 'A'"),
+])  # fmt: skip
+def test_what_a_ladder_of_conditions_gives_is_worked_out(code, table):
+    assert any(table in fact for fact in marking.facts(code))
+
+
+@pytest.mark.parametrize("code", ["def f(g):\n    g = g + 5\n    if g < 80:\n        return 'F'\n    return 'A'", "def f(g, h):\n    if g < 80:\n        return 'F'\n    if h < 90:\n        return 'B'\n    return 'A'",
+                                  "def f(g):\n    if g < 80:\n        return g\n    return 'A'", "def f(g):\n    if g < 80:\n        return 'F'"])  # fmt: skip
+def test_a_ladder_with_anything_else_in_it_is_not_worked_out(code):
+    assert not any("gives" in fact for fact in marking.facts(code))
 
 
 @pytest.mark.parametrize("code", [
@@ -486,13 +529,22 @@ def test_a_known_trap_is_told_to_the_model(code, said):
     "for(int i=0;i<n;i++) if(a[i]) f(); if(s>3) return 1; else return 0;",
     "def f(xs):\n    for x in xs:\n        s += x\n    if s:\n        return True\n    else:\n        return False",
     "def f(words):\n    for w in words:\n        if w:\n            return w\n    return 0", "def f(xs):\n    for x in xs:\n        if x < 0:\n            continue\n        return x",
-    "int max(int[] a){int m=0;for(int i=0;i<a.length;i++){if(a[i]>m)m=a[i];return m;}",  # a bracket is missing, and nobody knows which
+    "int max(int[] a){int m=a[0];for(int i=0;i<a.length;i++){if(a[i]>m)f(a[i]);return m;}",  # a bracket is missing, and nobody knows which
     "for(int i=0;i<a.length;i++){ s+=a[i]; if(s>9) return s; } return 0;", "for(int i=0;i<3;i++){ if(a[i]>0){ s++; return s; } }", "for(int v : a){ if(v<0) continue; return v; }",
     "Account(double balance){ this.balance=balance; }", "x == x; a.x = x; y=y+1;",
     "d = {}\nfor w in words:\n    if w not in d:\n        d[w] = 0\n    d[w] += 1", "d = defaultdict(int)\nfor w in words:\n    d[w] += 1",
     "for(int i=1;i<=a.length;i++) s+=a[i-1];", "for(int i=0;i<a.length;i++) if(i+1<a.length && a[i]>a[i+1]) f();", "for(int i=0;i<=a.length-1;i++) s+=a[i];",
     "SELECT s.name FROM Student s, Course c WHERE s.course_id = c.id;", "SELECT a, b FROM T",
     "t=a; a=b; b=t;", "while(c!=null){ n++; c=c.next; }", "المكدس آخر داخل أول خارج",
+    "double avg(int[] a){ int sum=0; return (double)sum/a.length; }", "double avg(int[] a){ int sum=0; return sum*1.0/a.length; }",
+    "int mid(int lo, int hi){ return (lo+hi)/2; }", "int half(int sum){ return sum/2; }",
+    "boolean f(String a, String b){ return a.equals(b); }", "String s = f(); if(s == null) return; int a=1, b=2; if(a == b) g();", "do { i++; } while(i<n); c++;",
+    "for(int i=0;i<n;i++){ int sum=0; for(int j=0;j<n;j++) sum+=a[i][j]; r[i]=sum; }", "def f(m):\n    for r in m:\n        s = 0\n        for x in r:\n            s += x\n        use(s)",
+    "for(int i=0;i<n;i++){ int sq=0; sq+=a[i]; use(sq); }", "int fact(int n){ return n<=1 ? 1 : n*fact(n-1); }", "int f(int n){ while(n>0) n=f(n-1); return n; }",
+    "def fact(n):\n    return 1 if n <= 1 else n * fact(n - 1)", "int i=0; while(i<n){ if(a[i]>0) c++; i++; } return c;", "int i=0; while(i<n){ i=next(i); }", "while(lo<=hi){ if(x) lo=m+1; else hi=m-1; }",
+    "SELECT name FROM Student WHERE phone IS NULL;", "UPDATE Student SET phone = NULL WHERE id = 3;", "SELECT d, COUNT(*) FROM E WHERE x > 5 GROUP BY d HAVING COUNT(*) > 5;", "SELECT COUNT(*) FROM E;",
+    "SELECT d FROM E WHERE n > (SELECT COUNT(*) FROM F);", "s[++top]=x;", "int top=0; s[top++]=x;", "int c=0; for(int v : a) if(v>c) c++;", "def f(xs):\n    print(len(xs))\n    return len(xs)", "class A:\n    def show(self):\n        print(self.x)", "s = 5\nprint(s)", "if(g>=90) return 'A'; else if(g>=80) return 'B';",
+    "for i in range(len(xs) - 1):\n    if xs[i] > xs[i + 1]:\n        f()", "m = xs[0]\nfor i in range(1, len(xs)):\n    m = max(m, xs[i])",
 ])  # fmt: skip
 def test_code_that_only_looks_like_a_trap_is_left_alone(code):
     assert marking.facts(code) == []

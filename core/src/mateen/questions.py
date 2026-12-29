@@ -35,7 +35,7 @@ from .marking import told
 from .model import InputError
 from .report import _right_to_left
 from .versions import Versions, second
-from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, kinds, language, passages, sentences
+from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, kinds, language, numbers, passages, sentences
 
 KINDS = {".docx", ".pdf", ".pptx"}
 MOST = 60  # questions of one exam
@@ -393,6 +393,8 @@ class Exam:
             same = {flat(i.question) for i in self.items} | {flat(i.options[i.right]) for i in self.items if i.options}
             if flat(w.question) in same or w.options and len(flat(w.answer).split()) > 1 and flat(w.answer) in same:
                 return False
+            if w.kind == "problem" and any(i.kind == "problem" and numbers(i.answer) == numbers(w.answer) for i in self.items):
+                return False  # the same numbers and the same value, in other words
             if w.pair and w.pair in self._pairs:
                 return False
             self._pairs.add(w.pair)
