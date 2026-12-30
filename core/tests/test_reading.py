@@ -6,6 +6,7 @@ import pytest
 from docx import Document
 from openpyxl import Workbook
 
+from mateen import shapes
 from mateen.intake import read_questions, read_specification
 from mateen.model import Assessment, Course, InputError, Item
 from mateen.roster import load_roster
@@ -831,3 +832,25 @@ def test_the_heading_that_promises_outcomes_is_not_one_and_a_topic_may_look_like
 def test_an_unknown_verb_between_two_known_ones(tmp_path):
     lines = ["On finishing, students can", "Predict a flood", "Titrate a weak acid", "Report a result with care", "How you will be marked"]
     assert [t for _, t in outcomes(tmp_path / "a.docx", *lines, PARTS, WEEKS)] == lines[1:4]
+
+
+# --- A table of outcomes with only the code and the outcome. 1.1 has the form of a date too.
+
+
+@pytest.mark.parametrize("codes", [("1.1", "2.1", "3.1"), ("1.1", "1.2", "2.1"), ("1-1", "1-2", "3-1")])
+@pytest.mark.parametrize("head, texts", [
+    (("Code", "Course Learning Outcome"), ("Describe the zones of the ocean", "Identify common reef fish", "Respect protected areas")),
+    (("CLO", "Description"), ("Describe the zones of the ocean", "Identify common reef fish", "Respect protected areas")),
+    (("الرمز", "مخرجات التعلم"), ("يشرح مبدأ التوزيع العشوائي", "يحلل نتائج تجربة بعاملين", "يلتزم بأمانة تسجيل البيانات")),
+])  # fmt: skip
+def test_a_table_of_codes_and_outcomes_is_not_a_table_of_dates(codes, head, texts):
+    rows = [list(head), *map(list, zip(codes, texts, strict=True))]
+    assert [(c.code, c.text) for c in shapes._outcome_column(rows, "x")] == [(c.replace("-", "."), t) for c, t in zip(codes, texts, strict=True)]
+    assert shapes._topic_column(rows, "x") == []
+
+
+@pytest.mark.parametrize("head, days", [(("Date", "Topic"), ("1.9", "3.9", "8.9")), (("Date", "Topic"), ("1.9", "2.9", "3.9")), (("Section", "Topic"), ("1.1", "1.2", "2.1"))])
+def test_topics_beside_dates_or_sections_are_still_topics(head, days):
+    rows = [list(head), *map(list, zip(days, ("Ocean zones", "Coral reefs", "Tides and currents"), strict=True))]
+    assert [t.text for t in shapes._topic_column(rows, "x")] == ["Ocean zones", "Coral reefs", "Tides and currents"]
+    assert shapes._outcome_column(rows, "x") == []

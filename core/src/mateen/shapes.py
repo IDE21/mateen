@@ -40,6 +40,7 @@ DOING = re.compile(r"activit|strateg|homework|assignment|reading|reference|due\b
 PAGE = re.compile(r"\.{4,}|…{2,}|^\s*[+\-]\s*\d")  # of a table of contents, or a difference
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _DATE = rf"(?:{_MONTH}\s*\d{{1,2}}|\d{{1,2}}\s*{_MONTH}|\d{{1,2}}\s*[/\-.]\s*\d{{1,2}}(?:\s*[/\-.]\s*\d{{2,4}})?)"
+DATE_HEAD = re.compile(r"\bdates?\b|\bdays?\b|تاريخ|اليوم", re.IGNORECASE)
 SOME_DATE = re.compile(rf"{_DATE}(?:\s*(?:[-–]|to)\s*(?:{_DATE}|\d{{1,2}}))?", re.IGNORECASE)
 ORDER = {w.translate(i.DIGITS).replace("ى", "ي").replace("ة", "ه"): n for w, n in i.ORDER.items()}
 _WORDS = "|".join(w.replace(" ", r"\s+") for w in sorted(ORDER, key=len, reverse=True))
@@ -230,6 +231,15 @@ def _in_turn(cells: list[str]) -> bool:
     return len({t[0] for t in turns}) == 1 and numbers[0] == 1 and numbers == sorted(set(numbers))
 
 
+def _of_outcomes(rows: list[list[str]], skip: int, at: int) -> bool:
+    """Whether column at holds the codes of outcomes: 1.1 and 2.1 have the form of dates too."""
+    body = [row for row in rows[skip:] if any(c.strip() for c in row)]
+    if not all(i.CODE.fullmatch(row[at].translate(i.DIGITS).strip()) for row in body) or any(i.TIME_HEAD.search(row[at]) or DATE_HEAD.search(plain(row[at])) for row in rows[:skip]):
+        return False
+    named = any(LEARN.search(plain(c)) or i.CLO_HEAD.fullmatch(i._clean(c)) for row in rows[:skip] for c in row)
+    return named or any(sum(begins_with_verb(row[n]) for row in body) * 2 > len(body) for n in range(len(rows[0])) if n != at)
+
+
 def _topic_column(rows: list[list[str]], source: str, strict: bool = False) -> list:
     """The texts beside weeks, lectures or dates in their order. strict: only where the cells or the heading name weeks or dates."""
     if not _even(rows) or len(rows[0]) < 2:
@@ -241,7 +251,7 @@ def _topic_column(rows: list[list[str]], source: str, strict: bool = False) -> l
             continue
         for when in range(len(head) - 1):
             cells = [row[when] for _, row in body]
-            if not _in_turn(cells):
+            if not _in_turn(cells) or _of_outcomes(rows, skip, when):
                 continue
             t = None if SOME_DATE.fullmatch(plain(cells[0])) and re.search(r"[^\W\d_]|[/.]", cells[0]) and not re.match(r"\s*(?:week|day)", cells[0], re.IGNORECASE) else _turn(cells[0])
             bare = bool(t) and not t[0]
