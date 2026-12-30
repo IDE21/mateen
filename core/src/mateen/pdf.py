@@ -271,6 +271,44 @@ def _cells(chars: list[dict]) -> tuple[list[str], list[dict]]:
     return out, places
 
 
+def _name_signs(pages: list[list[dict]]) -> list[list[dict]]:
+    """The letters with the signs that are drawn on them, and without the drawings that have no name.
+
+    LibreOffice names a letter after its first place in the file: every د is "دّ" when the first word was "يقدّر". The sign itself is drawn apart,
+    without width and often without a name. So the first letter names the drawing, and only a letter that has the drawing has the sign.
+    """
+    under: list[tuple[dict, dict]] = []
+    for chars in pages:
+        letters = [c for c in chars if c["x1"] - c["x0"] > 0.02 and _kind(c["text"]) == "R"]
+        for m in chars:
+            if m["x1"] - m["x0"] <= 0.02 and not unicodedata.combining(m["text"][0]):
+                near = [c for c in letters if abs(m["base"] - c["base"]) < c["size"] and c["x0"] - 0.15 * c["size"] <= m["x0"] <= c["x1"]]
+                if near:
+                    under.append((m, min(near, key=lambda c: abs(c["x0"] - m["x0"]))))
+    firsts: dict[tuple[str, str], int] = {}
+    for c in [c for chars in pages for c in chars]:
+        firsts.setdefault((c["fontname"], c["text"]), id(c))
+    many = Counter(id(c) for _, c in under)
+    said: dict[tuple[str, str], set[str]] = {}
+    for m, c in under:
+        signs = "".join(x for x in c["text"] if unicodedata.combining(x))
+        if len(signs) == 1 and many[id(c)] == 1 and firsts[c["fontname"], c["text"]] == id(c):
+            said.setdefault((m["fontname"], m["text"]), set()).add(signs)
+    names = {k: next(iter(v)) for k, v in said.items() if len(v) == 1}
+    drawn = {id(c): names[k] for m, c in under if (k := (m["fontname"], m["text"])) in names}
+    borrowed = {(c["fontname"], c["text"]) for _, c in under if id(c) in drawn and any(map(unicodedata.combining, c["text"]))}
+    for c in [c for chars in pages for c in chars]:
+        if (c["fontname"], c["text"]) in borrowed and id(c) not in drawn:
+            c["text"] = "".join(x for x in c["text"] if not unicodedata.combining(x))
+        elif id(c) in drawn and not any(map(unicodedata.combining, c["text"])) and len(c["text"]) == 1:
+            c["text"] += drawn[id(c)]
+    return [[c for c in chars if not _nameless(c["text"])] for chars in pages]
+
+
+def _nameless(text: str) -> bool:
+    return text.startswith("(cid:") or "\ufffd" in text
+
+
 def _group(chars: list[dict]) -> list[list[dict]]:
     """Letters that stand on one line, from the top. A small raised or lowered letter stays in its line."""
     lines: list[tuple[float, float, list[dict]]] = []
@@ -519,14 +557,13 @@ def _read(path: Path) -> tuple[list[Line | Table | Mark], float, float]:
                     turned += 1
                     continue  # a watermark across the page
                 every += not c["text"].isspace()
-                if c["text"].startswith("(cid:") or "\ufffd" in c["text"]:
-                    lost += 1
-                    continue
+                lost += _nameless(c["text"])
                 m = c["matrix"]
                 chars.append({**c, "base": page.height - m[5] if not page.rotation else c["bottom"]})
-                kind = _kind(c["text"])
+                kind = "N" if _nameless(c["text"]) else _kind(c["text"])
                 arabic, latin = arabic + (kind == "R"), latin + (kind == "L")
             raw.append((page, chars))
+        raw = [(page, chars) for (page, _), chars in zip(raw, _name_signs([chars for _, chars in raw]), strict=True)]
         if turned > every:
             raise Unreadable("its pages are turned on their side")
         if every < 30:

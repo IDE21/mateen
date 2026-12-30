@@ -42,6 +42,6 @@ Run again, the development version gave the same answers in six parts. The quest
   idea that 0.3.0 wrote as plain text. The conversation of both versions was then run again. The material was not changed.
 - Once a version has been improved with these results in view, they no longer show how it does on new material. Write a new
   version of `data.py` for that, and keep this one to see that nothing became worse.
-- It found a fault in both versions: a table of outcomes with only two columns, the code and the outcome, was not read when
-  the codes were like 1.1, which has the form of a date too. It was corrected after these results. Reading files is then
-  88.2% right (270 of 306), 33 left and 3 wrong. This is material the correction was made for, so it is no measure of new files.
+- It found faults in the reading of files, and they were corrected after these results: outcomes beside codes like 1.1, beside
+  their domain or counted in words, topics numbered under a line that names them, and Arabic signs in a PDF. Reading files is
+  then 99.3% right (304 of 306), with 2 wrong. The corrections were made for this material, so this is no measure of new files.

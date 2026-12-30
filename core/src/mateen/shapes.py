@@ -34,6 +34,8 @@ ABLE = re.compile(r"(?:\bable to|\bability to|\bskills?\s+you\s+will\s+\w+|\b(?:
 STUDENT = re.compile(r"\b(?:students?|learners?|graduates?)\b.*:\s*$|(?:الطالب|الطالبه|الطلاب|المتعلم|الخريج)\b.*:\s*$", re.IGNORECASE)  # only verbs count after it
 LEARN = re.compile(r"outcomes?|\blearn|\bgoals?\b|objectives?|competenc|نواتج|مخرجات|اهداف|يتعلم|جداره|جدارات|المهاره|يتقن|ستتقن|يحققه", re.IGNORECASE)
 COVER = re.compile(r"\b(?:sessions|topics?|contents?|cover(?:ed|s|age)?|study|schedule|plan|lectures?|syllabus)\b|مواضيع|موضوعات|محاور|محتوي|مفردات|ندرس|يدرس|الجدول", re.IGNORECASE)
+LECTURED = re.compile(r"\bweek|جدول\s+(?:المحاضرات|الاسابيع|الدروس)|\bالاسابيع|\bاسبوع", re.IGNORECASE)
+BOOKS = re.compile(r"reading|reference|bibliograph|textbook|مراجع|مرجع|قراءات|كتاب|الكتب|مصادر", re.IGNORECASE)
 WEEKLY = re.compile(r"weeks?|wk|lectures?|sessions?|class|day|units?|modules?|chapters?|الاسبوع|اسبوع|المحاضره|محاضره|اللقاء|لقاء|الوحده|وحده")
 REPORT = re.compile(r"course\s+report|تقرير\s+(?:ال)?مقرر|actual(?:\s+level)?$|المستوي\s+الفعلي", re.IGNORECASE)
 DOING = re.compile(r"activit|strateg|homework|assignment|reading|reference|due\b|انشطه|نشاط|استراتيجي|مرجع|واجب|قراءه", re.IGNORECASE)
@@ -83,6 +85,7 @@ def _said(text: str) -> str:
     """A line without its number, letter or point."""
     if m := i.OUTCOME_LINE.fullmatch(text.translate(i.LATIN).strip()):
         return i._clean(m["text"])
+    text = i.IN_WORDS.sub("", text)
     return i._clean(re.sub(r"^\s*(?:\d{1,2}\s*[.:)/\-–]\s*(?=[^\W\d_])|[A-Za-z]{1,4}\s?\d{1,2}\s*[.:)\-–]\s+|(?:[A-Za-z]|[أ-ي])\s*[.:)\-–]\s+)", "", text.translate(i.LATIN)))
 
 
@@ -97,6 +100,16 @@ def _even(rows) -> bool:
 # --- Outcomes
 
 
+def _beside_domains(rows: list[list[str]], at: int) -> bool:
+    """Whether each text of column at stands beside Knowledge, Skills or Values, or under it. Ways to teach may do so too: they are no verbs."""
+    for n in range(at):
+        cells = [i._clean(row[n]) for row in rows]
+        titles = [c for c in cells if c]
+        if titles and cells[0] and len(set(titles)) > 1 and all(len(c.split()) < 5 and i.DOMAIN_TITLE.match(c) for c in titles):
+            return sum(begins_with_verb(_said(row[at])) for row in rows) * 2 >= len(rows)
+    return False
+
+
 def _outcome_column(rows: list[list[str]], source: str, promised: bool = False) -> list:
     """promised: the line above says that outcomes follow, so they need not begin with a verb that is known."""
     if not _even(rows) or _topic_column(rows, source, strict=True):
@@ -106,7 +119,8 @@ def _outcome_column(rows: list[list[str]], source: str, promised: bool = False) 
         out, skipped, fits = [], 0, True
         heads = [n for n, row in enumerate(rows[:3]) if len(row[at].split()) < 9 and LEARN.search(plain(row[at])) and not i.PLO_HEAD.search(row[at])]
         body = [i._clean(row[at]) for row in rows[(heads[-1] + 1 if heads else 0) :]]
-        loose = (promised or bool(heads)) and len(body) > 1 and all(len(c.split()) > 2 and not PAGE.search(c) and not NUMBER.fullmatch(c) for c in body)
+        sorted_out = not heads and _beside_domains(rows, at)
+        loose = (promised or bool(heads) or sorted_out) and len(body) > 1 and all((len(c.split()) > 2 or sorted_out and begins_with_verb(c)) and not PAGE.search(c) and not NUMBER.fullmatch(c) for c in body)
         for r, row in enumerate(rows, 1):
             cell = i._clean(row[at])
             text = _said(cell)
@@ -240,8 +254,11 @@ def _of_outcomes(rows: list[list[str]], skip: int, at: int) -> bool:
     return named or any(sum(begins_with_verb(row[n]) for row in body) * 2 > len(body) for n in range(len(rows[0])) if n != at)
 
 
-def _topic_column(rows: list[list[str]], source: str, strict: bool = False) -> list:
-    """The texts beside weeks, lectures or dates in their order. strict: only where the cells or the heading name weeks or dates."""
+def _topic_column(rows: list[list[str]], source: str, strict: bool = False, named: bool = False) -> list:
+    """The texts beside weeks, lectures or dates in their order. strict: only where the cells or the heading name weeks or dates.
+
+    named: the line above says that topics follow, so bare numbers need no heading.
+    """
     if not _even(rows) or len(rows[0]) < 2:
         return []
     for skip in range(min(3, len(rows) - 1)):
@@ -256,10 +273,12 @@ def _topic_column(rows: list[list[str]], source: str, strict: bool = False) -> l
             t = None if SOME_DATE.fullmatch(plain(cells[0])) and re.search(r"[^\W\d_]|[/.]", cells[0]) and not re.match(r"\s*(?:week|day)", cells[0], re.IGNORECASE) else _turn(cells[0])
             bare = bool(t) and not t[0]
             word = t[0] if t else ""
-            if LEARN.search(word) or strict and word and not WEEKLY.fullmatch(word) or bare and not skip or strict and bare and not i.TIME_HEAD.search(rows[skip - 1][when]):
+            if LEARN.search(word) or strict and word and not WEEKLY.fullmatch(word) or bare and not skip and not named or strict and bare and not i.TIME_HEAD.search(rows[skip - 1][when]):
                 continue
             fits = [at for at in range(len(head)) if at != when and all(re.search(r"[^\W\d_]{3}", row[at]) and not _turn(row[at]) and not PAGE.search(row[at]) for _, row in body)
                     and not DOING.search(head[at]) and not LEARN.search(head[at]) and not all(SOME_DATE.fullmatch(plain(row[at])) for _, row in body) and len({row[at] for _, row in body}) == len(body)]  # fmt: skip
+            if bare and not skip:  # hours and books are numbered too
+                fits = [at for at in fits if not any(re.search(r"\d", row[at]) for _, row in body)]
             if at := next((at for at in fits if i.TOPIC_LIKE.fullmatch(head[at]) or COVER.search(head[at])), fits[0] if fits else None):
                 if not (bare and sum(begins_with_verb(row[at]) for _, row in body) * 2 > len(body)):
                     return [i.FoundTopic(i._title(row[at]), i._row(source, r)) for r, row in body]
@@ -317,7 +336,7 @@ def _course(blocks) -> dict:
     for block in blocks[:14]:
         if block[0] == "t":
             labels = {plain(c).strip(" :") for row in block[1] for c in row}
-            module = any(re.fullmatch(r"(?:module|unit)\s+(?:code|number|id)", x, re.IGNORECASE) for x in labels)
+            module = any(re.fullmatch(r"(?:module|unit)\s+(?:code|number|id|no\.?|#)", x, re.IGNORECASE) for x in labels)
             pairs = [("course" if module and re.fullmatch(r"\s*(?:module|unit)\s*:?\s*", row[n], re.IGNORECASE) else row[n], row[n + 1], i._row(block[2], r)) for r, row in enumerate(block[1], 1) for n in range(0, len(row) - 1, 2)]
         else:
             name, colon, value = i._clean(block[1]).partition(":")
@@ -367,11 +386,12 @@ def fill(blocks: list[tuple], course: dict, clos: list, assessments: list, topic
         return {}, [], [], []
     before = {id(b): next((x[1] for x in reversed(blocks[:n]) if x[0] == "t" or x[1].strip()), "") for n, b in enumerate(blocks) if b[0] == "t"}
     promised = {k: isinstance(x, str) and bool(ABLE.search(plain(x)) or LEARN.search(plain(x)) and len(x.split()) < 9) for k, x in before.items()}
+    covers = {k: isinstance(x, str) and bool(COVER.search(plain(x)) or LECTURED.search(plain(x))) and not BOOKS.search(plain(x)) and len(x.split()) < 9 for k, x in before.items()}
     more_clos = [] if clos else next((c for b in tables if (c := _outcome_column(b[1], b[2], promised[id(b)]))), []) or _outcome_lines(blocks)
     more_shares = [] if assessments else _shares(blocks)
     taken = {x.source for x in (*clos, *more_clos, *assessments, *more_shares)}
     left = [b for b in tables if not any(i._row(b[2], r) in taken for r in range(1, len(b[1]) + 1))]
-    more_topics = [] if topics else next((t for b in left if (t := _topic_column(b[1], b[2]))), []) or _topic_lines(blocks)
+    more_topics = [] if topics else next((t for b in left if (t := _topic_column(b[1], b[2], named=covers[id(b)]))), []) or _topic_lines(blocks)
     if sum(map(bool, (clos or more_clos, assessments or more_shares, topics or more_topics))) < 2 - ({"title", "code"} <= (named := _course(blocks)).keys() | course.keys()):
         return {}, [], [], []
     return {k: v for k, v in named.items() if k not in course}, more_clos, more_shares, more_topics

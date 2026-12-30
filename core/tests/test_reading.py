@@ -854,3 +854,65 @@ def test_topics_beside_dates_or_sections_are_still_topics(head, days):
     rows = [list(head), *map(list, zip(days, ("Ocean zones", "Coral reefs", "Tides and currents"), strict=True))]
     assert [t.text for t in shapes._topic_column(rows, "x")] == ["Ocean zones", "Coral reefs", "Tides and currents"]
     assert shapes._outcome_column(rows, "x") == []
+
+
+# --- What the first run of the benchmark left unread, in other words
+
+
+@pytest.mark.parametrize("line, rows", [
+    ("محتوى المقرر", [["الأول", "نشأة المدن"], ["الثاني", "تخطيط الأحياء"], ["الثالث", "النقل العام"]]),
+    ("What we cover", [["1", "Early cities"], ["2", "Street plans"], ["3", "Public transport"]]),
+])  # fmt: skip
+def test_numbered_topics_without_headings_under_a_line_that_names_them(tmp_path, line, rows):
+    lines = ["CLOs", "1. Describe the growth of cities", "2. Draw a street plan"]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", *lines, PARTS, line, rows)).topics] == [r[1] for r in rows]
+    other = read_specification(word(tmp_path / "b.docx", *lines, PARTS, "Committee members", rows))
+    assert other.topics == []
+
+
+@pytest.mark.parametrize("rows", [
+    [["Knowledge", "State the laws of motion"], ["", "Explain friction"], ["Skills", "Fit a line to data"], ["Values", "Own up to an error in a reading"]],
+    [["المعرفة", "يذكر قوانين الحركة"], ["المهارات", "يرسم منحنى من قراءات"], ["القيم", "أمانة تسجيل القراءات كما هي"]],
+])  # fmt: skip
+def test_the_domain_beside_each_outcome_and_no_heading(tmp_path, rows):
+    assert [t for _, t in outcomes(tmp_path / "a.docx", rows, PARTS, WEEKS)] == [r[1] for r in rows]
+
+
+def test_the_ways_to_teach_beside_each_domain_are_not_outcomes(tmp_path):
+    ways = [["Knowledge", "Lectures and short discussions in class"], ["Skills", "Laboratory work in small groups"], ["Values", "Group projects with peer feedback"]]
+    assert outcomes(tmp_path / "a.docx", ways, PARTS, WEEKS) == []
+    assert outcomes(tmp_path / "b.docx", [["Domain", "Teaching strategies"], ["Knowledge", "Explain with worked examples"], ["Skills", "Practise in the laboratory"]], PARTS, WEEKS) == []
+
+
+@pytest.mark.parametrize("head", ["Module no.", "Module #", "Unit no"])
+def test_the_name_of_a_module_beside_its_number(tmp_path, head):
+    course = read_specification(word(tmp_path / "a.docx", [[head.split()[0], "Soil Mechanics"], [head, "CIV 341"]], PARTS, WEEKS)).course
+    assert (course["title"].value, course["code"].value) == ("Soil Mechanics", "CIV 341")
+
+
+def test_outcomes_counted_in_words(tmp_path):
+    lines = ["يُتوقع من الطالب في نهاية المقرر:", "أولًا: أن يصف طبقات التربة", "ثانياً - أن يحسب الإجهاد", "ثالثا: يكتب تقريرًا فنيًا"]
+    assert [t for _, t in outcomes(tmp_path / "a.docx", *lines, PARTS, WEEKS)] == ["يصف طبقات التربة", "يحسب الإجهاد", "يكتب تقريرًا فنيًا"]
+    lines = ["Students will be able to:", "First, describe the layers of soil", "Second: compute the stress"]
+    assert [t for _, t in outcomes(tmp_path / "b.docx", *lines, PARTS, WEEKS)] == ["describe the layers of soil", "compute the stress"]
+
+
+@pytest.mark.parametrize("line, rows", [
+    ("What we cover", [["1", "40 contact hours"], ["2", "80 study hours"]]),
+    ("Course content and reading", [["1", "Campbell Biology"], ["2", "Molecular Biology of the Cell"]]),
+    ("محتوى المقرر ومراجعه", [["1", "أساسيات الأحياء"], ["2", "علم الخلية"]]),
+])  # fmt: skip
+def test_numbered_hours_and_books_are_not_topics(tmp_path, line, rows):
+    lines = ["CLOs", "1. Describe the growth of cities", "2. Draw a street plan"]
+    assert read_specification(word(tmp_path / "a.docx", *lines, PARTS, line, rows)).topics == []
+
+
+def test_the_table_of_lectures_is_named_above_it(tmp_path):
+    lines = ["CLOs", "1. Describe the growth of cities", "2. Draw a street plan"]
+    rows = [["الأول", "الخلية"], ["الثاني", "الأنسجة"], ["الثالث", "الأعضاء"]]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", *lines, PARTS, "جدول المحاضرات", rows)).topics] == ["الخلية", "الأنسجة", "الأعضاء"]
+
+
+def test_topics_counted_in_words(tmp_path):
+    lines = ["CLOs", "1. Describe the growth of cities", "2. Draw a street plan"]
+    assert [t.text for t in read_specification(word(tmp_path / "a.docx", *lines, PARTS, "موضوعات المقرر:", "أولًا: الخلية النباتية", "ثانيًا: الأنسجة الحيوانية")).topics] == ["الخلية النباتية", "الأنسجة الحيوانية"]

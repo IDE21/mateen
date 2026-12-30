@@ -40,6 +40,7 @@ CODE = re.compile(r"(?:CLO\s*[-_]?\s*)?([123])\s*[.\-]\s*(\d+)", re.IGNORECASE)
 LETTERED = re.compile(r"([KSVعمق])\s*[.\-]?\s*(\d{1,2})", re.IGNORECASE)  # K1, ع1
 CLO_FRONT = re.compile(r"\s*(?:CLO\s*[-_#]?\s*\d{1,2}\s*[:.)\-–]?|\d{1,2}\s*[.)\-–])\s+(?=\S)", re.IGNORECASE)
 IN_FRONT = re.compile(r"\s*((?:CLO\s*[-_]?\s*)?[123]\s*[.\-]\s*\d+|[KSVعمق]\d{1,2})\s*[:.)\-–]?\s+(?=\S)", re.IGNORECASE)
+IN_WORDS = re.compile(r"^\s*(?:(?:أول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر)[\u064b-\u0652]*ا[\u064b-\u0652]*|first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth|fifth|sixth|finally)\s*[:.\-–,،]\s*(?:أن\s+(?=[يت]))?", re.IGNORECASE)
 DOMAINS = {"1": "knowledge", "2": "skills", "3": "values"}
 DOMAIN_TITLE = re.compile(r"(knowledge|skills|values|المعرفة|المهارات|القيم)\b", re.IGNORECASE)
 OUTCOME_HEAD = re.compile(r"learning outcome|نواتج التعلم|مخرجات التعلم|ناتج التعلم|مخرج التعلم|مخرجات المقرر", re.IGNORECASE)
@@ -608,7 +609,7 @@ def _listed_topics(lines: list[tuple[str, str, bool]]) -> list[FoundTopic]:
                 m = OUTCOME_LINE.fullmatch(text.strip())
                 if not m and not numbered or MARKS.search(_digits(text)) or len(text) > 120 or re.search(r"[?؟]\s*$", text):
                     break
-                out.append(FoundTopic(_clean(m["text"] if m else text), source))
+                out.append(FoundTopic(_clean(IN_WORDS.sub("", m["text"] if m else text)), source))
         if len(out) > 1:
             return out
     return []

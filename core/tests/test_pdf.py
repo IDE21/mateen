@@ -162,3 +162,31 @@ def test_a_title_below_short_lines_is_not_joined_to_them(tmp_path):
         ["Midterm: 40%, week 7", "Question 1 " + same.format(5), "Question 2 " + same.format(6), "Question 3 " + same.format(7), "Final: 60%, week 9", "Question 1 (9 marks): Define a stack."]))  # fmt: skip
     got = read_questions(write(tmp_path / "all.pdf", page), ["Midterm", "Final"], [])
     assert [(q.assessment, q.marks) for q in got] == [("Midterm", 5), ("Midterm", 6), ("Midterm", 7), ("Final", 9)]
+
+
+def test_a_sign_is_named_after_its_first_letter_and_goes_with_its_own_drawing():
+    """LibreOffice names a letter after its first place, "يقدّر": then it writes "القدّيمة", and "يعلم" for "يعلّم"."""
+    from mateen.pdf import _name_signs
+
+    def c(text, x0, x1, font="F"):
+        return {"text": text, "x0": x0, "x1": x1, "base": 100.0, "size": 11.0, "fontname": font}
+
+    first = [c("ر", 484, 489), c("(cid:7)", 489.1, 489.1), c("د\u0651", 489.7, 495.5), c("ق", 495.4, 501)]
+    second = [c("ي", 403, 406), c("د\u0651", 406.9, 412.7), c("ق", 412.6, 418), c("د\u0651", 300, 306, font="G")]
+    third = [c("م", 200, 206), c("(cid:7)", 205.4, 205.4), c("ل", 206, 209), c("ع", 209, 215), c("(cid:9)", 209.1, 209.1), c("(cid:7)", 300, 306)]
+    pages = _name_signs([first, second, third])
+    assert [x["text"] for x in pages[0]] == ["ر", "د\u0651", "ق"]
+    assert [x["text"] for x in pages[1]] == ["ي", "د", "ق", "د\u0651"]  # nothing says that G does so
+    assert [x["text"] for x in pages[2]] == ["م", "ل\u0651", "ع"]  # a drawing that no letter names stays out
+
+
+def test_a_letter_with_two_signs_names_neither_drawing():
+    from mateen.pdf import _name_signs
+
+    def c(text, x0, x1):
+        return {"text": text, "x0": x0, "x1": x1, "base": 100.0, "size": 11.0, "fontname": "F"}
+
+    both = [c("د\u0651", 10, 16), c("(cid:7)", 10, 10), c("(cid:8)", 10.2, 10.2), c("ي", 20, 26), c("(cid:8)", 20, 20)]
+    assert [x["text"] for x in _name_signs([both])[0]] == ["د\u0651", "ي"]
+    later = [c("د\u0651", 10, 16), c("(cid:7)", 10, 10), c("د\u0651", 30, 36), c("(cid:8)", 30, 30), c("ي", 20, 26), c("(cid:8)", 20, 20)]
+    assert [x["text"] for x in _name_signs([later])[0]] == ["د\u0651", "د", "ي"]  # the second has another sign: which one is not known
