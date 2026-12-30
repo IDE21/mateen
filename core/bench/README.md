@@ -35,6 +35,8 @@ Run again, the development version gave the same answers in six parts. The quest
 
 - The material is invented by the people who build Mateen. It is not a substitute for real files.
 - The bubble sheets are drawn and damaged by a program, not printed and photographed.
+- Whether a written question is sound was judged in one reading, by the developer's side and knowing which version wrote it. A
+  question or two could go the other way. The questions themselves are in `results`, to be judged again.
 - Handwriting is not in it: the pictures belong to datasets that this repository does not hold.
 - Two faults of the marking program were corrected after the first run: it did not know the reply about who made Mateen, nor an
   idea that 0.3.0 wrote as plain text. The conversation of both versions was then run again. The material was not changed.
