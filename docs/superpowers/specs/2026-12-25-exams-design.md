@@ -496,6 +496,34 @@ Two sets of four invented lectures (two English and two Arabic each) were sealed
 
 What stays: a story that fits its idea badly, a statement that claims "the main reason", an essay question that counts its parts wrongly, a wrong option that is true outside the lecture, and Arabic slips that no rule knows. The lectures of the benchmark were used while this was built, so its question figure was not measured again.
 
+### Seventh round, 2026-12-31
+
+Three sets of invented lectures were written and sealed (SHA-256) before the changes that they measure. The questions of both versions were mixed and judged once, by the developer's assistant, before the version was looked up. The judge also wrote the lectures, so this is not a blind trial, and no real lecture was used.
+
+| Set | Lectures | Asked for | Before: offered, sound | After: offered, sound |
+|---|---|---|---|---|
+| 1, first change | 4 | 84 | 70, 61 | 68, 58 |
+| 2, second change | 4 | 84 | 68, 62 | 66, 56 |
+| 3, the version kept | 8 | 168 | 116, 106 (91 %) | 129, 116 (90 %) |
+
+The first two versions looked better on the lectures they were developed on and were no better on new ones, so they were not kept as they were. The third gives more sound questions; the share of faulty ones did not fall. Without situations it is 102 of 112 before and 106 of 114 after.
+
+What was kept:
+
+- Problems: a value that never ends is made whole by a small change of one number, the sentence that tells the formula is taken off, and sums that differ are settled by the form of the formula of the lecture. On seven lectures already seen, 15 of 42 tries passed before and 40 of 42 after.
+- A true or false statement about "name: what it is" is made of the words of the slide. Changed by the model it was sometimes right outside the lecture.
+- A situation is written only about a name with what it is, not about a reason, a step or the title of a slide.
+- An essay about a whole slide takes no line from the other kinds, and a line is looked at a second time when no other is left.
+- Slips of Arabic, a stray brace, and "in the example of the lecture" are refused or repaired.
+
+What was tried and left out:
+
+- Asking the model whether a wrong option is right outside the lecture: plain choices were already 47 of 48 sound, and it halved their number.
+- Statements before choices in the queue: the choices ran out of lines.
+- Telling the model the neighbour ideas when it writes a story (33 of 81 passed, 37 without), and rewriting a story without the name of its idea (8 of 31 saved, some of them doubtful).
+
+Known weakness: over the three sets, situations in English were sound in 19 of 24 and in Arabic in 8 of 21. The model of this size does not write Arabic stories well enough. Other faults that remain: a wrong option that is also right in the field ("headache" as a sign of dehydration), and slips of Arabic grammar.
+
 ## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`

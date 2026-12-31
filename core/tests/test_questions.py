@@ -40,7 +40,7 @@ class Model:
         self.asked.append(prompt)
         fields = schema["properties"]
         if "expression" in fields:
-            return self.sums[seed - 1]
+            return self.sums[(seed - 1) % len(self.sums)]
         if "missing" in fields:
             return {"parts": ["all of it"], "missing": []}
         if fields.get("answer", {}).get("enum") == list("ABCD"):
@@ -48,6 +48,8 @@ class Model:
         if fields.get("answer", {}).get("enum") == ["yes", "no"]:
             if "say the same thing" in prompt:
                 return {"answer": "yes" if self.free is None else self.free}
+            if "could an expert defend" in prompt:
+                return {"answer": "yes" if any(f"A student answers: {o}\n" in prompt for o in self.outside) else "no"}
             if "go against this explanation" in prompt:
                 return {"answer": "no"}
             if "side by side" in prompt or "of the same rank" in prompt or "makes this statement wrong" in prompt:
@@ -62,6 +64,7 @@ def only_the_model(monkeypatch):
     """Its own words are looked at, without the words of the slide that stand in when they fail."""
     monkeypatch.setattr(w, "_own_question", lambda title, tongue: "")
     monkeypatch.setattr(Writer, "_side_by_side", lambda *a: None)
+    monkeypatch.setattr(Writer, "_fitting", lambda *a: None)
 
 
 def write(kind, written, passage=LECTURE, about=FACT, **how):
@@ -322,7 +325,7 @@ def test_the_answer_of_a_problem_is_computed_here():
     made = write("problem", asks, sums=[{"expression": "15 * 4", "unit": "J"}, {"expression": "4*15", "unit": "J"}, {"expression": "15×4", "unit": "J"}])
     assert made.answer == "15 * 4 = 60 J"
     same = [{"expression": "15 * 4", "unit": ""}] * 3
-    assert refused("problem", asks, sums=[*same[:2], {"expression": "15 + 4", "unit": ""}]) == "its own answer differs"
+    assert refused("problem", asks, sums=[same[0], *[{"expression": "15 + 4", "unit": ""}] * 4]) == "its own answer differs"
     assert refused("problem", asks, sums=[{"expression": "15 * 4 * 77", "unit": ""}] * 3) == "numbers from nowhere"
     assert refused("problem", asks, sums=[{"expression": "15 * 3", "unit": ""}] * 3) == "numbers from nowhere"  # the 4 it was given is left out
     assert refused("problem", asks, sums=same, passage="Cells have a nucleus. There are 20 kinds and 3 sizes.") == "the lecture solves nothing"
@@ -982,13 +985,19 @@ def test_the_idea_that_defines_the_whole_lecture_is_not_a_wrong_option():
 
 
 @pytest.mark.parametrize("asked", [
-    "Work is given by a formula (force × distance). A force of 15 N moves a box 4 m. Find the work.", "Use the equation work = force × distance. A force of 15 N moves a box 4 m. Find the work.",
+    "By the formula (force × distance), a force of 15 N moves a box 4 m. Find the work.", "Use the equation work = force × distance with 15 N and 4 m to find the work.",
     "حسب المعادلة (السوائل الداخلة ناقص السوائل الخارجة)، إذا دخل 2200 مل وخرج 1800 مل فما التوازن؟",
 ])  # fmt: skip
 def test_a_problem_does_not_tell_its_formula(asked):
     passage = LECTURE if asked[0] < "z" else "توازن السوائل\nالتوازن = السوائل الداخلة - السوائل الخارجة"
     with pytest.raises(Refused, match="tells the answer"):
         write("problem", {"question": asked}, passage=passage, sums=[{"expression": "15 * 4", "unit": ""}] * 3)
+
+
+def test_a_sentence_with_the_formula_alone_is_taken_off_a_problem():
+    end = "A force of 15 N moves a box 4 m. Find the work."
+    for told in ("Work is given by a formula (force × distance). ", "Use the equation work = force × distance. "):
+        assert write("problem", {"question": told + end}, sums=[{"expression": "15 * 4", "unit": ""}] * 3).question == end
 
 
 def test_the_same_problem_with_the_same_answer_is_not_asked_twice(exam):
@@ -1180,6 +1189,7 @@ def test_a_main_goal_is_asked_for_only_where_the_lecture_names_one(question):
     assert not w._claims_more("What is power?", LECTURE)
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_slips_of_arabic_in_a_statement_and_a_story():
     said = "الجرد الدوري يُجرى مرة واحدة في نهاية الفترة،"
     assert write("true", {"statement": said}, passage=COSTS, about="الجرد: الجرد الدوري: مرة في نهاية الفترة", true=[said, said.rstrip("،") + "."]).question == said.rstrip("،") + "."
@@ -1238,11 +1248,295 @@ def test_a_problem_does_not_tell_its_formula_in_words_or_in_signs():
     lecture = "Growth\nNumber after n divisions = starting number x 2^n. Example: 100 bacteria after 3 divisions become 800"
     end = "A sample holds 50 bacteria and they divide 4 times. How many bacteria are there then?"
     for told in ("The number after $n$ divisions follows a rule. ", "The number after n divisions is calculated by multiplying the starting number by a power of two. "):
-        assert refused("problem", {"question": told + end}, passage=lecture, sums=sums) == "the question tells the answer"
+        assert write("problem", {"question": told + end}, passage=lecture, sums=sums).question == end  # what is left asks the same
+    inside = "The number is calculated by multiplying the 50 bacteria of a sample by a power of two for 4 divisions, so how many bacteria are there?"
+    assert refused("problem", {"question": inside}, passage=lecture, sums=sums) == "the question tells the answer"
     arabic = "يُحسب العدد بضرب العدد الأول في قوة العدد اثنين. في عينة 50 خلية انقسمت 4 مرات. كم عدد الخلايا؟"
-    assert refused("problem", {"question": arabic}, passage="النمو\nالعدد بعد الانقسام = العدد الأول × 2^ن. مثال: 100 خلية بعد 3 انقسامات تصبح 800", sums=sums) == "the question tells the answer"
+    assert write("problem", {"question": arabic}, passage="النمو\nالعدد بعد الانقسام = العدد الأول × 2^ن. مثال: 100 خلية بعد 3 انقسامات تصبح 800", sums=sums).question == arabic.split(". ", 1)[1]
     assert write("problem", {"question": end}, passage=lecture, sums=sums).answer.startswith("50 * 2 ** 4 = 800")
 
 
 def test_there_is_room_for_a_problem_with_a_story():
     assert w.FORMS["problem"]["properties"]["question"]["maxLength"] >= 600
+
+
+DEVICES = "\n".join(["Network devices", "Network devices: Hub: repeats every signal to all ports", "Network devices: Switch: sends a frame only to its receiver", "Network devices: Router: moves packets between networks",
+    "Why layers are used", "Why layers are used: Different makers can work together", "Why layers are used: Faults are easier to find"])  # fmt: skip
+
+
+class Namer(Teller):
+    """Finds the names it is told to."""
+
+    def __init__(self, *names):
+        super().__init__()
+        self.found = [*names, *["-"] * 20]
+
+    def answer(self, prompt, schema, seed, system=None, most=400):
+        return {"names": self.found} if "names" in schema["properties"] else super().answer(prompt, schema, seed, system, most)
+
+
+def test_the_names_of_a_slide_are_its_ideas_and_its_title_is_none():
+    assert Writer(Namer("Network devices", "Network devices", "Network devices")).names(DEVICES) == ["Hub", "Switch", "Router"]
+
+
+def test_a_reason_on_a_slide_that_asks_why_is_no_idea_for_a_story():
+    """ "Which fits: different makers can work together, UDP or a hub?" """
+    said = "Different makers can work together"
+    assert said not in Writer(Namer(*[said] * 6)).names(DEVICES)
+
+
+def test_situations_are_written_first_about_names_with_what_they_are():
+    facts = [("Why layers are used: Faults are easier to find", DEVICES, ""), ("Network devices: Hub: repeats every signal to all ports", DEVICES, "")]
+    assert min(facts, key=q._listed) == facts[1]
+
+
+def test_a_story_with_numbers_of_its_own_does_not_stand_for_a_limit():
+    """65 degrees for "the danger zone is between 5 and 60"."""
+    about = "Load testing measures the system with 100 to 500 users."
+    passage = IDEAS.replace("Load testing measures the system with many users.", about)
+    with pytest.raises(Refused, match="not a new situation"):
+        situation(Teller("Sara opened a shop on the web and sent 900 visitors to it in one minute to see how slow it became for them."), about, passage)
+
+
+@pytest.mark.usefixtures("only_the_model")
+@pytest.mark.parametrize("asked", ["What is congestion, and what are the three specific consequences of it?", "Explain the three steps of congestion and the method to end it.", "ما الازدحام، وما نتائجه الثلاث؟"])
+def test_a_question_in_two_parts_does_not_count_the_points(asked):
+    arabic = language(asked) == "ar"
+    title = "الازدحام" if arabic else "Congestion"
+    said = ["تصل حزم كثيرة إلى الموجه", "تمتلئ قائمة الانتظار", "يبطئ المرسلون الإرسال"] if arabic else ["Too many packets arrive", "The queue fills", "Senders slow down"]
+    with pytest.raises(Refused, match="not answered"):
+        Writer(Model({"question": asked})).write("\n".join([title, *(f"{title}: {x}" for x in said)]), "essay", f"{title}: {said[0]}", 1)
+
+
+def test_a_verb_agrees_with_a_feminine_noun_as_well():
+    assert w._agrees("يُعدّ دراسة السلوك ضرورية.") == "تُعدّ دراسة السلوك ضرورية."
+    assert w._agrees("يُعدّ خليفة المدير نائبًا له.") == "يُعدّ خليفة المدير نائبًا له."
+    assert w._agrees("يُعدّ الري الجيد مفيدًا.") == "يُعدّ الري الجيد مفيدًا."
+
+
+SPRAY = "طرق الري: الري بالرش: يُوزع الماء كالمطر"
+WATERING = f"طرق الري\nطرق الري: الري بالغمر: يغطي الماء الحقل كله\n{SPRAY}\nطرق الري: الري بالتنقيط: يصل الماء إلى الجذور مباشرة"
+UNCHANGED = {"correct_statement": "الري بالرش كالمطر.", "wrong_statement": "الري بالرش كالمطر."}
+
+
+def test_a_statement_is_made_of_the_slide_when_the_model_fails():
+    right = "الوصف «يُوزع الماء كالمطر» ينطبق على «الري بالرش»."
+    made = Writer(Model({"statement": "هل الري بالرش كالمطر؟"})).write(WATERING, "true", SPRAY, 1)
+    assert (made.kind, made.question) == ("true", right)
+    made = Writer(Model(UNCHANGED)).write(WATERING, "false", SPRAY, 1)
+    assert (made.kind, made.answer) == ("false", right)
+    assert made.question in {right.replace("بالرش", other) for other in ("بالغمر", "بالتنقيط")}
+    made = Writer(Model({"statement": "Is a hub loud?"})).write(DEVICES, "true", "Network devices: Hub: repeats every signal to all ports", 1)
+    assert made.question == 'The description "repeats every signal to all ports" fits: hub (network devices).'
+
+
+def test_a_swapped_description_that_fits_both_makes_no_false_statement():
+    both = [f"{n}: يُوزع الماء كالمطر" for n in ("الري بالغمر", "الري بالتنقيط")]
+    with pytest.raises(Refused, match="not proved"):
+        Writer(Model(UNCHANGED, true=both)).write(WATERING, "false", SPRAY, 1)
+
+
+def test_a_line_that_is_no_description_gives_no_such_statement():
+    with pytest.raises(Refused, match="not a statement"):
+        Writer(Model({"statement": "Are faults easy to find?"})).write(DEVICES, "true", "Why layers are used: Faults are easier to find", 1)
+
+
+def test_one_value_asked_for_twice_is_asked_for_once():
+    asked = "احسب الشغل إذا كانت القوة 15 نيوتن والمسافة 40 مترًا. ما هو مقدار الشغل المبذول؟"
+    assert w._asked_once(asked) == "احسب الشغل إذا كانت القوة 15 نيوتن والمسافة 40 مترًا."
+    other = "احسب الشغل إذا كانت القوة 15 نيوتن والمسافة 40 مترًا. ما القدرة إذا كان الزمن 5 ثوان؟"
+    assert w._asked_once(other) == other  # another value, with a number of its own
+    assert w._asked_once("A box is pushed 40 m with 15 N. How much work is done?") == "A box is pushed 40 m with 15 N. How much work is done?"
+
+
+def test_the_sentence_that_tells_the_formula_is_left_out():
+    told = "The number of bacteria after $n$ divisions is calculated by multiplying the starting number by $2^n$."
+    asked = "If a sample contains 50 bacteria and they undergo 4 divisions, how many bacteria are there?"
+    assert w._untold(f"{told} {asked}") == asked
+    whole = "Work is calculated by multiplying a force of 15 N by 40 m, how much is it?"
+    assert w._untold(whole) == whole  # nothing would be left to ask
+
+
+@pytest.mark.parametrize("asked, expression", [
+    ("An asset costs 120,000 and is worth 20,000 after 6 years. What is the yearly amount?", "(120000 - 20000) / 6"),
+    ("At 35 drops a minute, how many minutes do 450 ml with a factor of 15 take?", "450 * 15 / 35"),
+])  # fmt: skip
+def test_the_numbers_of_a_problem_give_a_value_that_ends(asked, expression):
+    again = w._even(asked, expression)
+    changed = numbers(again) ^ numbers(asked)
+    assert len(changed) == 2 and len(numbers(again)) == len(numbers(asked))
+    old, new = (next(iter(numbers(x) - numbers(y))) for x, y in ((asked, again), (again, asked)))
+    done = compute(expression.replace(str(old), str(new)))
+    assert done.denominator == 1 and done > 0
+
+
+def test_a_number_that_stands_twice_is_not_changed():
+    asked = "A box of 7 kg and one of 7 kg share {} parts. How many parts are there for a kilo?"
+    assert w._even(asked.format(27), "27 / (7 + 7)") == asked.format(28)
+    assert w._even(asked.format(10), "10 / (7 + 7)") == ""
+
+
+def test_a_problem_with_an_endless_value_gets_other_numbers():
+    asks = {"question": "A force of 100 N does 700 J of work. How far does the box move in m?"}
+
+    class Solver(Model):
+        def answer(self, prompt, schema, seed, system=None, most=400):
+            if "expression" in schema["properties"]:
+                given = sorted(numbers(prompt.partition("Problem: ")[2].partition("\n")[0]))
+                return {"expression": f"{given[1]} / {given[0]}", "unit": "m"}
+            return super().answer(prompt, schema, seed, system, most)
+
+    made = Writer(Solver({"question": asks["question"].replace("100", "300")})).write(LECTURE, "problem", "", 1)
+    assert "300 N" not in made.question or "700 J" not in made.question
+    value = made.answer.rpartition("= ")[2].split()[0]
+    assert "." not in value
+
+
+def test_an_hour_has_sixty_minutes():
+    asks = {"question": "A force of 15 N works for 2 hours. How much is that in N minutes?"}
+    assert write("problem", asks, sums=[{"expression": "15 * 2 * 60", "unit": ""}] * 3, passage="Work = force × time, in newton minutes.").kind == "problem"
+
+
+@pytest.mark.usefixtures("only_the_model")
+def test_a_statement_claims_no_main_goal_that_the_lecture_does_not_name():
+    said = "The main goal of power is to do work."
+    assert refused("true", {"statement": said}, true=[said]) == "not proved"
+
+
+def test_a_changed_number_leaves_the_words_as_they_were():
+    asked = "تم شراء أصل إنتاجي بـ {} ريال، وتُقدّر قيمته المتبقية بـ ٢٠,٠٠٠ ريال بعد ٦ سنوات. احسب الإهلاك السنوي."
+    again = w._even(asked.format("١٢٠,٠٠٠"), "(120000 - 20000) / 6")
+    assert again == asked.replace("٢٠,٠٠٠", "20,000").replace("٦", "6").format("110,000")
+
+
+STRESS = "Stress\nStress: Stress = force in newtons / area in square millimetres\nStress: Example: 6000 N on 30 square millimetres gives 200 MPa"
+PRESSED = {"question": "A force of 4500 N acts on 25 square millimetres. Calculate the stress in MPa."}
+
+
+class Solver(Model):
+    """Solves in its own way each time."""
+
+    def __init__(self, written, *ways):
+        super().__init__(written)
+        self.ways = ways
+
+    def answer(self, prompt, schema, seed, system=None, most=400):
+        return {"expression": self.ways[seed - 1], "unit": ""} if "expression" in schema["properties"] else super().answer(prompt, schema, seed, system, most)
+
+
+def test_a_sum_of_the_form_of_the_formula_stands_against_one_of_another_form():
+    ways = ("4500 / 25 / 1000", "4500 / 25", "4500 / 25", "4500 / 25 / 1000", "4500 / 25 / 1000")
+    assert Writer(Solver(PRESSED, *ways)).write(STRESS, "problem", "", 1).answer == "4500 / 25 = 180"
+    rate = "Rate\nRate: Attack rate = people who fell ill / people who were exposed x 100"
+    asked = {"question": "Of 150 guests 45 became ill. Calculate the attack rate as a percentage."}
+    assert Writer(Solver(asked, "45 / 150 / 100", "(45 / 150) * 100", "45 / 150 / 100", "45 / 150 * 100", "45 / 150 / 100")).write(rate, "problem", "", 1).answer == "(45 / 150) * 100 = 30 %"
+
+
+def test_two_sums_of_that_form_that_differ_prove_nothing():
+    for ways in (("4500 / 25", "25 / 4500", "4500 / 25", "4500 / 25", "4500 / 25"), ("4500 / 25", *["4500 / 25 / 1000"] * 4)):
+        with pytest.raises(Refused, match="its own answer differs"):
+            Writer(Solver(PRESSED, *ways)).write(STRESS, "problem", "", 1)
+
+
+def test_a_formula_without_words_in_front_is_told_as_well():
+    asks = {"question": "Calculate the stress in MPa when a force of 4500 N acts on 25 square millimetres. Stress = force in newtons / area in square millimetres Answer: [BLANK] MPa"}
+    made = Writer(Solver(asks, *["4500 / 25"] * 5)).write(STRESS, "problem", "", 1)
+    assert made.question == "Calculate the stress in MPa when a force of 4500 N acts on 25 square millimetres."
+
+
+def test_a_note_in_brackets_after_a_problem_asks_for_nothing_more():
+    assert w._asked_once("إذا ترك العمل 15 موظفًا من 90، فما هو معدل الدوران؟ (أعطِ الإجابة كنسبة مئوية)؟") == "إذا ترك العمل 15 موظفًا من 90، فما هو معدل الدوران؟"
+
+
+def test_the_words_of_the_right_option_do_not_stand_in_the_question():
+    asks = {"question": "Which method lowers power by keeping the engine dry?", "correct": "Keep the engine dry", "wrong1": "Paint the engine", "wrong2": "Sell the engine", "wrong3": "Heat the engine"}
+    assert refused("choice", asks, true=[asks["correct"]]) == "the question tells the answer"
+
+
+@pytest.mark.usefixtures("only_the_model")
+def test_a_not_that_is_taken_away_makes_no_false_statement():
+    right = "Those who cannot do work have no power."
+    assert refused("false", {"correct_statement": right, "wrong_statement": "Those who can do work have no power."}, true=[right]) == "not one change"
+
+
+def test_words_that_are_none_are_refused():
+    for said in ("احسب معدل الاستجابة بالفيصد.", "احسب معدل دوران العمل بالمئوية.", "شركة أمل قسمت عملاؤها إلى فئات.", "ينتقل بين الوظائف لكتساب الخبرة."):
+        with pytest.raises(Refused, match="language"):
+            Writer._language("نص", "ar", [said])
+
+
+def test_a_line_is_looked_at_twice_when_no_other_is_left(monkeypatch, tmp_path):
+    seen = []
+
+    def write(self, passage, kind, about, seed):
+        seen.append((about, seed))
+        raise Refused("not proved")
+
+    monkeypatch.setattr(q, "Writer", type("W", (), {"__init__": lambda s, m: None, "write": write}))
+    monkeypatch.setattr(q, "LocalModel", type("L", (), {"__init__": lambda s, *a: None, "__enter__": lambda s: s, "__exit__": lambda s, *a: None}))
+    exam = q.Exam("x")
+    exam.files = [("a.pptx", [("a.pptx, slide 1", "Work needs a force and a distance.\nPower is the rate of doing work.")])]
+    assert exam.write(tmp_path / "m", {"judge": 1}) == ""
+    exam._thread.join()
+    assert len(seen) == 4 and len({a for a, _ in seen}) == 2 and len(set(seen)) == 4  # each line twice, never in the same way
+
+
+def test_an_essay_about_a_whole_slide_takes_no_line_from_the_others(monkeypatch, tmp_path):
+    monkeypatch.setattr(q, "SLOTS", 1)
+    seen = []
+
+    def write(self, passage, kind, about, seed):
+        seen.append((kind, about))
+        return Written(kind, f"{kind} {about}?", about, source=about, points=["One", "Two"] if kind == "essay" else [])
+
+    monkeypatch.setattr(q, "Writer", type("W", (), {"__init__": lambda s, m: None, "write": write}))
+    monkeypatch.setattr(q, "LocalModel", type("L", (), {"__init__": lambda s, *a: None, "__enter__": lambda s: s, "__exit__": lambda s, *a: None}))
+    exam = q.Exam("x")
+    slides = "Work: needs a force and a distance\nWork: is measured in units of joules\nPower: is the rate of doing work\nPower: is measured in units of watts"
+    exam.files = [("a.pptx", [("a.pptx, slide 1", slides)])]
+    assert exam.write(tmp_path / "m", {"judge": 4, "essay": 2}) == ""
+    exam._thread.join()
+    essays = [a for k, a in seen if k == "essay"]
+    assert len(exam.items) == 6 and len({a.split(":")[0] for a in essays}) == 2  # and each about another slide
+
+
+def test_a_statement_does_not_speak_of_the_example_of_the_lecture():
+    with pytest.raises(Refused, match="mentions the lecture"):
+        Writer._language("نص", "ar", ["في مثال حساب معدل الاستجابة، المعدل يساوي 50%."])
+
+
+def test_a_line_that_describes_a_name_is_judged_in_the_words_of_the_slide():
+    """Changed by the model, a line may be right outside the lecture: "cognitive therapy changes harmful patterns of behaviour"."""
+    about = "Kinds of unemployment: Cyclical: caused by recession"
+    for kind in ("true", "false"):
+        made = write(kind, {}, passage=KIND_SLIDE, about=about, true=[])
+        assert made.kind == kind and made.question.startswith('The description "caused by recession" fits: ')
+
+
+def test_a_situation_is_about_a_name_with_what_it_is():
+    slide = IDEAS + "\nWhy sleep matters\nWhy sleep matters: Load testing restores attention"
+    with pytest.raises(Refused, match="no idea with a name"):
+        situation(Teller(), "Why sleep matters: Load testing restores attention", slide)
+
+
+@pytest.mark.usefixtures("only_the_model")
+def test_a_brace_of_the_form_is_taken_off_a_statement():
+    right = "Work needs a force and a distance."
+    assert write("true", {"statement": right + " }"}, true=[right]).question == right
+
+
+def test_the_lines_go_to_situations_and_then_to_choices(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(q, "SLOTS", 1)
+
+    def write(self, passage, kind, about, seed):
+        seen.append(kind)
+        return Written("choice" if kind == "case" else kind, f"{kind} {about}?", about, source=about)
+
+    monkeypatch.setattr(q, "Writer", type("W", (), {"__init__": lambda s, m: None, "write": write}))
+    monkeypatch.setattr(q, "LocalModel", type("L", (), {"__init__": lambda s, *a: None, "__enter__": lambda s: s, "__exit__": lambda s, *a: None}))
+    exam = q.Exam("x")
+    exam.files = [("a.pptx", [("a.pptx, slide 1", COSTS)])]
+    assert exam.write(tmp_path / "m", {"judge": 1, "choice": 1, "case": 1}) == ""
+    exam._thread.join()
+    assert seen == ["case", "choice", "true"]

@@ -10,6 +10,7 @@ import shutil
 import threading
 import zipfile
 from collections.abc import Callable
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, fields, replace
 from datetime import date
@@ -36,7 +37,7 @@ from .marking import told
 from .model import InputError
 from .report import _right_to_left
 from .versions import Versions, second
-from .writer import SOLVES, TRIES, Refused, Writer, Written, explained, flat, kinds, language, numbers, passages, sentences
+from .writer import SOLVES, TRIES, Refused, Writer, Written, bullets, explained, flat, kinds, language, numbers, passages, sentences
 
 KINDS = {".docx", ".pdf", ".pptx"}
 MOST = 60  # questions of one exam
@@ -162,9 +163,9 @@ def _item(n: int, w: Written) -> Item:
 
 
 def _listed(fact: tuple[str, str, str]) -> bool:
-    """False, so first, for a bullet of a slide that lists kinds of one thing: the best subject of a situation."""
+    """False, so first, for a bullet that is a name with what it is: the best subject of a situation."""
     about, passage, _ = fact
-    return not any(about.startswith(f"{title}: {name}: ") for title, names in kinds(passage).items() for name in names)
+    return _explained(fact) and not any(about.startswith(f"{title}: {name}: ") for title, names in kinds(passage).items() for name in names)
 
 
 def _explained(fact: tuple[str, str, str]) -> bool:
@@ -321,7 +322,8 @@ class Exam:
             return "value"
         if min(wanted.values()) < 0 or not 0 < sum(wanted.values()) <= MOST - len(self.items):
             return "value"
-        kinds = [k for k in ("compare", "choice", "case", "essay", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
+        # The kinds that few lines fit choose first.
+        kinds = [k for k in ("compare", "case", "choice", "essay", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
         with self._lock:
             if self.progress:
                 return "busy"
@@ -344,16 +346,22 @@ class Exam:
         return [row[n] for n in range(max(map(len, rows), default=0)) for row in rows if n < len(row)]
 
     def _run(self, model: Path, kinds: list[str]) -> None:
-        facts, tried, asked = self._facts(), set(), threading.Lock()
+        facts, tried, asked = self._facts(), Counter(), threading.Lock()
+        whole = [f for f in facts if len(bullets(f[1], f[0])[1]) > 1]  # an essay is about a slide, and takes no line from the others
         solving = [p for _, pieces in self.files for p in passages(pieces) if SOLVES.search(p[1].lower())]
 
         def fact(kind: str):
             with asked:
-                left = [f for f in facts if (kind, f[0]) not in tried]
+                if kind == "essay" and whole:
+                    found = next((f for f in whole if not tried[kind, bullets(f[1], f[0])[0]]), None)
+                    if found:
+                        tried[kind, bullets(found[1], found[0])[0]] += 1
+                        return found
+                left = [f for f in facts if not tried[kind, f[0]]] or [f for f in facts if tried[kind, f[0]] == 1]  # a second look when no line is new
                 found = min(left, key=_listed if kind == "case" else _explained, default=None) if kind in ("case", "compare") else next(iter(left), None)
                 if found:
                     facts.remove(found)
-                    tried.add((kind, found[0]))
+                    tried[kind, found[0]] += 1
                 return found
 
         def one(writer: Writer, kind: str) -> None:
@@ -371,7 +379,7 @@ class Exam:
                     break
                 about, passage, place = found
                 try:
-                    made = writer.write(passage, kind, about, self._turn if kind == "problem" else turn + 1)
+                    made = writer.write(passage, kind, about, self._turn if kind == "problem" else turn + 1 + 20 * max(tried[kind, about] - 1, 0))
                     made.place = place
                     if self._add(made):
                         with self._lock:
@@ -383,7 +391,8 @@ class Exam:
                     turn += str(why) != "no idea with a name"  # nothing was written
                 if about:  # another kind of question may fit it
                     with asked:
-                        facts.append(found)
+                        if found not in facts:
+                            facts.append(found)
             with self._lock:
                 self.progress = [self.progress[0] + 1, self.progress[1]]
 
