@@ -476,6 +476,26 @@ them met two, one of them the fault itself.
 What stays: misspelt words in Arabic options, slips of grammar in Arabic stories, a pair of facts that do not match in a
 comparison, and a statement that needs the title of its slide to be understood. Nothing here finds these.
 
+### Sixth round, 2026-12-31
+
+The benchmark had the writing of questions as the weakest part, so the reason of every refusal was looked at first. Most questions that were missing were comparisons and situations that the model could not write well enough, and most faults were in Arabic that it wrote itself.
+
+- On a slide whose bullets are names with what they are, the comparison is put together from the slide's own words. So is an Arabic multiple-choice question: which of these describes A, or whose description is this. In English the model writes first, and the slide's words stand in when it fails.
+- An essay question is the title of the slide where that says enough alone. In Arabic it comes first, in English after the model.
+- Comparisons choose their lines before the other kinds. A line that names no idea no longer uses up a try of a situation.
+- 0.3 and 30 are one answer when a percentage is asked for. A problem has room for a longer story, and it is refused when it tells its own formula.
+- Refused: "the main goal" or "why is it important" where the lecture names none, a slide mentioned in the question, "why change?", and some slips of Arabic grammar.
+- Tried and removed: asking the model for shorter problems. Fewer of them passed.
+
+Two sets of four invented lectures (two English and two Arabic each) were sealed before the code that they measure. 84 questions were asked for in each. The questions of both versions were mixed and judged once, by the developer's assistant, before their version was looked up. The new wording can often be recognised all the same, so this was not truly blind.
+
+| | offered before | sound before | offered after | sound after |
+|---|---|---|---|---|
+| First set, the change half done | 67 | 59 | 71 | 62 |
+| Second set, the change as it stands | 67 | 59 | 74 | 68 |
+
+What stays: a story that fits its idea badly, a statement that claims "the main reason", an essay question that counts its parts wrongly, a wrong option that is true outside the lecture, and Arabic slips that no rule knows. The lectures of the benchmark were used while this was built, so its question figure was not measured again.
+
 ## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`

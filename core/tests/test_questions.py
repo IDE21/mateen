@@ -57,6 +57,13 @@ class Model:
         return {"answer": "x"} if "answer" in fields else dict(self.written)
 
 
+@pytest.fixture
+def only_the_model(monkeypatch):
+    """Its own words are looked at, without the words of the slide that stand in when they fail."""
+    monkeypatch.setattr(w, "_own_question", lambda title, tongue: "")
+    monkeypatch.setattr(Writer, "_side_by_side", lambda *a: None)
+
+
 def write(kind, written, passage=LECTURE, about=FACT, **how):
     return Writer(Model(written, **how)).write(passage, kind, about, 1)
 
@@ -122,6 +129,7 @@ def test_a_hundred_in_a_sum_comes_from_a_percentage():
     assert refused("problem", asks, sums=[{"expression": "15 * 40 / 100", "unit": "J"}] * 3) == "numbers from nowhere"
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_a_short_essay_question_asks_about_the_slide_only():
     slide = "تطبيقات إدارية\nتطبيقات إدارية: ربط المكافأة بالأداء\nتطبيقات إدارية: إشراك الموظف في وضع أهدافه"
     about = "تطبيقات إدارية: ربط المكافأة بالأداء"
@@ -135,6 +143,7 @@ def test_a_story_says_whom_it_is_about():
         situation(Teller("It opened a shop on the web, and ten thousand visitors were sent to it at once to see how slow it became."))
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_the_number_in_an_essay_question_is_the_number_of_its_points():
     slide = "Channels\nChannels: Direct: maker sells to the customer\nChannels: Indirect: through wholesalers\nChannels: Longer channels raise the final price"
     about = "Channels: Direct: maker sells to the customer"
@@ -176,6 +185,7 @@ def test_the_wrong_options_of_a_situation_come_from_the_slide_of_its_idea_first(
         assert {"Unit", "Regression"} < set(made.options)
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_the_meaning_of_a_slide_is_not_asked_when_the_slide_tells_something_else():
     slide = "بيع الأصل\nبيع الأصل: البيع بأعلى من القيمة الدفترية: ربح\nبيع الأصل: البيع بأقل منها: خسارة"
     for asked in ("ما معنى بيع الأصل؟", "ما المقصود بـ بيع الأصل؟", "عرّف بيع الأصل."):
@@ -660,6 +670,7 @@ def test_a_problem_that_asks_for_one_value_is_kept(asked):
     assert write("problem", {"question": asked}, passage=LECTURE if language(asked) == "en" else "الشغل = القوة × المسافة، ويقاس بالجول. والقدرة هي معدل بذل الشغل.", sums=[{"expression": "15 * 4", "unit": ""}] * 3).question == asked
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_what_the_model_adds_after_the_title_of_a_slide_is_cut():
     slide = "القيمة الدفترية\nالقيمة الدفترية: التكلفة ناقص مجمع الاستهلاك\nالقيمة الدفترية: لا تنزل عن القيمة المتبقية"
     about = "القيمة الدفترية: التكلفة ناقص مجمع الاستهلاك"
@@ -716,6 +727,7 @@ def test_situations_are_written_first_about_slides_that_list_kinds():
     assert all("Kinds" in fact[0] for fact in sorted(exam._facts(), key=q._listed)[:4])
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_an_essay_about_a_slide_has_the_bullets_as_its_points():
     model = Model({"question": "Explain the kinds of unemployment and the cause of each."})
     made = Writer(model).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
@@ -803,12 +815,14 @@ def test_a_label_of_a_slide_is_not_an_idea():
     assert Writer(Labels()).names(passage) == ["Unit testing", "Load testing", "Regression testing", "Acceptance testing"]
 
 
+@pytest.mark.usefixtures("only_the_model")
 @pytest.mark.parametrize("asked", ["Name the subject and explain its key considerations.", "Explain the kinds of unemployment. Subject: Unemployment Answer:"])
 def test_an_essay_question_does_not_repeat_what_was_asked_of_the_model(asked):
     with pytest.raises(Refused, match="not a question"):
         Writer(Model({"question": asked})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_an_essay_question_names_its_slide():
     with pytest.raises(Refused, match="not a question"):
         Writer(Model({"question": "Explain these four and the cause of each."})).write(KIND_SLIDE, "essay", "Kinds of unemployment: Cyclical: caused by recession", 1)
@@ -846,6 +860,7 @@ def test_an_idea_is_named_without_the_title_of_its_slide():
     assert Writer(Whole()).names(passage) == ["Unit testing", "Load testing", "Regression testing", "Acceptance testing"]
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_the_sides_of_a_comparison_are_named_without_the_title_of_their_slide():
     sides = {"first": "Kinds of testing: Unit", "second": "Kinds of testing: Load", "both_are": "kinds", "differences": [
         {"aspect": "Scope", "first": "one function alone", "second": "many users at once"}, {"aspect": "Speed", "first": "quick", "second": "users"}]}  # fmt: skip
@@ -1007,6 +1022,7 @@ def test_a_story_is_not_told_by_me():
     assert w.MINE.search(flat("أخبرني مريض أن رفع السرير يريحه")) and not w.MINE.search(flat("أخبر المريض الممرضة"))
 
 
+@pytest.mark.usefixtures("only_the_model")
 def test_an_essay_question_ends_as_it_should_and_asks_for_what_the_points_hold():
     slide = "Positioning\nPositioning: The place a product holds in the mind of the customer\nPositioning: Built on one clear difference"
 
@@ -1053,3 +1069,180 @@ def test_a_made_up_name_with_the_word_of_the_question_is_a_second_answer():
 
 def test_bad_nutrition_takes_the_masculine():
     assert w._agrees("تُعد سوء التغذية من العوامل") == "يُعد سوء التغذية من العوامل"
+
+
+# --- Questions in the words of the slide itself
+
+COSTS = "تكاليف المخزون\nتكاليف المخزون: تكلفة الاحتفاظ: الإيجار والتأمين والتلف\nتكاليف المخزون: تكلفة الطلب: النقل والاستلام والأوراق\nتكاليف المخزون: تكلفة النفاد: ضياع البيع وثقة العميل\nالجرد\nالجرد: الجرد الدوري: مرة في نهاية الفترة\nالجرد: الجرد المستمر: يُحدَّث السجل بعد كل حركة"
+WIND = "Wind energy\nWind energy: Onshore wind: cheaper to build, but people may object\nWind energy: Offshore wind: stronger and steadier wind, but harder to maintain"
+BAD = {"question": "ما الذي يُشملهُ بند الطلب؟", "correct": "x", "wrong1": "x", "wrong2": "x", "wrong3": "x"}
+
+
+def test_an_arabic_choice_is_made_of_the_lines_of_the_slide():
+    asked = set()
+    for name, said in (("تكلفة الاحتفاظ", "الإيجار والتأمين والتلف"), ("تكلفة الطلب", "النقل والاستلام والأوراق"), ("تكلفة النفاد", "ضياع البيع وثقة العميل")):
+        made = write("choice", BAD, passage=COSTS, about=f"تكاليف المخزون: {name}: {said}", true=[name, said])
+        assert made.answer in (name, said) and len(set(made.options)) == 4 and "يُشملهُ" not in made.question
+        assert made.question in (f"أي مما يأتي يصف «{name}» (تكاليف المخزون)؟", f"ما الذي ينطبق عليه هذا الوصف: «{said}» (تكاليف المخزون)؟")
+        asked.add(made.question.split()[0])
+    assert len(asked) == 2  # both ways are used
+
+
+def test_a_slide_with_two_names_gives_no_such_choice():
+    with pytest.raises(Refused):
+        write("choice", BAD, passage=COSTS, about="الجرد: الجرد الدوري: مرة في نهاية الفترة")
+
+
+def test_an_english_choice_is_the_model_s_and_the_slide_s_when_that_fails():
+    slide = "Hazards\n" + "\n".join(f"Hazards: {n}: {s}" for n, s in (("Biological", "living things such as bacteria"), ("Chemical", "cleaning products in the food"), ("Physical", "pieces of glass or metal"), ("Allergenic", "an ingredient that harms some people")))
+    about = slide.splitlines()[1]
+    assert write("choice", CHOICE, passage=slide, about=about, true=[CHOICE["correct"]]).question == CHOICE["question"]
+    made = write("choice", {**CHOICE, "wrong1": CHOICE["correct"]}, passage=slide, about=about, true=["Biological", "living things such as bacteria"])
+    assert made.answer in ("Biological", "Living things such as bacteria", "living things such as bacteria")
+
+
+def test_two_lines_of_one_slide_are_compared_in_its_own_words():
+    made = write("compare", {}, passage=WIND, about=WIND.splitlines()[1])
+    assert made.question == "Compare onshore wind and offshore wind: describe each of them and say how they differ."
+    assert made.points == ["Onshore wind: cheaper to build, but people may object", "Offshore wind: stronger and steadier wind, but harder to maintain"]
+    made = write("compare", {}, passage=COSTS, about="الجرد: الجرد المستمر: يُحدَّث السجل بعد كل حركة")
+    assert made.question == "قارن بين «الجرد الدوري» و«الجرد المستمر»، وبيّن ما يميز كلًا منهما." and len(made.points) == 2
+
+
+def test_a_percentage_asked_for_is_given_as_one():
+    share = {"question": "A wind turbine could produce 500 MWh and it produced 150 MWh. What is its capacity factor as a percentage?"}
+    lecture = "Capacity factor\nCapacity factor = energy produced / energy at full power. Example: 200 of 800 is 25%"
+    for sums in (["150 / 500"] * 3, ["150 / 500", "150 / 500 * 100", "150 / 500"], ["150 / 500 * 100"] * 3):
+        made = write("problem", share, passage=lecture, sums=[{"expression": e, "unit": "%"} for e in sums])
+        assert made.answer == "150 / 500 * 100 = 30 %"
+    part = {"question": "A shop sells 15% of 5 tonnes. What part of a tonne is that?"}
+    assert refused("problem", part, passage=lecture, sums=[{"expression": "15 / 100 * 5 / 10", "unit": ""}] * 3) != ""
+
+
+def test_the_slide_is_not_named_in_a_question():
+    title = "What are the three reasons listed on the slide titled 'Power'?"
+    assert refused("choice", {**CHOICE, "question": title}, true=[CHOICE["correct"]]) == "mentions the lecture"
+
+
+def test_an_essay_question_in_the_words_of_the_title():
+    about = COSTS.splitlines()[1]
+    made = write("essay", {"question": "ما"}, passage=COSTS, about=about)
+    assert made.question == "اشرح تكاليف المخزون." and len(made.points) == 3
+    why = "لماذا نحسب الإهلاك؟\nلماذا نحسب الإهلاك؟: توزيع التكلفة على السنوات\nلماذا نحسب الإهلاك؟: إظهار القيمة الدفترية"
+    assert write("essay", {"question": "ما"}, passage=why, about=why.splitlines()[1]).question == "لماذا نحسب الإهلاك؟"
+    kinds_of = "أنواع الذاكرة\nأنواع الذاكرة: الحسية: أقل من ثانية\nأنواع الذاكرة: القصيرة: سبعة عناصر"
+    assert write("essay", {"question": "ما"}, passage=kinds_of, about=kinds_of.splitlines()[1]).question == "عدد أنواع الذاكرة، واشرح كلًا منها."
+    ways = "Ways to preserve food\nWays to preserve food: Drying: removes the water\nWays to preserve food: Freezing: stops the growth"
+    assert write("essay", {"question": "Hello world"}, passage=ways, about=ways.splitlines()[1]).question == "List the ways to preserve food, and explain each."
+
+
+def test_a_line_without_a_named_idea_costs_no_try(monkeypatch, tmp_path):
+    tried = []
+
+    class Nameless:
+        def __init__(self, local): ...
+        def write(self, passage, kind, about, seed):
+            tried.append(about)
+            raise Refused("no idea with a name" if len(tried) < 20 else "not a new situation")
+
+    class Local:
+        def __init__(self, *a): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+
+    monkeypatch.setattr(q, "Writer", Nameless), monkeypatch.setattr(q, "LocalModel", Local)
+    exam = q.Exam("x")
+    exam.files = [("a.pptx", [("a.pptx, slide 1", "\n".join(f"This is the line number {n} of it" for n in range(60)))])]
+    assert exam.write(tmp_path, {"case": 1}) == ""
+    exam._thread.join()
+    assert len(tried) == 19 + w.TRIES["case"]
+
+
+def test_a_name_that_says_nothing_alone_has_the_title_of_its_slide():
+    about = "Kinds of unemployment: Cyclical: caused by recession"
+    made = write("compare", {}, passage=KIND_SLIDE, about=about)
+    assert made.question.startswith("Compare structural and cyclical (kinds of unemployment): ")
+    made = write("choice", {**CHOICE, "wrong1": CHOICE["correct"]}, passage=KIND_SLIDE, about=about, true=["Cyclical", "caused by recession"])
+    assert "(kinds of unemployment)?" in made.question
+
+
+def test_an_arabic_choice_of_the_slide_is_turned_round_and_not_written_again():
+    model = Model(BAD, true=["تكلفة الاحتفاظ"])  # the description fails, the name is proved
+    made = Writer(model).write(COSTS, "choice", "تكاليف المخزون: تكلفة الاحتفاظ: الإيجار والتأمين والتلف", 1)
+    assert made.answer == "تكلفة الاحتفاظ" and made.question.startswith("ما الذي ينطبق عليه هذا الوصف")
+    with pytest.raises(Refused):
+        write("choice", BAD, passage=COSTS, about="تكاليف المخزون: تكلفة الاحتفاظ: الإيجار والتأمين والتلف")
+
+
+@pytest.mark.parametrize("question", ["What is the main goal of power?", "ما الهدف الرئيسي من القدرة؟"])
+def test_a_main_goal_is_asked_for_only_where_the_lecture_names_one(question):
+    assert w._claims_more(question, LECTURE) and not w._claims_more(question, f"{LECTURE} The main goal. الهدف الرئيسي هنا.")
+    assert not w._claims_more("What is power?", LECTURE)
+
+
+def test_slips_of_arabic_in_a_statement_and_a_story():
+    said = "الجرد الدوري يُجرى مرة واحدة في نهاية الفترة،"
+    assert write("true", {"statement": said}, passage=COSTS, about="الجرد: الجرد الدوري: مرة في نهاية الفترة", true=[said, said.rstrip("،") + "."]).question == said.rstrip("،") + "."
+    wrong = "تُبرَّر الاحتفاظ بالمخزون لتغطية تأخر المورد."
+    assert refused("true", {"statement": wrong}, true=[wrong], passage=COSTS, about="الجرد: الجرد الدوري: مرة في نهاية الفترة") == "language"
+    assert w._no_verb("تحديث شركة أمل لبيانات المخزون فور وصول كل شحنة جديدة.") and not w._no_verb("تحدّث شركة أمل بيانات المخزون فور وصول كل شحنة.")
+
+
+def test_comparisons_choose_their_lines_first(monkeypatch, tmp_path):
+    order = []
+    monkeypatch.setattr(q, "SLOTS", 1)
+
+    class Seen:
+        def __init__(self, local): ...
+        def write(self, passage, kind, about, seed):
+            order.append(kind)
+            return Written("essay" if kind == "compare" else kind, f"{kind} {about}?", about, source=about)
+
+    class Local:
+        def __init__(self, *a): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+
+    monkeypatch.setattr(q, "Writer", Seen), monkeypatch.setattr(q, "LocalModel", Local)
+    exam = q.Exam("x")
+    exam.files = [("a.pptx", [("a.pptx, slide 1", COSTS)])]
+    assert exam.write(tmp_path, {"essay": 1, "compare": 1}) == ""
+    exam._thread.join()
+    assert order == ["compare", "essay"]
+
+
+def test_a_question_of_two_words_says_not_what_it_is_about():
+    slide = "Why change\nWhy change: Fossil fuels run out\nWhy change: The price of oil moves quickly"
+    assert refused("essay", {"question": "Why change"}, passage=slide, about=slide.splitlines()[1]) == "not a question"
+    assert write("essay", {"question": "Why should countries change their fuels?"}, passage=slide, about=slide.splitlines()[1]).points
+
+
+def test_more_slips_seen_in_the_sixth_round():
+    assert w._agrees("تُعدّ تداخل المعلومات سببًا للنسيان.") == "يُعدّ تداخل المعلومات سببًا للنسيان."
+    assert w._agrees("تُعدّ قطع الأشجار سببًا.") == "يُعدّ قطع الأشجار سببًا."
+    assert w._agrees("تُعد تربة الحقل رملية.") == "تُعد تربة الحقل رملية."
+    for slip in ("نسي أحمد الأرقام فورًا لأن لم يكررها بصوت واضح أمام زميله في المكتب.", "تستخدم الشركة الآلة لمدة تسعة سنوات ثم تبيعها لمصنع آخر في المدينة."):
+        assert w.SLIPS.search(flat(slip))
+    assert not w.SLIPS.search(flat("تستخدم الشركة الآلة تسع سنوات لأنها لم تجد غيرها، ثم تسعة أشهر."))
+    assert w.MINE.search(flat("دفعت الشركة مبلغًا، لذا أضفت هذا المبلغ إلى تكلفة الأصل.")) and not w.MINE.search(flat("أضافت الشركة المبلغ."))
+    assert w._claims_more("Why is keeping the kitchen clean important?", LECTURE)
+
+
+def test_a_title_that_is_a_noun_with_its_clause_stands_in_quotes():
+    assert w._own_question("أصول لا تُهلك", "ar") == "اشرح موضوع «أصول لا تُهلك»."
+    assert w._own_question("التخلص من الأصل", "ar") == "اشرح التخلص من الأصل."
+
+
+def test_a_problem_does_not_tell_its_formula_in_words_or_in_signs():
+    sums = [{"expression": "50 * 2 ** 4", "unit": "bacteria"}] * 3
+    lecture = "Growth\nNumber after n divisions = starting number x 2^n. Example: 100 bacteria after 3 divisions become 800"
+    end = "A sample holds 50 bacteria and they divide 4 times. How many bacteria are there then?"
+    for told in ("The number after $n$ divisions follows a rule. ", "The number after n divisions is calculated by multiplying the starting number by a power of two. "):
+        assert refused("problem", {"question": told + end}, passage=lecture, sums=sums) == "the question tells the answer"
+    arabic = "يُحسب العدد بضرب العدد الأول في قوة العدد اثنين. في عينة 50 خلية انقسمت 4 مرات. كم عدد الخلايا؟"
+    assert refused("problem", {"question": arabic}, passage="النمو\nالعدد بعد الانقسام = العدد الأول × 2^ن. مثال: 100 خلية بعد 3 انقسامات تصبح 800", sums=sums) == "the question tells the answer"
+    assert write("problem", {"question": end}, passage=lecture, sums=sums).answer.startswith("50 * 2 ** 4 = 800")
+
+
+def test_there_is_room_for_a_problem_with_a_story():
+    assert w.FORMS["problem"]["properties"]["question"]["maxLength"] >= 600

@@ -36,7 +36,7 @@ from .marking import told
 from .model import InputError
 from .report import _right_to_left
 from .versions import Versions, second
-from .writer import SOLVES, TRIES, Refused, Writer, Written, flat, kinds, language, numbers, passages, sentences
+from .writer import SOLVES, TRIES, Refused, Writer, Written, explained, flat, kinds, language, numbers, passages, sentences
 
 KINDS = {".docx", ".pdf", ".pptx"}
 MOST = 60  # questions of one exam
@@ -165,6 +165,12 @@ def _listed(fact: tuple[str, str, str]) -> bool:
     """False, so first, for a bullet of a slide that lists kinds of one thing: the best subject of a situation."""
     about, passage, _ = fact
     return not any(about.startswith(f"{title}: {name}: ") for title, names in kinds(passage).items() for name in names)
+
+
+def _explained(fact: tuple[str, str, str]) -> bool:
+    """False, so first, for a bullet with neighbours of its own kind: the best subject of a comparison."""
+    about, passage, _ = fact
+    return not any(about == f"{title}: {name}: {said}" for title, pairs in explained(passage).items() for name, said in pairs)
 
 
 def _one_fact(one: str, two: str) -> bool:
@@ -315,7 +321,7 @@ class Exam:
             return "value"
         if min(wanted.values()) < 0 or not 0 < sum(wanted.values()) <= MOST - len(self.items):
             return "value"
-        kinds = [k for k in ("choice", "case", "essay", "compare", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
+        kinds = [k for k in ("compare", "choice", "case", "essay", "problem") for _ in range(wanted[k])] + [("true", "false")[n % 2] for n in range(wanted["judge"])]
         with self._lock:
             if self.progress:
                 return "busy"
@@ -344,14 +350,15 @@ class Exam:
         def fact(kind: str):
             with asked:
                 left = [f for f in facts if (kind, f[0]) not in tried]
-                found = min(left, key=_listed, default=None) if kind == "case" else next(iter(left), None)
+                found = min(left, key=_listed if kind == "case" else _explained, default=None) if kind in ("case", "compare") else next(iter(left), None)
                 if found:
                     facts.remove(found)
                     tried.add((kind, found[0]))
                 return found
 
         def one(writer: Writer, kind: str) -> None:
-            for turn in range(TRIES.get(kind, 4)):
+            turn = 0
+            while turn < TRIES.get(kind, 4):
                 if self._stopped:
                     break
                 if kind == "problem":  # about a way to calculate, not about one sentence
@@ -371,8 +378,9 @@ class Exam:
                             self._used.add(about)
                             self._keep()
                         break
-                except Refused:
-                    pass
+                    turn += 1
+                except Refused as why:
+                    turn += str(why) != "no idea with a name"  # nothing was written
                 if about:  # another kind of question may fit it
                     with asked:
                         facts.append(found)
