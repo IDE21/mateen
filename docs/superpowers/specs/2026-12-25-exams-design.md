@@ -524,6 +524,17 @@ What was tried and left out:
 
 Known weakness: over the three sets, situations in English were sound in 19 of 24 and in Arabic in 8 of 21. The model of this size does not write Arabic stories well enough. Other faults that remain: a wrong option that is also right in the field ("headache" as a sign of dehydration), and slips of Arabic grammar.
 
+### Arabic situations, tried 2027-01-01 and not kept
+
+The story was thought of in English, proved there, told again in Arabic, refused when the model was less than half sure of its language, and proved again. On lectures already seen 9 of the 12 stories that passed were sound. Eight new Arabic lectures were sealed before the change, with 40 situations asked for, judged once in the same way as above:
+
+| | Offered | Sound |
+|---|---|---|
+| Before | 31 | 14 (45 %) |
+| After | 16 | 8 (50 %) |
+
+Half as many stories, hardly better ones, and about three times as long to write, so the program was left as it was. Also tried on lectures already seen: writing straight in Arabic with examples, a plan before the story, a translation and the best of three translations ("شراء ياسر" for "Yasser bought"), and letting the model correct its own Arabic, which brought in new mistakes. Situations in Arabic stay a known weakness of this model.
+
 ## Changed in 0.3.0
 
 - **A mark for each bubble question.** One mark for all, or any question on its own. The sums on the page and in `sheets.xlsx`
